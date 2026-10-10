@@ -215,7 +215,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
     val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
     val average = measured.map { it.average }.average().toFloat()
     Box(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             values.forEach { bar ->
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (bar.hasValue) {
