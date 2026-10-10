@@ -318,9 +318,11 @@ class MainActivity : ComponentActivity() {
             ),
         )
         val values = groups.associate {
-            Duration.between(start, it.startTime).toHours().toInt() to (it.result[metric]?.toFloat() ?: 0f)
+            Duration.between(start, it.startTime).toHours().toInt() to it.result[metric]?.toFloat()
         }
-        return (0..23).map { HistoryBar(0f, values[it] ?: 0f) }
+        return (0..23).map { hour ->
+            values[hour]?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, false)
+        }
     }
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
@@ -337,7 +339,11 @@ class MainActivity : ComponentActivity() {
         ).records.groupBy { it.time.atZone(zone).toLocalDate() }
         return (0..13).map { offset ->
             val measurements = records[firstDay.plusDays(offset.toLong())].orEmpty().map { it.percentage.value.toFloat() }
-            if (measurements.isEmpty()) HistoryBar(0f, 0f, false) else HistoryBar(measurements.min(), measurements.max())
+            if (measurements.isEmpty()) {
+                HistoryBar(0f, 0f, false)
+            } else {
+                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat())
+            }
         }
     }
 
@@ -354,7 +360,11 @@ class MainActivity : ComponentActivity() {
         ).records.groupBy { Duration.between(start, it.time).toHours().toInt() }
         return (0..23).map { hour ->
             val measurements = records[hour].orEmpty().map { it.rate.toFloat() }
-            if (measurements.isEmpty()) HistoryBar(0f, 0f, false) else HistoryBar(measurements.min(), measurements.max())
+            if (measurements.isEmpty()) {
+                HistoryBar(0f, 0f, false)
+            } else {
+                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat())
+            }
         }
     }
 

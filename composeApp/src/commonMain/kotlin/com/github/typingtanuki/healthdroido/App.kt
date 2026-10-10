@@ -46,7 +46,12 @@ enum class HealthCategory(val title: String) {
     Body("Body"),
 }
 
-data class HistoryBar(val min: Float, val max: Float, val hasValue: Boolean = true)
+data class HistoryBar(
+    val min: Float,
+    val max: Float,
+    val hasValue: Boolean = true,
+    val average: Float = max,
+)
 data class HealthWidget(
     val title: String,
     val value: String?,
@@ -185,7 +190,7 @@ fun App(
                                 if (widget.history.isNotEmpty()) {
                                     Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
                                     widget.historyLabel?.let {
-                                        Text(it, style = MaterialTheme.typography.labelSmall)
+                                        Text("$it · avg", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -202,16 +207,8 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
     val measured = values.filter { it.hasValue }
     val minimum = 0f
     val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
+    val average = measured.map { it.average }.average().toFloat()
     Box(modifier = modifier) {
-        Canvas(Modifier.fillMaxSize()) {
-            val baseline = size.height - 1.dp.toPx()
-            drawLine(
-                color = Gold.copy(alpha = 0.65f),
-                start = Offset(0f, baseline),
-                end = Offset(size.width, baseline),
-                strokeWidth = 1.dp.toPx(),
-            )
-        }
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             values.forEach { bar ->
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -227,6 +224,24 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
                         Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
                     }
                 }
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val baseline = size.height - 1.dp.toPx()
+            drawLine(
+                color = Gold.copy(alpha = 0.65f),
+                start = Offset(0f, baseline),
+                end = Offset(size.width, baseline),
+                strokeWidth = 1.dp.toPx(),
+            )
+            if (measured.isNotEmpty()) {
+                val averageY = size.height * (1f - (average / maximum).coerceIn(0f, 1f))
+                drawLine(
+                    color = Color.White,
+                    start = Offset(0f, averageY),
+                    end = Offset(size.width, averageY),
+                    strokeWidth = 1.dp.toPx(),
+                )
             }
         }
     }
