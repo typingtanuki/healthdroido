@@ -2,18 +2,18 @@
 
 ## Build
 
-- Build the Android app with `./gradlew :composeApp:assembleDebug` (requires JDK 17+ and Android SDK platform 35).
+- Build the Android app with `./gradlew :androidApp:assembleDebug` (requires JDK 21+ and Android SDK platform 37).
 - Build shared code with `./gradlew :composeApp:compileKotlinMetadata`.
 - iOS targets require macOS and Xcode; use `./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64` on Apple Silicon.
 
 ## Lint
 
-- Check Kotlin and Gradle Kotlin scripts with `./gradlew ktlintCheck`.
-- Apply formatting with `./gradlew ktlintFormat`.
-- Keep formatting settings in `.editorconfig`; do not suppress violations without a clear reason.
+- Formatting settings are in `.editorconfig`.
+- The ktlint plugin is declared but its Gradle tasks are not currently configured; do not claim `ktlintCheck` or `ktlintFormat` passed unless those tasks are available.
 
 ## Documentation
 
 - Follow Diátaxis: tutorials teach, how-to guides solve tasks, reference documents facts, and explanations give context.
 - Put docs under `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, or `docs/explanation/`.
-- Update README links when adding key docs. Prefer concise Markdown and runnable, verified commands.
+- Keep the relevant docs current whenever behavior, calculations, permissions, architecture, or developer workflows change; update README links when adding key docs.
+- Prefer concise Markdown, accurate Mermaid C4 diagrams where architecture is described, and runnable, verified commands.

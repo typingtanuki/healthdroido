@@ -1,0 +1,31 @@
+# Health data and calculated summaries
+
+Android reads Health Connect records only after the user grants the relevant category permissions. Reads are performed in `MainActivity`; this app does not upload or persist a separate copy of these records. The iOS target currently has no health-data provider.
+
+## Dashboard categories
+
+| Category | Records shown |
+| --- | --- |
+| Activity | Steps, distance, active/total calories, floors, elevation, exercise |
+| Sleep | Latest sleep session and the last 14 nights |
+| Vitals | Heart rate, resting heart rate, blood pressure, glucose, oxygen saturation, respiratory rate, temperature |
+| Body | Weight, height, body fat, lean mass, bone mass, body water, basal metabolic rate |
+
+The latest-record lookup uses a rolling 29-day time range, so older saved height records are not currently used for BMI or the reference weight range. Activity and sleep charts use daily buckets; heart rate uses hourly buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. These charts use a zero baseline and display an average line. Sparse body measurements are not charted.
+
+## Derived values
+
+| Summary | Inputs and rule | Availability |
+| --- | --- | --- |
+| Adult BMI | `weightKg / heightMeters²`; category boundaries: below 18.5, 18.5–<25, 25–<30, and 30+ | Requires latest readable weight and height records plus both read permissions |
+| Adult reference weight range | `18.5 × height²` to `24.9 × height²` kilograms | Requires a latest readable height record and its read permission |
+| 7-day step average | Average daily steps over the last seven completed local dates; shown alongside the preceding seven-day average | Requires step read permission; an empty daily aggregate is treated as zero |
+| 14-night sleep average | Mean duration across nights with recorded sleep in the displayed 14-night window; sessions are assigned to their start date | Requires sleep read permission; nights without recorded sleep are excluded from the mean |
+| 30-day weight change | Newest minus oldest weight reading in the prior 30 days; only shown when readings have distinct timestamps | Requires weight read permission and at least two readings |
+| Pulse pressure | Systolic minus diastolic pressure, in mmHg, from the latest blood-pressure record | Requires blood-pressure read permission |
+
+BMI and its weight range are adult screening references, not a diagnosis or personalized target. BMI may be unsuitable for children and adolescents, pregnancy, or some muscular body types. The app does not collect age or pregnancy status, so it cannot provide those adjustments. Calculated cards should not be treated as medical advice.
+
+## Permissions
+
+Permissions are requested per category and are declared in `androidApp/src/main/AndroidManifest.xml`. The app queries only after the matching Health Connect read permission is granted. A tab's permission button disappears when all permissions in that category are granted.

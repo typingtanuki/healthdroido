@@ -43,6 +43,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.reflect.KClass
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val permissionsByCategory by lazy {
@@ -136,7 +137,7 @@ class MainActivity : ComponentActivity() {
             return HealthWidget(
                 title = title,
                 value = record?.let(value),
-                recordedAt = record?.let { timestamp(it).atZone(zone).format(timeFormat) },
+                supportingText = record?.let { timestamp(it).atZone(zone).format(timeFormat) },
                 hasPermission = hasPermission,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
                 historyLabel = historyLabel,
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
         widgets = mapOf(
             HealthCategory.Activity to listOf(
                 stepsWidget(granted),
+                weeklyStepsWidget(granted),
                 widget("Distance", HealthPermission.getReadPermission(DistanceRecord::class), DistanceRecord::class, { it.endTime }, history = {
                     daily(DistanceRecord.DISTANCE_TOTAL) { it?.inKilometers?.toFloat() ?: 0f }
                 }, historyLabel = "Kilometres per day") {
@@ -177,7 +179,10 @@ class MainActivity : ComponentActivity() {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
             ),
-            HealthCategory.Sleep to listOf(sleepWidget(granted, zone, timeFormat)),
+            HealthCategory.Sleep to listOf(
+                sleepWidget(granted, zone, timeFormat),
+                averageSleepWidget(granted),
+            ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
                     it.samples.maxByOrNull { sample -> sample.time }?.let { sample -> "${sample.beatsPerMinute} bpm" } ?: "No samples"
@@ -187,6 +192,9 @@ class MainActivity : ComponentActivity() {
                 },
                 widget("Blood pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }) {
                     "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg"
+                },
+                widget("Pulse pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }) {
+                    "${calculatePulsePressure(it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury).toInt()} mmHg"
                 },
                 widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
@@ -223,7 +231,7 @@ class MainActivity : ComponentActivity() {
                 widget("Basal metabolic rate", HealthPermission.getReadPermission(BasalMetabolicRateRecord::class), BasalMetabolicRateRecord::class, { it.time }) {
                     "${it.basalMetabolicRate.inKilocaloriesPerDay.toInt()} kcal/day"
                 },
-            ),
+            ) + bodyDerivedWidgets(granted),
         )
         showApp()
     }
@@ -247,6 +255,23 @@ class MainActivity : ComponentActivity() {
             true,
             daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
             "Steps per day",
+        )
+    }
+
+    private suspend fun weeklyStepsWidget(granted: Set<String>): HealthWidget {
+        val hasPermission = HealthPermission.getReadPermission(StepsRecord::class) in granted
+        if (!hasPermission) return HealthWidget("7-day steps average", null, null, false)
+        val dailySteps = daily(
+            StepsRecord.COUNT_TOTAL,
+            lastDay = LocalDate.now().minusDays(1),
+        ) { it?.toFloat() ?: 0f }.map { it.max.toDouble() }
+        val previousWeek = dailySteps.take(7).average()
+        val latestWeek = dailySteps.takeLast(7).average()
+        return HealthWidget(
+            "7-day steps average",
+            "${"%.0f".format(latestWeek)} steps/day",
+            "Prior 7 days: ${"%.0f".format(previousWeek)}/day",
+            true,
         )
     }
 
@@ -290,19 +315,41 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private suspend fun <T : Any> daily(metric: AggregateMetric<T>, value: (T?) -> Float): List<HistoryBar> {
+    private fun averageSleepWidget(granted: Set<String>): HealthWidget {
+        val hasPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
+        if (!hasPermission) return HealthWidget("14-night sleep average", null, null, false)
+        val recordedNights = sleepDays.map { it.hours }.filter { it > 0f }
+        if (recordedNights.isEmpty()) {
+            return HealthWidget("14-night sleep average", null, "No recorded nights", true)
+        }
+        val averageMinutes = (recordedNights.average() * 60).roundToInt()
+        return HealthWidget(
+            "14-night sleep average",
+            "${averageMinutes / 60}h ${averageMinutes % 60}m",
+            "Across ${recordedNights.size} recorded nights",
+            true,
+        )
+    }
+
+    private suspend fun <T : Any> daily(
+        metric: AggregateMetric<T>,
+        days: Int = 14,
+        lastDay: LocalDate = LocalDate.now(),
+        value: (T?) -> Float,
+    ): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
-        val today = LocalDate.now()
-        val firstDay = today.minusDays(13)
+        val firstDay = lastDay.minusDays((days - 1).toLong())
         val groups = client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(
                 setOf(metric),
-                TimeRangeFilter.between(firstDay.atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                TimeRangeFilter.between(firstDay.atStartOfDay(), lastDay.plusDays(1).atStartOfDay()),
                 Period.ofDays(1),
             ),
         )
         val values = groups.associate { it.startTime.toLocalDate() to value(it.result[metric]) }
-        return (0..13).map { HistoryBar(0f, values[firstDay.plusDays(it.toLong())] ?: 0f) }
+        return (0 until days).map { offset ->
+            HistoryBar(0f, values[firstDay.plusDays(offset.toLong())] ?: 0f)
+        }
     }
 
     private suspend fun hourlyHeartRate(): List<HistoryBar> {
@@ -366,6 +413,63 @@ class MainActivity : ComponentActivity() {
                 HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat())
             }
         }
+    }
+
+    private suspend fun bodyDerivedWidgets(granted: Set<String>): List<HealthWidget> {
+        val weightPermission = HealthPermission.getReadPermission(WeightRecord::class)
+        val heightPermission = HealthPermission.getReadPermission(HeightRecord::class)
+        // ponytail: keep BMI within the 29-day lookup; older heights need broader Health Connect history access.
+        val weight = if (weightPermission in granted) latest(WeightRecord::class) { it.time } else null
+        val height = if (heightPermission in granted) latest(HeightRecord::class) { it.time } else null
+        val weightKg = weight?.weight?.inKilograms
+        val heightMeters = height?.height?.inMeters
+        val bmi = if (weightKg != null && heightMeters != null) calculateBmi(weightKg, heightMeters) else null
+        val healthyRange = heightMeters?.let(::calculateHealthyWeightRange)
+        val hasBmiPermissions = weightPermission in granted && heightPermission in granted
+        return listOf(
+            HealthWidget(
+                "Adult BMI",
+                bmi?.let { "%.1f".format(it) },
+                bmi?.let(::adultBmiReferenceLabel),
+                hasBmiPermissions,
+            ),
+            HealthWidget(
+                "Healthy weight range",
+                healthyRange?.let { "%.1f–%.1f kg".format(it.minimumKg, it.maximumKg) },
+                if (height != null) "BMI 18.5–24.9 adult reference" else null,
+                heightPermission in granted,
+            ),
+            weightChangeWidget(granted),
+        )
+    }
+
+    private suspend fun weightChangeWidget(granted: Set<String>): HealthWidget {
+        val hasPermission = HealthPermission.getReadPermission(WeightRecord::class) in granted
+        if (!hasPermission) return HealthWidget("Weight change · 30d", null, null, false)
+        val client = healthClient ?: return HealthWidget("Weight change · 30d", null, null, true)
+        val now = Instant.now()
+        val records = client.readRecords(
+            ReadRecordsRequest(
+                WeightRecord::class,
+                TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now),
+                pageSize = 1000,
+            ),
+        ).records.sortedBy { it.time }
+        val first = records.firstOrNull()
+        val last = records.lastOrNull()
+        if (first == null || last == null || !last.time.isAfter(first.time)) {
+            return HealthWidget("Weight change · 30d", null, "Needs two readings over time", true)
+        }
+        val change = last.weight.inKilograms - first.weight.inKilograms
+        val sign = if (change > 0) "+" else ""
+        val days = Duration.between(first.time, last.time).toDays()
+        val interval = if (days == 0L) "under 1 day" else "$days days"
+        return HealthWidget(
+            "Weight change · 30d",
+            "$sign${"%.1f".format(change)} kg",
+            "$interval between readings",
+            true,
+        )
     }
 
     private suspend fun <T : Record> latest(type: KClass<T>, timestamp: (T) -> Instant): T? {

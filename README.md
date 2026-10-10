@@ -1,28 +1,30 @@
 # healthdroido
 
-healthdroido is a Kotlin Multiplatform app for viewing health data available on Android and, eventually, importing data from third-party providers such as Garmin Connect into Android Health Connect.
+healthdroido is a Kotlin Multiplatform health dashboard. On Android it reads user-authorized records from Health Connect and displays Activity, Sleep, Vitals, and Body cards, including a few derived summaries. The shared Compose UI also builds for iOS, where Health Connect data access is not implemented yet.
 
-## Status
+## Build
 
-This repository is a buildable starter structure. The current UI is a placeholder: Health Connect access, provider integrations, persistence, and data synchronization are not implemented.
-
-## Build and lint
-
-Requires JDK 17+, Android SDK (platform 35), and a recent Gradle installation. On macOS, Xcode is required to build iOS targets.
+Requires JDK 21+ and Android SDK platform 37. Build the Android application with:
 
 ```sh
-./gradlew :composeApp:assembleDebug
-./gradlew ktlintCheck
-./gradlew ktlintFormat
+./gradlew :androidApp:assembleDebug
 ```
 
-See [Getting started](docs/tutorials/getting-started.md) and [AGENTS.md](AGENTS.md).
+The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. Build shared metadata with:
+
+```sh
+./gradlew :composeApp:compileKotlinMetadata
+```
 
 ## Documentation
 
-Documentation follows the [Diátaxis](https://diataxis.fr/) structure:
+Documentation follows [Diátaxis](https://diataxis.fr/):
 
-- [Tutorials](docs/tutorials/) — guided learning
-- [How-to guides](docs/how-to/) — task-focused instructions
-- [Reference](docs/reference/) — technical facts and contracts
-- [Explanation](docs/explanation/) — context and design rationale
+- [Tutorial: Getting started](docs/tutorials/getting-started.md)
+- [How-to: Add a Health Connect metric](docs/how-to/add-a-health-metric.md)
+- [How-to: Format and check code](docs/how-to/format-code.md)
+- [Reference: Health data and calculations](docs/reference/health-data.md)
+- [Reference: Project structure](docs/reference/project-structure.md)
+- [Explanation: Architecture](docs/explanation/architecture.md)
+
+Contributor instructions: [AGENTS.md](AGENTS.md).

@@ -1,0 +1,32 @@
+package com.github.typingtanuki.healthdroido
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class HealthCalculationsTest {
+    @Test
+    fun calculatesAdultBmiAndReferenceWeightRange() {
+        assertEquals(22.22, calculateBmi(72.0, 1.8)!!, 0.01)
+        val range = calculateHealthyWeightRange(1.8)!!
+        assertEquals(59.94, range.minimumKg, 0.01)
+        assertEquals(80.676, range.maximumKg, 0.01)
+    }
+
+    @Test
+    fun rejectsInvalidHeightAndWeight() {
+        assertNull(calculateBmi(72.0, 0.0))
+        assertNull(calculateBmi(Double.NaN, 1.8))
+        assertNull(calculateHealthyWeightRange(Double.POSITIVE_INFINITY))
+        assertNull(calculateHealthyWeightRange(1e-300))
+    }
+
+    @Test
+    fun classifiesAdultBmiAndCalculatesPulsePressure() {
+        assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
+        assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))
+        assertEquals("Above adult reference", adultBmiReferenceLabel(25.0))
+        assertEquals("Obesity range", adultBmiReferenceLabel(30.0))
+        assertEquals(40.0, calculatePulsePressure(120.0, 80.0))
+    }
+}

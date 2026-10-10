@@ -58,7 +58,7 @@ data class HistoryBar(
 data class HealthWidget(
     val title: String,
     val value: String?,
-    val recordedAt: String?,
+    val supportingText: String?,
     val hasPermission: Boolean,
     val history: List<HistoryBar> = emptyList(),
     val historyLabel: String? = null,
@@ -189,7 +189,7 @@ fun App(
                                         style = MaterialTheme.typography.headlineSmall,
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
-                                    widget.recordedAt?.let {
+                                    widget.supportingText?.let {
                                         Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
