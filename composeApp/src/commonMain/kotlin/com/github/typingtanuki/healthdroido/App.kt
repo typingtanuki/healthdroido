@@ -1,5 +1,6 @@
 package com.github.typingtanuki.healthdroido
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -198,21 +200,32 @@ fun App(
 @Composable
 private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
     val measured = values.filter { it.hasValue }
-    val minimum = measured.minOfOrNull { it.min } ?: 0f
-    val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(minimum + 1f) ?: 1f
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-        values.forEach { bar ->
-            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                if (bar.hasValue) {
-                    val range = maximum - minimum
-                    Spacer(modifier = Modifier.weight((maximum - bar.max).coerceAtLeast(0.001f)))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight((bar.max - bar.min).coerceAtLeast(range * 0.02f))
-                            .background(Gold, MaterialTheme.shapes.small),
-                    )
-                    Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
+    val minimum = 0f
+    val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
+    Box(modifier = modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            val baseline = size.height - 1.dp.toPx()
+            drawLine(
+                color = Gold.copy(alpha = 0.65f),
+                start = Offset(0f, baseline),
+                end = Offset(size.width, baseline),
+                strokeWidth = 1.dp.toPx(),
+            )
+        }
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            values.forEach { bar ->
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    if (bar.hasValue) {
+                        val range = maximum - minimum
+                        Spacer(modifier = Modifier.weight((maximum - bar.max).coerceAtLeast(0.001f)))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight((bar.max - bar.min).coerceAtLeast(range * 0.02f))
+                                .background(Gold, MaterialTheme.shapes.small),
+                        )
+                        Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
+                    }
                 }
             }
         }
