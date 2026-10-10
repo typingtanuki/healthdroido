@@ -2,15 +2,18 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidLibrary)
+    alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
-    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlin.compose)
 }
 
 kotlin {
-    androidTarget {
-        compilations.all {
-            compileTaskProvider.configure { compilerOptions { jvmTarget.set(JvmTarget.JVM_11) } }
+    android {
+        namespace = "com.github.typingtanuki.healthdroido"
+        compileSdk = 37
+        minSdk = 26
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_21)
         }
     }
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
@@ -18,6 +21,10 @@ kotlin {
     }
 
     sourceSets {
+        androidMain.dependencies {
+            implementation(libs.health.connect)
+            implementation(libs.activity.compose)
+        }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
@@ -27,10 +34,4 @@ kotlin {
         }
         commonTest.dependencies { implementation(kotlin("test")) }
     }
-}
-
-android {
-    namespace = "com.github.typingtanuki.healthdroido"
-    compileSdk = 35
-    defaultConfig { minSdk = 26 }
 }

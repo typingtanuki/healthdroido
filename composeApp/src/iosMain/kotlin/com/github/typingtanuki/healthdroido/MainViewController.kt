@@ -2,4 +2,4 @@ package com.github.typingtanuki.healthdroido
 
 import androidx.compose.ui.window.ComposeUIViewController
 
-fun MainViewController() = ComposeUIViewController { App() }
+fun MainViewController() = ComposeUIViewController { App(steps = null, onRequestStepAccess = {}) }
