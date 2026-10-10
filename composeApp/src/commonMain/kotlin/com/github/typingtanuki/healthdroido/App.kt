@@ -35,9 +35,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
-private val Gold = Color(0xFFFFD36A)
-private val BlackGold = Color(0xFF100E09)
-private val CardGold = Color(0xFF211B10)
+private val Gold = Color(0xFFF2B544)
+private val BrightGold = Color(0xFFFFD166)
+private val BlackGold = Color(0xFF0D0E0F)
+private val CardGold = Color(0xFF1D1F21)
+private val PrimaryText = Color(0xFFF3F0E8)
+private val SecondaryText = Color(0xFFC8C2B4)
 
 enum class HealthCategory(val title: String) {
     Activity("Activity"),
@@ -73,18 +76,21 @@ fun App(
         colorScheme = darkColorScheme(
             primary = Gold,
             onPrimary = BlackGold,
-            secondary = Gold,
+            secondary = BrightGold,
             onSecondary = BlackGold,
             background = BlackGold,
-            onBackground = Gold,
+            onBackground = PrimaryText,
             surface = CardGold,
-            onSurface = Gold,
+            onSurface = PrimaryText,
             surfaceVariant = CardGold,
-            onSurfaceVariant = Gold,
+            onSurfaceVariant = SecondaryText,
+            primaryContainer = Color(0xFF3A2C15),
+            onPrimaryContainer = BrightGold,
+            outline = Color(0xFF806525),
         ),
     ) {
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
-            Text("healthdroido", style = MaterialTheme.typography.headlineMedium)
+            Text("healthdroido", color = Gold, style = MaterialTheme.typography.headlineMedium)
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
@@ -137,7 +143,7 @@ fun App(
                             colors = CardDefaults.cardColors(containerColor = CardGold),
                         ) {
                             Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                Text("Sleep · last 14 nights", style = MaterialTheme.typography.titleMedium)
+                                Text("Sleep · last 14 nights", color = Gold, style = MaterialTheme.typography.titleMedium)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -158,7 +164,7 @@ fun App(
                                                         .background(Gold, MaterialTheme.shapes.small),
                                                 )
                                             }
-                                            Text(day.label, style = MaterialTheme.typography.labelSmall)
+                                            Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }
@@ -177,20 +183,20 @@ fun App(
                                     modifier = Modifier.fillMaxWidth().weight(1f),
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Text(widget.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(widget.title, color = Gold, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         widget.value ?: if (widget.hasPermission) "No record" else "Permission needed",
                                         style = MaterialTheme.typography.headlineSmall,
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
                                     widget.recordedAt?.let {
-                                        Text(it, style = MaterialTheme.typography.labelSmall)
+                                        Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 if (widget.history.isNotEmpty()) {
                                     Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
                                     widget.historyLabel?.let {
-                                        Text("$it · avg", style = MaterialTheme.typography.labelSmall)
+                                        Text("$it · avg", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
