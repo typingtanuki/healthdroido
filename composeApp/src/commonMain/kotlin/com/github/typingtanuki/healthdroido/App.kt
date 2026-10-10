@@ -17,96 +17,112 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+enum class HealthCategory(val title: String) {
+    Activity("Activity"),
+    Sleep("Sleep"),
+    Vitals("Vitals"),
+    Body("Body"),
+}
+
+data class HealthWidget(val title: String, val value: String?, val recordedAt: String?, val hasPermission: Boolean)
 data class SleepDay(val label: String, val hours: Float)
 
 @Composable
 fun App(
-    steps: Long?,
-    sleep: List<SleepDay>?,
-    onRequestStepAccess: () -> Unit,
-    onRequestSleepAccess: () -> Unit,
+    widgets: Map<HealthCategory, List<HealthWidget>>,
+    permissionsGranted: Map<HealthCategory, Boolean>,
+    sleepDays: List<SleepDay>,
+    onRequestPermissions: (HealthCategory) -> Unit,
 ) {
     MaterialTheme {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Text("healthdroido", style = MaterialTheme.typography.headlineMedium)
-            Dashboard(steps, sleep, onRequestStepAccess, onRequestSleepAccess, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Dashboard(
-    steps: Long?,
-    sleep: List<SleepDay>?,
-    onRequestStepAccess: () -> Unit,
-    onRequestSleepAccess: () -> Unit,
-    modifier: Modifier,
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = modifier.fillMaxWidth().padding(top = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-                if (steps == null) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("Steps")
-                        Button(onClick = onRequestStepAccess, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Allow access")
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(steps.toString(), style = MaterialTheme.typography.headlineLarge)
-                        Text("Steps today")
-                    }
+            val selectedTab = rememberSaveable { mutableIntStateOf(0) }
+            TabRow(selectedTabIndex = selectedTab.intValue) {
+                HealthCategory.entries.forEachIndexed { index, category ->
+                    Tab(
+                        selected = selectedTab.intValue == index,
+                        onClick = { selectedTab.intValue = index },
+                        text = { Text(category.title) },
+                    )
                 }
             }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Card(modifier = Modifier.fillMaxWidth().aspectRatio(2f)) {
-                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                    Text("Sleep · last 14 nights", style = MaterialTheme.typography.titleMedium)
-                    if (sleep == null) {
-                        Button(onClick = onRequestSleepAccess, modifier = Modifier.padding(top = 8.dp)) {
-                            Text("Allow access")
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            sleep.forEach { day ->
-                                Column(
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+            val category = HealthCategory.entries[selectedTab.intValue]
+            if (permissionsGranted[category] != true) {
+                Button(
+                    onClick = { onRequestPermissions(category) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    Text("Allow all ${category.title.lowercase()} permissions")
+                }
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (category == HealthCategory.Sleep) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Card(modifier = Modifier.fillMaxWidth().aspectRatio(2f)) {
+                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                Text("Sleep · last 14 nights", style = MaterialTheme.typography.titleMedium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                                        contentAlignment = Alignment.BottomCenter,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(7.dp)
-                                                .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
-                                                .background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small),
-                                        )
+                                    sleepDays.forEach { day ->
+                                        Column(
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                contentAlignment = Alignment.BottomCenter,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(7.dp)
+                                                        .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
+                                                        .background(
+                                                            MaterialTheme.colorScheme.primary,
+                                                            MaterialTheme.shapes.small,
+                                                        ),
+                                                )
+                                            }
+                                            Text(day.label, style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
-                                    Text(day.label, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                widgets[category].orEmpty().forEach { widget ->
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(12.dp),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(widget.title, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    widget.value ?: if (widget.hasPermission) "No record" else "Permission needed",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                                widget.recordedAt?.let {
+                                    Text(it, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
