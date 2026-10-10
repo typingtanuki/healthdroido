@@ -1,10 +1,12 @@
 package com.github.typingtanuki.healthdroido
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,16 +18,24 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+
+private val Gold = Color(0xFFFFD36A)
+private val BlackGold = Color(0xFF100E09)
+private val CardGold = Color(0xFF211B10)
 
 enum class HealthCategory(val title: String) {
     Activity("Activity"),
@@ -34,7 +44,15 @@ enum class HealthCategory(val title: String) {
     Body("Body"),
 }
 
-data class HealthWidget(val title: String, val value: String?, val recordedAt: String?, val hasPermission: Boolean)
+data class HistoryBar(val min: Float, val max: Float, val hasValue: Boolean = true)
+data class HealthWidget(
+    val title: String,
+    val value: String?,
+    val recordedAt: String?,
+    val hasPermission: Boolean,
+    val history: List<HistoryBar> = emptyList(),
+    val historyLabel: String? = null,
+)
 data class SleepDay(val label: String, val hours: Float)
 
 @Composable
@@ -44,11 +62,24 @@ fun App(
     sleepDays: List<SleepDay>,
     onRequestPermissions: (HealthCategory) -> Unit,
 ) {
-    MaterialTheme {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Gold,
+            onPrimary = BlackGold,
+            secondary = Gold,
+            onSecondary = BlackGold,
+            background = BlackGold,
+            onBackground = Gold,
+            surface = CardGold,
+            onSurface = Gold,
+            surfaceVariant = CardGold,
+            onSurfaceVariant = Gold,
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
             Text("healthdroido", style = MaterialTheme.typography.headlineMedium)
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
-            TabRow(selectedTabIndex = selectedTab.intValue) {
+            PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
                     Tab(
                         selected = selectedTab.intValue == index,
@@ -68,13 +99,36 @@ fun App(
             }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .pointerInput(selectedTab.intValue) {
+                        var horizontalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { horizontalDrag = 0f },
+                            onHorizontalDrag = { change, amount ->
+                                horizontalDrag += amount
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (horizontalDrag < -80f) {
+                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.lastIndex)
+                                } else if (horizontalDrag > 80f) {
+                                    selectedTab.intValue = (selectedTab.intValue - 1).coerceAtLeast(0)
+                                }
+                            },
+                        )
+                    },
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (category == HealthCategory.Sleep) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Card(modifier = Modifier.fillMaxWidth().aspectRatio(2f)) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth().aspectRatio(2f),
+                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                        ) {
                             Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                 Text("Sleep · last 14 nights", style = MaterialTheme.typography.titleMedium)
                                 Row(
@@ -94,10 +148,7 @@ fun App(
                                                     modifier = Modifier
                                                         .width(7.dp)
                                                         .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
-                                                        .background(
-                                                            MaterialTheme.colorScheme.primary,
-                                                            MaterialTheme.shapes.small,
-                                                        ),
+                                                        .background(Gold, MaterialTheme.shapes.small),
                                                 )
                                             }
                                             Text(day.label, style = MaterialTheme.typography.labelSmall)
@@ -110,23 +161,58 @@ fun App(
                 }
                 widgets[category].orEmpty().forEach { widget ->
                     item {
-                        Card(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(12.dp),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(widget.title, style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    widget.value ?: if (widget.hasPermission) "No record" else "Permission needed",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                )
-                                widget.recordedAt?.let {
-                                    Text(it, style = MaterialTheme.typography.labelSmall)
+                        Card(
+                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(widget.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        widget.value ?: if (widget.hasPermission) "No record" else "Permission needed",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                    widget.recordedAt?.let {
+                                        Text(it, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (widget.history.isNotEmpty()) {
+                                    Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
+                                    widget.historyLabel?.let {
+                                        Text(it, style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
+    val measured = values.filter { it.hasValue }
+    val minimum = measured.minOfOrNull { it.min } ?: 0f
+    val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(minimum + 1f) ?: 1f
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        values.forEach { bar ->
+            Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                if (bar.hasValue) {
+                    val range = maximum - minimum
+                    Spacer(modifier = Modifier.weight((maximum - bar.max).coerceAtLeast(0.001f)))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight((bar.max - bar.min).coerceAtLeast(range * 0.02f))
+                            .background(Gold, MaterialTheme.shapes.small),
+                    )
+                    Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
                 }
             }
         }

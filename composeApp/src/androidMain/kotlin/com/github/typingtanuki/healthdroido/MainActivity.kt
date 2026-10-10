@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
@@ -29,12 +30,15 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.reflect.KClass
@@ -123,6 +127,8 @@ class MainActivity : ComponentActivity() {
             permission: String,
             type: KClass<T>,
             timestamp: (T) -> Instant,
+            history: (suspend () -> List<HistoryBar>)? = null,
+            historyLabel: String? = null,
             value: (T) -> String,
         ): HealthWidget {
             val hasPermission = permission in granted
@@ -132,34 +138,48 @@ class MainActivity : ComponentActivity() {
                 value = record?.let(value),
                 recordedAt = record?.let { timestamp(it).atZone(zone).format(timeFormat) },
                 hasPermission = hasPermission,
+                history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
+                historyLabel = historyLabel,
             )
         }
 
         widgets = mapOf(
             HealthCategory.Activity to listOf(
                 stepsWidget(granted),
-                widget("Distance", HealthPermission.getReadPermission(DistanceRecord::class), DistanceRecord::class, { it.endTime }) {
+                widget("Distance", HealthPermission.getReadPermission(DistanceRecord::class), DistanceRecord::class, { it.endTime }, history = {
+                    daily(DistanceRecord.DISTANCE_TOTAL) { it?.inKilometers?.toFloat() ?: 0f }
+                }, historyLabel = "Kilometres per day") {
                     "${"%.1f".format(it.distance.inKilometers)} km"
                 },
-                widget("Active calories", HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class), ActiveCaloriesBurnedRecord::class, { it.endTime }) {
+                widget("Active calories", HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class), ActiveCaloriesBurnedRecord::class, { it.endTime }, history = {
+                    daily(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL) { it?.inKilocalories?.toFloat() ?: 0f }
+                }, historyLabel = "Calories per day") {
                     "${it.energy.inKilocalories.toInt()} kcal"
                 },
-                widget("Total calories", HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class), TotalCaloriesBurnedRecord::class, { it.endTime }) {
+                widget("Total calories", HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class), TotalCaloriesBurnedRecord::class, { it.endTime }, history = {
+                    daily(TotalCaloriesBurnedRecord.ENERGY_TOTAL) { it?.inKilocalories?.toFloat() ?: 0f }
+                }, historyLabel = "Calories per day") {
                     "${it.energy.inKilocalories.toInt()} kcal"
                 },
-                widget("Floors climbed", HealthPermission.getReadPermission(FloorsClimbedRecord::class), FloorsClimbedRecord::class, { it.endTime }) {
+                widget("Floors climbed", HealthPermission.getReadPermission(FloorsClimbedRecord::class), FloorsClimbedRecord::class, { it.endTime }, history = {
+                    daily(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL) { it?.toFloat() ?: 0f }
+                }, historyLabel = "Floors per day") {
                     "${it.floors} floors"
                 },
-                widget("Elevation gained", HealthPermission.getReadPermission(ElevationGainedRecord::class), ElevationGainedRecord::class, { it.endTime }) {
+                widget("Elevation gained", HealthPermission.getReadPermission(ElevationGainedRecord::class), ElevationGainedRecord::class, { it.endTime }, history = {
+                    daily(ElevationGainedRecord.ELEVATION_GAINED_TOTAL) { it?.inMeters?.toFloat() ?: 0f }
+                }, historyLabel = "Metres per day") {
                     "${"%.1f".format(it.elevation.inMeters)} m"
                 },
-                widget("Exercise", HealthPermission.getReadPermission(ExerciseSessionRecord::class), ExerciseSessionRecord::class, { it.endTime }) {
+                widget("Exercise", HealthPermission.getReadPermission(ExerciseSessionRecord::class), ExerciseSessionRecord::class, { it.endTime }, history = {
+                    daily(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL) { it?.toMinutes()?.toFloat() ?: 0f }
+                }, historyLabel = "Minutes per day") {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
             ),
             HealthCategory.Sleep to listOf(sleepWidget(granted, zone, timeFormat)),
             HealthCategory.Vitals to listOf(
-                widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }) {
+                widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
                     it.samples.maxByOrNull { sample -> sample.time }?.let { sample -> "${sample.beatsPerMinute} bpm" } ?: "No samples"
                 },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
@@ -171,10 +191,10 @@ class MainActivity : ComponentActivity() {
                 widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
-                widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }) {
+                widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation") {
                     "${"%.0f".format(it.percentage.value)}%"
                 },
-                widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }) {
+                widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min") {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },
                 widget("Body temperature", HealthPermission.getReadPermission(BodyTemperatureRecord::class), BodyTemperatureRecord::class, { it.time }) {
@@ -220,7 +240,14 @@ class MainActivity : ComponentActivity() {
                 TimeRangeFilter.between(start, now),
             ),
         )[StepsRecord.COUNT_TOTAL] ?: 0L
-        return HealthWidget("Steps today", "$count steps", now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")), true)
+        return HealthWidget(
+            "Steps today",
+            "$count steps",
+            now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")),
+            true,
+            daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
+            "Steps per day",
+        )
     }
 
     private suspend fun sleepWidget(
@@ -258,7 +285,77 @@ class MainActivity : ComponentActivity() {
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
             latest?.startTime?.atZone(zone)?.format(timeFormat),
             true,
+            sleepDays.map { HistoryBar(0f, it.hours) },
+            "Hours per night",
         )
+    }
+
+    private suspend fun <T : Any> daily(metric: AggregateMetric<T>, value: (T?) -> Float): List<HistoryBar> {
+        val client = healthClient ?: return emptyList()
+        val today = LocalDate.now()
+        val firstDay = today.minusDays(13)
+        val groups = client.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                setOf(metric),
+                TimeRangeFilter.between(firstDay.atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                Period.ofDays(1),
+            ),
+        )
+        val values = groups.associate { it.startTime.toLocalDate() to value(it.result[metric]) }
+        return (0..13).map { HistoryBar(0f, values[firstDay.plusDays(it.toLong())] ?: 0f) }
+    }
+
+    private suspend fun hourlyHeartRate(): List<HistoryBar> {
+        val client = healthClient ?: return emptyList()
+        val end = Instant.now()
+        val start = end.minus(Duration.ofHours(24))
+        val metric = HeartRateRecord.BPM_AVG
+        val groups = client.aggregateGroupByDuration(
+            AggregateGroupByDurationRequest(
+                setOf(metric),
+                TimeRangeFilter.between(start, end),
+                Duration.ofHours(1),
+            ),
+        )
+        val values = groups.associate {
+            Duration.between(start, it.startTime).toHours().toInt() to (it.result[metric]?.toFloat() ?: 0f)
+        }
+        return (0..23).map { HistoryBar(0f, values[it] ?: 0f) }
+    }
+
+    private suspend fun dailyOxygenHistory(): List<HistoryBar> {
+        val client = healthClient ?: return emptyList()
+        val today = LocalDate.now()
+        val firstDay = today.minusDays(13)
+        val zone = ZoneId.systemDefault()
+        val records = client.readRecords(
+            ReadRecordsRequest(
+                OxygenSaturationRecord::class,
+                TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
+                pageSize = 1000,
+            ),
+        ).records.groupBy { it.time.atZone(zone).toLocalDate() }
+        return (0..13).map { offset ->
+            val measurements = records[firstDay.plusDays(offset.toLong())].orEmpty().map { it.percentage.value.toFloat() }
+            if (measurements.isEmpty()) HistoryBar(0f, 0f, false) else HistoryBar(measurements.min(), measurements.max())
+        }
+    }
+
+    private suspend fun hourlyRespiratoryHistory(): List<HistoryBar> {
+        val client = healthClient ?: return emptyList()
+        val end = Instant.now()
+        val start = end.minus(Duration.ofHours(24))
+        val records = client.readRecords(
+            ReadRecordsRequest(
+                RespiratoryRateRecord::class,
+                TimeRangeFilter.between(start, end),
+                pageSize = 1000,
+            ),
+        ).records.groupBy { Duration.between(start, it.time).toHours().toInt() }
+        return (0..23).map { hour ->
+            val measurements = records[hour].orEmpty().map { it.rate.toFloat() }
+            if (measurements.isEmpty()) HistoryBar(0f, 0f, false) else HistoryBar(measurements.min(), measurements.max())
+        }
     }
 
     private suspend fun <T : Record> latest(type: KClass<T>, timestamp: (T) -> Instant): T? {
