@@ -102,6 +102,9 @@ fun App(
     lastLocationFixLabel: String? = null,
     onClearTrackingData: () -> Unit = {},
     healthConnectStatus: HealthConnectStatus = HealthConnectStatus.Available,
+    historyAccessAvailable: Boolean = false,
+    historyAccessGranted: Boolean = false,
+    onRequestHistoryAccess: () -> Unit = {},
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
 ) {
@@ -129,6 +132,20 @@ fun App(
                 HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = BrightGold)
                 HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = BrightGold)
                 HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = BrightGold)
+            }
+            if (healthConnectStatus == HealthConnectStatus.Available) {
+                Text(
+                    when {
+                        historyAccessGranted -> "Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
+                        historyAccessAvailable -> "Health Connect may limit access to records older than 30 days before first permission was granted; no-data states can reflect that limit."
+                        else -> "This Health Connect version cannot grant older-history access; records outside its standard history window may be unavailable."
+                    },
+                    color = SecondaryText,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (historyAccessAvailable && !historyAccessGranted) {
+                    TextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                }
             }
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }

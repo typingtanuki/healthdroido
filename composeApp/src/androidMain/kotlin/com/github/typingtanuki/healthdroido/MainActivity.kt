@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -96,6 +97,8 @@ class MainActivity : ComponentActivity() {
     private var historyDays = 14
     private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
+    private var historyAccessAvailable = false
+    private var historyAccessGranted = false
     private var pendingWorkoutStart = false
 
     private val notificationPermissionRequest = registerForActivityResult(
@@ -210,6 +213,13 @@ class MainActivity : ComponentActivity() {
                 },
                 healthConnectStatus = healthConnectStatus,
                 historyDays = historyDays,
+                historyAccessAvailable = historyAccessAvailable,
+                historyAccessGranted = historyAccessGranted,
+                onRequestHistoryAccess = {
+                    if (historyAccessAvailable) {
+                        permissionRequest.launch(setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY))
+                    }
+                },
                 onHistoryDaysChanged = { days ->
                     historyDays = days
                     lifecycleScope.launch { refreshData() }
@@ -286,6 +296,10 @@ class MainActivity : ComponentActivity() {
         val client = healthClient ?: return showApp()
         val granted = client.permissionController.getGrantedPermissions()
         permissionsGranted = permissionsByCategory.mapValues { (_, permissions) -> permissions.all { it in granted } }
+        historyAccessAvailable = client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY,
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        historyAccessGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted
         val zone = ZoneId.systemDefault()
         val timeFormat = DateTimeFormatter.ofPattern("M/d HH:mm")
 
@@ -304,7 +318,7 @@ class MainActivity : ComponentActivity() {
                 title = title,
                 value = record?.let(value),
                 supportingText = record?.let { timestamp(it).atZone(zone).format(timeFormat) }
-                    ?: if (hasPermission) "No record found. Check whether the source app has synced to Health Connect." else null,
+                    ?: if (hasPermission) noRecordHint() else null,
                 hasPermission = hasPermission,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
                 historyLabel = historyLabel,
@@ -422,7 +436,7 @@ class MainActivity : ComponentActivity() {
             "Steps today",
             count?.let { "$it steps" },
             count?.let { now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")) }
-                ?: "No steps record found. Check source-app sync in Health Connect.",
+                ?: noRecordHint(),
             true,
             daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
             "Steps per day",
@@ -439,7 +453,7 @@ class MainActivity : ComponentActivity() {
             lastDay = LocalDate.now().minusDays(1),
         ) { it?.toFloat() ?: 0f }
         if (dailySteps.none { it.hasValue }) {
-            return HealthWidget("7-day steps average", null, "No step records found; check source-app sync in Health Connect.", true)
+            return HealthWidget("7-day steps average", null, noRecordHint("the displayed 14-day range"), true)
         }
         val values = dailySteps.map { it.max.toDouble() }
         val previousWeek = values.take(7).average()
@@ -470,12 +484,11 @@ class MainActivity : ComponentActivity() {
         val today = LocalDate.now()
         val now = Instant.now()
         val firstDay = today.minusDays((days - 1).toLong())
-        val sessions = client.readRecords(
-            ReadRecordsRequest(
-                SleepSessionRecord::class,
-                TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), now),
-            ),
-        ).records.distinctBy { it.startTime to it.endTime }
+        val sessions = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), now),
+        ).distinctBy { it.startTime to it.endTime }
         sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
             val nights = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
@@ -488,7 +501,7 @@ class MainActivity : ComponentActivity() {
             "Last sleep",
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
             latest?.startTime?.atZone(zone)?.format(timeFormat)
-                ?: if (hasPermission) "No sleep record; check source-app sync in Health Connect" else null,
+                ?: if (hasPermission) noRecordHint("the selected sleep range") else null,
             true,
             sleepDays.map { HistoryBar(0f, it.hours, hasValue = it.hasRecord) },
             "Hours per night",
@@ -503,7 +516,7 @@ class MainActivity : ComponentActivity() {
         if (!hasPermission) return HealthWidget("$days-night sleep average", null, null, false)
         val recordedNights = sleepDays.map { it.hours }.filter { it > 0f }
         if (recordedNights.isEmpty()) {
-            return HealthWidget("$days-night sleep average", null, "No recorded nights", true)
+            return HealthWidget("$days-night sleep average", null, noRecordHint("the selected $days-night range"), true)
         }
         val averageMinutes = (recordedNights.average() * 60).roundToInt()
         return HealthWidget(
@@ -564,13 +577,11 @@ class MainActivity : ComponentActivity() {
         val today = LocalDate.now()
         val firstDay = today.minusDays((days - 1).toLong())
         val zone = ZoneId.systemDefault()
-        val records = client.readRecords(
-            ReadRecordsRequest(
-                OxygenSaturationRecord::class,
-                TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
-                pageSize = 1000,
-            ),
-        ).records.groupBy { it.time.atZone(zone).toLocalDate() }
+        val records = readAllRecords(
+            client,
+            OxygenSaturationRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
+        ).groupBy { it.time.atZone(zone).toLocalDate() }
         return (0 until days).map { offset ->
             val measurements = records[firstDay.plusDays(offset.toLong())].orEmpty().map { it.percentage.value.toFloat() }
             if (measurements.isEmpty()) {
@@ -585,13 +596,11 @@ class MainActivity : ComponentActivity() {
         val client = healthClient ?: return emptyList()
         val end = Instant.now()
         val start = end.minus(Duration.ofHours(24))
-        val records = client.readRecords(
-            ReadRecordsRequest(
-                RespiratoryRateRecord::class,
-                TimeRangeFilter.between(start, end),
-                pageSize = 1000,
-            ),
-        ).records.groupBy { Duration.between(start, it.time).toHours().toInt() }
+        val records = readAllRecords(
+            client,
+            RespiratoryRateRecord::class,
+            TimeRangeFilter.between(start, end),
+        ).groupBy { Duration.between(start, it.time).toHours().toInt() }
         return (0..23).map { hour ->
             val measurements = records[hour].orEmpty().map { it.rate.toFloat() }
             if (measurements.isEmpty()) {
@@ -635,17 +644,15 @@ class MainActivity : ComponentActivity() {
         if (!hasPermission) return HealthWidget("Weight change · 30d", null, null, false)
         val client = healthClient ?: return HealthWidget("Weight change · 30d", null, null, true)
         val now = Instant.now()
-        val records = client.readRecords(
-            ReadRecordsRequest(
-                WeightRecord::class,
-                TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now),
-                pageSize = 1000,
-            ),
-        ).records.sortedBy { it.time }
+        val records = readAllRecords(
+            client,
+            WeightRecord::class,
+            TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now),
+        ).sortedBy { it.time }
         val first = records.firstOrNull()
         val last = records.lastOrNull()
         if (first == null || last == null || !last.time.isAfter(first.time)) {
-            return HealthWidget("Weight change · 30d", null, "Needs two readings over time", true)
+            return HealthWidget("Weight change · 30d", null, "Needs two readings over time. ${noRecordHint("the last 30 days")}", true)
         }
         val change = last.weight.inKilograms - first.weight.inKilograms
         val sign = if (change > 0) "+" else ""
@@ -659,6 +666,26 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private suspend fun <T : Record> readAllRecords(
+        client: HealthConnectClient,
+        type: KClass<T>,
+        timeRange: TimeRangeFilter,
+    ): List<T> = readAllHealthRecords { pageToken ->
+        val response = client.readRecords(
+            ReadRecordsRequest(
+                type,
+                timeRange,
+                pageSize = 1000,
+                pageToken = pageToken,
+            ),
+        )
+        HealthRecordsPage(response.records, response.pageToken)
+    }
+
+    private fun noRecordHint(range: String = "the recent 29-day window") =
+        if (historyAccessGranted) "No records were returned for $range; check whether the source app has synced."
+        else "No records found in $range; older history may need permission. Check source-app sync too."
+
     private suspend fun <T : Record> sourcesNearLatest(
         type: KClass<T>,
         timestamp: (T) -> Instant,
@@ -667,13 +694,11 @@ class MainActivity : ComponentActivity() {
         val client = healthClient ?: return emptyList()
         val latestSource = latest.metadata.dataOrigin.packageName
         val center = timestamp(latest)
-        val sources = client.readRecords(
-            ReadRecordsRequest(
-                type,
-                TimeRangeFilter.between(center.minus(Duration.ofMinutes(5)), center.plus(Duration.ofMinutes(5))),
-                pageSize = 1000,
-            ),
-        ).records.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }
+        val sources = readAllRecords(
+            client,
+            type,
+            TimeRangeFilter.between(center.minus(Duration.ofMinutes(5)), center.plus(Duration.ofMinutes(5))),
+        ).map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }
         return sources.map(::sourceLabel)
     }
 
@@ -698,7 +723,8 @@ class MainActivity : ComponentActivity() {
         return client.readRecords(
             ReadRecordsRequest(
                 type,
-                TimeRangeFilter.between(now.minus(Duration.ofDays(29)), now),
+                if (historyAccessGranted) TimeRangeFilter.before(now)
+                else TimeRangeFilter.between(now.minus(Duration.ofDays(29)), now),
                 ascendingOrder = false,
                 pageSize = 1,
             ),
