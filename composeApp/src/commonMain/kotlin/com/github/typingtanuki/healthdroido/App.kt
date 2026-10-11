@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -26,9 +27,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +82,8 @@ fun App(
     onToggleLocationTracking: (Boolean) -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
     notificationsEnabled: Boolean = true,
+    onUpdateAutoActivity: (AutoActivity) -> Unit = {},
+    onDeleteAutoActivity: (String) -> Unit = {},
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -100,6 +105,8 @@ fun App(
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
             Text("healthdroido", color = Gold, style = MaterialTheme.typography.headlineMedium)
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
+            val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
+            val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val activityTab = HealthCategory.entries.size
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
@@ -155,8 +162,23 @@ fun App(
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(activity.type, color = Gold, style = MaterialTheme.typography.titleMedium)
+                                        Text(activity.status.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                         Text(activity.startLabel, color = SecondaryText)
                                         Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
+                                        Row {
+                                            when (activity.status) {
+                                                AutoActivityStatus.Pending -> {
+                                                    TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Confirmed)) }) { Text("Confirm") }
+                                                    TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
+                                                }
+                                                AutoActivityStatus.Confirmed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
+                                                AutoActivityStatus.Dismissed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Pending)) }) { Text("Restore") }
+                                            }
+                                        }
+                                        Row {
+                                            TextButton(onClick = { editingActivityId.value = activity.id }) { Text("Edit type") }
+                                            TextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
+                                        }
                                     }
                                 }
                             }
@@ -257,9 +279,47 @@ fun App(
                     }
                 }
             }
+            autoActivities.firstOrNull { it.id == editingActivityId.value }?.let { activity ->
+                AlertDialog(
+                    onDismissRequest = { editingActivityId.value = null },
+                    title = { Text("Edit activity type") },
+                    text = {
+                        Column {
+                            listOf("Walk", "Run", "Cycle").forEach { type ->
+                                TextButton(onClick = {
+                                    onUpdateAutoActivity(activity.copy(type = type))
+                                    editingActivityId.value = null
+                                }) { Text(type) }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
+                )
+            }
+            autoActivities.firstOrNull { it.id == deletingActivityId.value }?.let { activity ->
+                AlertDialog(
+                    onDismissRequest = { deletingActivityId.value = null },
+                    title = { Text("Delete activity?") },
+                    text = { Text("This permanently removes the saved activity from this device.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            onDeleteAutoActivity(activity.id)
+                            deletingActivityId.value = null
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { TextButton(onClick = { deletingActivityId.value = null }) { Text("Cancel") } },
+                )
+            }
         }
     }
 }
+
+private val AutoActivityStatus.label: String
+    get() = when (this) {
+        AutoActivityStatus.Pending -> "Needs review"
+        AutoActivityStatus.Confirmed -> "Confirmed"
+        AutoActivityStatus.Dismissed -> "Dismissed"
+    }
 
 @Composable
 private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {

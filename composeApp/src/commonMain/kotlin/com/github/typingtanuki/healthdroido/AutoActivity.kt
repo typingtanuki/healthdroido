@@ -7,6 +7,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class TrackPoint(val latitude: Double, val longitude: Double, val timeMillis: Long)
+enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
+
 data class AutoActivity(
     val id: String,
     val type: String,
@@ -14,6 +16,7 @@ data class AutoActivity(
     val endMillis: Long,
     val distanceMeters: Double,
     val startLabel: String = "",
+    val status: AutoActivityStatus = AutoActivityStatus.Pending,
 )
 
 fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {

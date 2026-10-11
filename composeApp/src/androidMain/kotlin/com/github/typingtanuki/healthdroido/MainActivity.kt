@@ -180,6 +180,14 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 },
                 notificationsEnabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+                onUpdateAutoActivity = { activity ->
+                    LocationTrackingStore.updateActivity(this, activity)
+                    showApp()
+                },
+                onDeleteAutoActivity = { id ->
+                    LocationTrackingStore.deleteActivity(this, id)
+                    showApp()
+                },
                 onRequestPermissions = { category ->
                     lifecycleScope.launch {
                         val missing = permissionsByCategory.getValue(category) -

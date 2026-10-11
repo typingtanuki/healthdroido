@@ -26,6 +26,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [How-to: Use automatic activity tracking](docs/how-to/use-auto-activity-tracking.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)
+- [Reference: Product roadmap](docs/reference/roadmap.md)
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanation/architecture.md)
 

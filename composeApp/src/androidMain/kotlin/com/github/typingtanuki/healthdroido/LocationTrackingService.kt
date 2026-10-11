@@ -37,9 +37,29 @@ object LocationTrackingStore {
             AutoActivity(
                 item.getString("id"), item.getString("type"), item.getLong("start"),
                 item.getLong("end"), item.getDouble("distance"),
+                status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
+                    .getOrDefault(AutoActivityStatus.Pending),
             )
         }
     }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }
+
+    fun updateActivity(context: Context, updated: AutoActivity) {
+        saveActivities(context, activities(context).map { if (it.id == updated.id) updated else it })
+    }
+
+    fun deleteActivity(context: Context, id: String) {
+        saveActivities(context, activities(context).filterNot { it.id == id })
+    }
+
+    private fun saveActivities(context: Context, activities: List<AutoActivity>) {
+        prefs(context).edit().putString(ACTIVITIES_KEY, JSONArray().apply {
+            activities.forEach { activity ->
+                put(JSONObject().put("id", activity.id).put("type", activity.type)
+                    .put("start", activity.startMillis).put("end", activity.endMillis)
+                    .put("distance", activity.distanceMeters).put("status", activity.status.name))
+            }
+        }.toString()).apply()
+    }
 
     fun start(context: Context) {
         prefs(context).edit().putBoolean("enabled", true).apply()
@@ -134,7 +154,7 @@ class LocationTrackingService : Service(), LocationListener {
                 (existing + additions).forEach { activity ->
                     put(JSONObject().put("id", activity.id).put("type", activity.type)
                         .put("start", activity.startMillis).put("end", activity.endMillis)
-                        .put("distance", activity.distanceMeters))
+                        .put("distance", activity.distanceMeters).put("status", activity.status.name))
                 }
             }.toString()).apply()
             additions.forEach(::notifyActivityDetected)
