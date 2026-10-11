@@ -253,6 +253,7 @@ class MainActivity : ComponentActivity() {
                 historyLabel = historyLabel,
                 source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
                 updatedAt = record?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
+                otherSources = record?.let { sourcesNearLatest(type, timestamp, it) }.orEmpty(),
             )
         }
 
@@ -436,6 +437,7 @@ class MainActivity : ComponentActivity() {
             "Hours per night",
             source = latest?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
+            otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
         )
     }
 
@@ -598,6 +600,32 @@ class MainActivity : ComponentActivity() {
             "$interval between readings",
             true,
         )
+    }
+
+    private suspend fun <T : Record> sourcesNearLatest(
+        type: KClass<T>,
+        timestamp: (T) -> Instant,
+        latest: T,
+    ): List<String> {
+        val client = healthClient ?: return emptyList()
+        val latestSource = latest.metadata.dataOrigin.packageName
+        val center = timestamp(latest)
+        val sources = client.readRecords(
+            ReadRecordsRequest(
+                type,
+                TimeRangeFilter.between(center.minus(Duration.ofMinutes(5)), center.plus(Duration.ofMinutes(5))),
+                pageSize = 1000,
+            ),
+        ).records.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }
+        return sources.map(::sourceLabel)
+    }
+
+    private fun recentSources(sessions: List<SleepSessionRecord>, latest: SleepSessionRecord): List<String> {
+        val latestSource = latest.metadata.dataOrigin.packageName
+        return sessions.filter {
+            Duration.between(it.startTime, latest.startTime).abs() <= Duration.ofMinutes(5) &&
+                Duration.between(it.endTime, latest.endTime).abs() <= Duration.ofMinutes(5)
+        }.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }.map(::sourceLabel)
     }
 
     private fun sourceLabel(packageName: String): String = try {

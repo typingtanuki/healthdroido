@@ -74,6 +74,7 @@ data class HealthWidget(
     val historyLabel: String? = null,
     val source: String? = null,
     val updatedAt: String? = null,
+    val otherSources: List<String> = emptyList(),
 )
 data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
@@ -322,6 +323,15 @@ fun App(
                                     }
                                     widget.source?.let {
                                         Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (widget.otherSources.isNotEmpty()) {
+                                        Text(
+                                            "Possible overlap (±5 min): ${widget.otherSources.joinToString()}",
+                                            color = SecondaryText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                     if (widget.history.isNotEmpty()) {
                                         Text("History may include multiple sources", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
