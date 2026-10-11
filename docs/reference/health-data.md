@@ -11,7 +11,7 @@ Android reads Health Connect records only after the user grants the relevant cat
 | Vitals | Heart rate, resting heart rate, blood pressure, glucose, oxygen saturation, respiratory rate, temperature |
 | Body | Weight, height, body fat, lean mass, bone mass, body water, basal metabolic rate |
 
-The latest-record lookup uses a rolling 29-day time range, so older saved height records are not currently used for BMI or the reference weight range. Activity and sleep charts use daily buckets; heart rate uses hourly buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. These charts use a zero baseline and display an average line. Sparse body measurements are not charted.
+The latest-record lookup uses a rolling 29-day time range, so older saved height records are not currently used for BMI or the reference weight range. Direct-record cards show the latest record's source app and last-modified time when metadata is available. Package names are shown if Android cannot resolve an app label. Aggregate cards identify Health Connect as the aggregate source; chart histories may include multiple apps and are not attributed per data point. This view does not enumerate all sources or guarantee duplicate-record detection. Activity and sleep charts use daily buckets; heart rate uses hourly buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. These charts use a zero baseline and display an average line. Sparse body measurements are not charted.
 
 ## Derived values
 

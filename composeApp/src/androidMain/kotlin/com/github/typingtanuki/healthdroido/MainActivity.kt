@@ -224,6 +224,8 @@ class MainActivity : ComponentActivity() {
                 hasPermission = hasPermission,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
                 historyLabel = historyLabel,
+                source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
+                updatedAt = record?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             )
         }
 
@@ -338,6 +340,7 @@ class MainActivity : ComponentActivity() {
             true,
             daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
             "Steps per day",
+            source = "Health Connect aggregate",
         )
     }
 
@@ -355,6 +358,7 @@ class MainActivity : ComponentActivity() {
             "${"%.0f".format(latestWeek)} steps/day",
             "Prior 7 days: ${"%.0f".format(previousWeek)}/day",
             true,
+            source = "Health Connect aggregate",
         )
     }
 
@@ -395,6 +399,8 @@ class MainActivity : ComponentActivity() {
             true,
             sleepDays.map { HistoryBar(0f, it.hours) },
             "Hours per night",
+            source = latest?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
+            updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
         )
     }
 
@@ -553,6 +559,13 @@ class MainActivity : ComponentActivity() {
             "$interval between readings",
             true,
         )
+    }
+
+    private fun sourceLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+            .ifBlank { packageName }
+    } catch (_: PackageManager.NameNotFoundException) {
+        if (packageName.contains("garmin", ignoreCase = true)) "Garmin Connect" else packageName
     }
 
     private suspend fun <T : Record> latest(type: KClass<T>, timestamp: (T) -> Instant): T? {

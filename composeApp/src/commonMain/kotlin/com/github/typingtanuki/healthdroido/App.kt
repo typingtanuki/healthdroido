@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -68,6 +69,8 @@ data class HealthWidget(
     val hasPermission: Boolean,
     val history: List<HistoryBar> = emptyList(),
     val historyLabel: String? = null,
+    val source: String? = null,
+    val updatedAt: String? = null,
 )
 data class SleepDay(val label: String, val hours: Float)
 
@@ -266,6 +269,15 @@ fun App(
                                     )
                                     widget.supportingText?.let {
                                         Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    widget.source?.let {
+                                        Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (widget.history.isNotEmpty()) {
+                                        Text("History may include multiple sources", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    widget.updatedAt?.let {
+                                        Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                                 if (widget.history.isNotEmpty()) {
