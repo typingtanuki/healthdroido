@@ -22,6 +22,8 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 
 - [Tutorial: Getting started](docs/tutorials/getting-started.md)
 - [How-to: Add a Health Connect metric](docs/how-to/add-a-health-metric.md)
+- [How-to: Use Garmin Connect data](docs/how-to/use-garmin-connect.md)
+- [How-to: Use automatic activity tracking](docs/how-to/use-auto-activity-tracking.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)
 - [Reference: Project structure](docs/reference/project-structure.md)

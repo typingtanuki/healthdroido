@@ -1,61 +1,58 @@
 # Architecture
 
-healthdroido is a small, read-only dashboard with one shared Compose UI and platform-specific data access. The Android app obtains user consent through Health Connect, reads records in `MainActivity`, computes display summaries, and passes presentation values to `App`. Pure BMI and pulse-pressure calculations live in common code so they can be tested without Android. The iOS target currently renders the shared UI with empty data.
+healthdroido is a small dashboard with a shared Compose UI and Android-specific data access. The Android app obtains user consent through Health Connect, reads records in `MainActivity`, computes display summaries, and passes presentation values to `App`. Pure BMI and pulse-pressure calculations live in common code so they can be tested without Android. The iOS target currently renders the shared UI with empty data.
 
 ## System context
 
-```mermaid
-C4Context
-    title healthdroido system context
-    Person(user, "Device user", "Reviews health records and controls access")
-    System_Boundary(appBoundary, "healthdroido") {
-        System(app, "Health dashboard", "Kotlin Multiplatform and Compose")
-    }
-    System_Ext(healthConnect, "Android Health Connect", "Stores records and mediates user-granted access")
-    Rel(user, app, "Views summaries and selects category permissions")
-    Rel(app, healthConnect, "Reads permitted health records")
+```text
+[Garmin device] -> [Garmin Connect] -> [Android Health Connect]
+                                           | records after consent
+                                           v
+[Device user] -> [healthdroido dashboard]
+  views summaries and grants Health Connect read permissions
 ```
+
+Garmin Connect is an optional upstream source: it shares supported records one-way into Health Connect. healthdroido reads them through the same Health Connect interface as any other source; see [Use Garmin Connect data](../how-to/use-garmin-connect.md).
 
 ## Runtime containers
 
-The Android and iOS targets are separate app builds. Health Connect is only connected to the Android build; the iOS target is a UI shell, not a HealthKit integration.
+The Android and iOS targets are separate app builds. Health Connect and optional location tracking are only connected to the Android build; the iOS target is a UI shell, not a HealthKit integration.
 
-```mermaid
-C4Container
-    title healthdroido runtime containers
-    Person(user, "Device user")
-    System_Boundary(appBoundary, "healthdroido") {
-        Container(androidApp, "Android app", "Android APK · Kotlin", "Shared Compose dashboard plus Android Health Connect reader")
-        Container(iosApp, "iOS app", "iOS framework · Kotlin/Compose", "Shared dashboard UI; data provider not implemented")
-    }
-    System_Ext(healthConnect, "Android Health Connect", "User-authorized health record provider")
-    Rel(user, androidApp, "Uses")
-    Rel(user, iosApp, "Uses")
-    Rel(androidApp, healthConnect, "Reads records after permission is granted")
+```text
+                    +-------------------------+
+                    |      healthdroido        |
+                    |                         |
+[Device user] ---->| [Android app]            |----> [Android Health Connect]
+     uses           | Shared Compose dashboard|      Reads after permission
+                    | plus Health Connect      |      is granted
+                    | reader                   |
+[Device user] ---->| [iOS app]                |
+     uses           | Shared dashboard UI;    |
+                    | data provider absent    |
+                    +-------------------------+
 ```
 
 ## Android components
 
-```mermaid
-C4Component
-    title Android app components
-    Container_Boundary(android, "Android app") {
-        Component(activity, "MainActivity", "Android / Kotlin", "Requests category permissions, reads Health Connect, builds widget state")
-        Component(calculations, "HealthCalculations", "Common Kotlin", "Pure BMI, adult reference range, and pulse-pressure calculations")
-        Component(compose, "App", "Compose Multiplatform", "Displays tabs, cards, charts, and calculated summaries")
-    }
-    System_Ext(healthConnect, "Android Health Connect", "Health record and permission API")
-    Rel(activity, healthConnect, "Requests access and reads records")
-    Rel(activity, calculations, "Calculates derived values")
-    Rel(activity, compose, "Supplies widgets and granted-permission state")
+```text
+[Device user] -> [Compose App] -> start/stop -> [LocationTrackingService]
+                      ^                                |
+                      | widget/activity data           | stores points and detections
+                      |                                v
+[MainActivity] <------+                     [On-device preferences]
+      | reads Health Connect
+      v
+[Android Health Connect]
+
+[HealthCalculations] -> pure BMI and pulse-pressure results -> MainActivity
 ```
 
 ## Data flow and boundaries
 
-1. `MainActivity` checks Health Connect availability and reads the granted permission set.
-2. The UI requests only the missing permissions for the selected category.
-3. After permission changes, `MainActivity` queries allowed records and constructs `HealthWidget` values.
-4. Common Compose code renders values and histories without depending on Health Connect types.
-5. Pure calculations operate on numeric measurements; no extra database or network service is involved.
+1. `MainActivity` checks Health Connect availability and reads the granted permission set; category requests remain scoped.
+2. It queries permitted records and passes `HealthWidget` values to the shared UI.
+3. If the user opts in, `LocationTrackingService` runs as a location foreground service and stores location samples locally for 24 hours.
+4. Hourly heuristic detection saves finished activities locally; the Detected tab displays them without writing to Health Connect.
+5. Health and location data are not uploaded or copied to an app server.
 
-Permission requests stay category-scoped because health records are sensitive. Derived values are display-only. In particular, BMI uses adult reference thresholds and is not a diagnosis. Keep architecture diagrams, permission descriptions, and the [health-data reference](../reference/health-data.md) in sync when the data flow changes.
+Permission requests stay category-scoped because health records are sensitive. Derived values are display-only. In particular, BMI uses adult reference thresholds and is not a diagnosis. Keep these diagrams, permission descriptions, and the [health-data reference](../reference/health-data.md) in sync when the data flow changes.

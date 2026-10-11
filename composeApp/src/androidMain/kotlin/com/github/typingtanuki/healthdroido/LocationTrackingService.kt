@@ -1,0 +1,210 @@
+package com.github.typingtanuki.healthdroido
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val TRACKING_PREFS = "location_tracking"
+private const val POINTS_KEY = "points"
+private const val ACTIVITIES_KEY = "activities"
+private const val LAST_ANALYSIS_KEY = "last_analysis"
+private const val START_ACTION = "com.github.typingtanuki.healthdroido.location.START"
+private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.STOP"
+
+object LocationTrackingStore {
+    fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
+
+    fun activities(context: Context): List<AutoActivity> = runCatching {
+        val array = JSONArray(prefs(context).getString(ACTIVITIES_KEY, "[]"))
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            AutoActivity(
+                item.getString("id"), item.getString("type"), item.getLong("start"),
+                item.getLong("end"), item.getDouble("distance"),
+            )
+        }
+    }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }
+
+    fun start(context: Context) {
+        prefs(context).edit().putBoolean("enabled", true).apply()
+        context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
+    }
+
+    fun stop(context: Context) {
+        prefs(context).edit().putBoolean("enabled", false).apply()
+        context.startService(Intent(context, LocationTrackingService::class.java).setAction(STOP_ACTION))
+    }
+
+    internal fun prefs(context: Context) = context.getSharedPreferences(TRACKING_PREFS, Context.MODE_PRIVATE)
+}
+
+class LocationTrackingService : Service(), LocationListener {
+    private lateinit var locationManager: LocationManager
+    private val handler = Handler(Looper.getMainLooper())
+    private val hourlyCheck = object : Runnable {
+        override fun run() {
+            analyzeBuffer(System.currentTimeMillis())
+            handler.postDelayed(this, 60 * 60_000L)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        locationManager = getSystemService(LocationManager::class.java)
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP_ACTION || !LocationTrackingStore.enabled(this)) {
+            stopTracking()
+            return START_NOT_STICKY
+        }
+        startAsForeground()
+        handler.removeCallbacks(hourlyCheck)
+        handler.postDelayed(hourlyCheck, 60 * 60_000L)
+        try {
+            locationManager.getProviders(true).forEach { provider ->
+                locationManager.requestLocationUpdates(provider, 5 * 60_000L, 0f, this)
+            }
+        } catch (_: SecurityException) {
+            LocationTrackingStore.prefs(this).edit().putBoolean("enabled", false).apply()
+            stopTracking()
+        }
+        return START_STICKY
+    }
+
+    override fun onLocationChanged(location: Location) {
+        if (!location.hasAccuracy() || location.accuracy > 50f) return
+        val prefs = LocationTrackingStore.prefs(this)
+        val now = System.currentTimeMillis()
+        val points = runCatching {
+            val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                TrackPoint(item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"))
+            }
+        }.getOrDefault(emptyList()).filter { now - it.timeMillis in 0..86_400_000 } +
+            TrackPoint(location.latitude, location.longitude, location.time)
+        val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
+        prefs.edit().putString(POINTS_KEY, JSONArray().apply {
+            bounded.forEach { point ->
+                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis))
+            }
+        }.toString()).apply()
+
+        analyzeBuffer(now, bounded)
+    }
+
+    private fun analyzeBuffer(now: Long, bufferedPoints: List<TrackPoint>? = null) {
+        val prefs = LocationTrackingStore.prefs(this)
+        if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) < 60 * 60_000L) return
+        val points = (bufferedPoints ?: runCatching {
+            val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                TrackPoint(item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"))
+            }
+        }.getOrDefault(emptyList())).filter { now - it.timeMillis in 0..86_400_000 }.sortedBy { it.timeMillis }
+        prefs.edit().putString(POINTS_KEY, JSONArray().apply {
+            points.forEach { point ->
+                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis))
+            }
+        }.toString()).apply()
+        val existing = LocationTrackingStore.activities(this)
+        val known = existing.mapTo(mutableSetOf()) { it.id }
+        val additions = detectFinishedActivities(points, now).filterNot { it.id in known }
+        if (additions.isNotEmpty()) {
+            prefs.edit().putString(ACTIVITIES_KEY, JSONArray().apply {
+                (existing + additions).forEach { activity ->
+                    put(JSONObject().put("id", activity.id).put("type", activity.type)
+                        .put("start", activity.startMillis).put("end", activity.endMillis)
+                        .put("distance", activity.distanceMeters))
+                }
+            }.toString()).apply()
+            additions.forEach(::notifyActivityDetected)
+        }
+        prefs.edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+    }
+
+    private fun notifyActivityDetected(activity: AutoActivity) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled() ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        ) return
+        val openApp = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, "detected_activities")
+            .setContentTitle("Activity detected")
+            .setContentText("Activity ${activity.type} detected")
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentIntent(openApp)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(activity.id, 1, notification)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startAsForeground() {
+        val notification = Notification.Builder(this, "location_tracking")
+            .setContentTitle("Activity tracking is on")
+            .setContentText("Location is checked about every 5 minutes")
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+        } else {
+            startForeground(1, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel("location_tracking", "Activity tracking", NotificationManager.IMPORTANCE_LOW),
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel("detected_activities", "Detected activities", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+    }
+
+    private fun stopTracking() {
+        handler.removeCallbacks(hourlyCheck)
+        runCatching { locationManager.removeUpdates(this) }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onProviderDisabled(provider: String) = Unit
+    override fun onProviderEnabled(provider: String) = Unit
+    @Deprecated("Deprecated in Android")
+    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        handler.removeCallbacks(hourlyCheck)
+        super.onDestroy()
+    }
+}

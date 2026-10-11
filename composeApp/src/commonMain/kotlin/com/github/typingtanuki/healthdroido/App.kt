@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -34,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private val Gold = Color(0xFFF2B544)
 private val BrightGold = Color(0xFFFFD166)
@@ -71,6 +74,11 @@ fun App(
     permissionsGranted: Map<HealthCategory, Boolean>,
     sleepDays: List<SleepDay>,
     onRequestPermissions: (HealthCategory) -> Unit,
+    autoActivities: List<AutoActivity> = emptyList(),
+    locationTrackingEnabled: Boolean = false,
+    onToggleLocationTracking: (Boolean) -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
+    notificationsEnabled: Boolean = true,
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -92,6 +100,7 @@ fun App(
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
             Text("healthdroido", color = Gold, style = MaterialTheme.typography.headlineMedium)
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
+            val activityTab = HealthCategory.entries.size
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
                     Tab(
@@ -100,9 +109,14 @@ fun App(
                         text = { Text(category.title) },
                     )
                 }
+                Tab(
+                    selected = selectedTab.intValue == activityTab,
+                    onClick = { selectedTab.intValue = activityTab },
+                    text = { Text("Detected") },
+                )
             }
-            val category = HealthCategory.entries[selectedTab.intValue]
-            if (permissionsGranted[category] != true) {
+            val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
+            if (category != null && permissionsGranted[category] != true) {
                 Button(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -110,7 +124,46 @@ fun App(
                     Text("Allow all ${category.title.lowercase()} permissions")
                 }
             }
-            LazyVerticalGrid(
+            if (category == null) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
+                    Button(
+                        onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
+                    }
+                    Text(
+                        "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
+                        color = SecondaryText,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (!notificationsEnabled) {
+                        Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
+                    }
+                    Button(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("App and battery settings")
+                    }
+                    if (autoActivities.isEmpty()) {
+                        Text("No activities detected yet", color = SecondaryText)
+                    } else {
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(autoActivities, key = { it.id }) { activity ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    colors = CardDefaults.cardColors(containerColor = CardGold),
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text(activity.type, color = Gold, style = MaterialTheme.typography.titleMedium)
+                                        Text(activity.startLabel, color = SecondaryText)
+                                        Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .weight(1f)
@@ -126,7 +179,7 @@ fun App(
                             },
                             onDragEnd = {
                                 if (horizontalDrag < -80f) {
-                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.lastIndex)
+                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.size)
                                 } else if (horizontalDrag > 80f) {
                                     selectedTab.intValue = (selectedTab.intValue - 1).coerceAtLeast(0)
                                 }

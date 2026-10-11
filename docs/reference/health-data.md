@@ -26,6 +26,10 @@ The latest-record lookup uses a rolling 29-day time range, so older saved height
 
 BMI and its weight range are adult screening references, not a diagnosis or personalized target. BMI may be unsuitable for children and adolescents, pregnancy, or some muscular body types. The app does not collect age or pregnancy status, so it cannot provide those adjustments. Calculated cards should not be treated as medical advice.
 
+## Optional automatic activity tracking
+
+Android users can opt into location tracking from the Detected tab. A foreground service requests location updates about every five minutes, keeps accepted samples in a rolling 24-hour on-device buffer, and checks hourly for movement segments that have stopped for at least 30 minutes. It heuristically labels walk/run/cycle from average speed and stores detections locally; it does not create Health Connect records. Location and detection data are not uploaded. See [Use automatic activity tracking](../how-to/use-auto-activity-tracking.md) for thresholds, limitations, and stop controls.
+
 ## Permissions
 
 Permissions are requested per category and are declared in `androidApp/src/main/AndroidManifest.xml`. The app queries only after the matching Health Connect read permission is granted. A tab's permission button disappears when all permissions in that category are granted.

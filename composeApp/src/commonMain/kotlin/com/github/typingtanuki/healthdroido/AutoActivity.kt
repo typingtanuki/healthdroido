@@ -1,0 +1,60 @@
+package com.github.typingtanuki.healthdroido
+
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class TrackPoint(val latitude: Double, val longitude: Double, val timeMillis: Long)
+data class AutoActivity(
+    val id: String,
+    val type: String,
+    val startMillis: Long,
+    val endMillis: Long,
+    val distanceMeters: Double,
+    val startLabel: String = "",
+)
+
+fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {
+    val recent = points.filter { nowMillis - it.timeMillis in 0..86_400_000 }
+    val movingPairs = recent.indices.drop(1).filter { index ->
+        distanceMeters(recent[index - 1], recent[index]) >= 25.0
+    }
+    val groups = mutableListOf<MutableList<Int>>()
+    movingPairs.forEach { index ->
+        val group = groups.lastOrNull()
+        if (group == null || recent[index].timeMillis - recent[group.last()].timeMillis > 15 * 60_000) {
+            groups += mutableListOf(index - 1, index)
+        } else if (group.last() != index) {
+            group += index
+        }
+    }
+
+    return groups.mapNotNull { indices ->
+        val start = recent[indices.first()]
+        val end = recent[indices.last()]
+        val duration = end.timeMillis - start.timeMillis
+        if (duration < 10 * 60_000 || nowMillis - end.timeMillis < 30 * 60_000) return@mapNotNull null
+        val distance = indices.zipWithNext().sumOf { (a, b) -> distanceMeters(recent[a], recent[b]) }
+        if (distance < 300.0) return@mapNotNull null
+        val speedKmh = distance / duration * 3.6
+        val type = when {
+            speedKmh < 7.0 -> "Walk"
+            speedKmh < 15.0 -> "Run"
+            else -> "Cycle"
+        }
+        AutoActivity("${start.timeMillis}-${end.timeMillis}", type, start.timeMillis, end.timeMillis, distance)
+    }
+}
+
+private fun distanceMeters(a: TrackPoint, b: TrackPoint): Double {
+    val earthRadius = 6_371_000.0
+    fun radians(degrees: Double) = degrees * PI / 180.0
+    val lat1 = radians(a.latitude)
+    val lat2 = radians(b.latitude)
+    val deltaLat = radians(b.latitude - a.latitude)
+    val deltaLon = radians(b.longitude - a.longitude)
+    val h = sin(deltaLat / 2) * sin(deltaLat / 2) + cos(lat1) * cos(lat2) * sin(deltaLon / 2) * sin(deltaLon / 2)
+    return 2 * earthRadius * atan2(sqrt(h), sqrt(1 - h))
+}

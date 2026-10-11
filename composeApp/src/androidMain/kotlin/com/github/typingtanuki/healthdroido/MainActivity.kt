@@ -1,8 +1,17 @@
 package com.github.typingtanuki.healthdroido
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
@@ -83,6 +92,46 @@ class MainActivity : ComponentActivity() {
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var healthClient: HealthConnectClient? = null
 
+    private val notificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { requestLocationPermission() }
+
+    private val locationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) startLocationTracking() else showApp()
+    }
+
+    private fun requestLocationPermission() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            startLocationTracking()
+        } else {
+            locationPermissionRequest.launch(arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ))
+        }
+    }
+
+    private fun startLocationTracking() {
+        val locationManager = getSystemService(LocationManager::class.java)
+        val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locationManager.isLocationEnabled
+        } else {
+            locationManager.getProviders(true).isNotEmpty()
+        }
+        if (locationEnabled) {
+            LocationTrackingStore.start(this)
+        } else {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        }
+        showApp()
+    }
+
     private val permissionRequest = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) {
@@ -99,12 +148,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (healthClient != null) lifecycleScope.launch { refreshData() } else showApp()
+    }
+
     private fun showApp() {
         setContent {
             App(
                 widgets = widgets,
                 permissionsGranted = permissionsGranted,
                 sleepDays = sleepDays,
+                autoActivities = LocationTrackingStore.activities(this).map { activity ->
+                    activity.copy(startLabel = Instant.ofEpochMilli(activity.startMillis)
+                        .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")))
+                },
+                locationTrackingEnabled = LocationTrackingStore.enabled(this),
+                onToggleLocationTracking = { enabled ->
+                    if (!enabled) {
+                        LocationTrackingStore.stop(this)
+                        showApp()
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        requestLocationPermission()
+                    }
+                },
+                onOpenBatterySettings = {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                },
+                notificationsEnabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
                 onRequestPermissions = { category ->
                     lifecycleScope.launch {
                         val missing = permissionsByCategory.getValue(category) -
