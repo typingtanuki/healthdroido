@@ -164,6 +164,15 @@ class MainActivity : ComponentActivity() {
                         .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")))
                 },
                 locationTrackingEnabled = LocationTrackingStore.enabled(this),
+                locationTrackingRunning = LocationTrackingStore.running(this),
+                lastLocationFixLabel = LocationTrackingStore.lastFix(this)?.let { (time, accuracy) ->
+                    "Last fix: ${Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))} · ±${accuracy.roundToInt()} m"
+                },
+                onClearTrackingData = {
+                    LocationTrackingStore.clearData(this)
+                    showApp()
+                },
                 onToggleLocationTracking = { enabled ->
                     if (!enabled) {
                         LocationTrackingStore.stop(this)

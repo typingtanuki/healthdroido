@@ -28,7 +28,7 @@ BMI and its weight range are adult screening references, not a diagnosis or pers
 
 ## Optional automatic activity tracking
 
-Android users can opt into location tracking from the Detected tab. A foreground service requests location updates about every five minutes, keeps accepted samples in a rolling 24-hour on-device buffer, and checks hourly for movement segments that have stopped for at least 30 minutes. It heuristically labels walk/run/cycle from average speed and stores detections locally for review; users can confirm, edit the type, dismiss/restore, or delete each one. It does not create Health Connect records. Location and detection data are not uploaded. See [Use automatic activity tracking](../how-to/use-auto-activity-tracking.md) for thresholds, limitations, and stop controls.
+Android users can opt into location tracking from the Detected tab. A foreground service requests location updates about every five minutes, keeps accepted samples in a rolling 24-hour on-device buffer, and checks hourly for movement segments that have stopped for at least 30 minutes. The Detected tab shows tracking state and the latest accepted location fix's time and accuracy. A clear-data control stops tracking and deletes the location buffer, last-fix metadata, and all detected activities. It heuristically labels walk/run/cycle from average speed and stores detections locally for review; users can confirm, edit the type, dismiss/restore, or delete each one. It does not create Health Connect records. Location and detection data are not uploaded. See [Use automatic activity tracking](../how-to/use-auto-activity-tracking.md) for thresholds, limitations, and stop controls.
 
 ## Permissions
 

@@ -87,6 +87,9 @@ fun App(
     notificationsEnabled: Boolean = true,
     onUpdateAutoActivity: (AutoActivity) -> Unit = {},
     onDeleteAutoActivity: (String) -> Unit = {},
+    locationTrackingRunning: Boolean = false,
+    lastLocationFixLabel: String? = null,
+    onClearTrackingData: () -> Unit = {},
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -110,6 +113,7 @@ fun App(
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
+            val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
             val activityTab = HealthCategory.entries.size
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
@@ -143,6 +147,15 @@ fun App(
                         Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
                     }
                     Text(
+                        when {
+                            !locationTrackingEnabled -> "Tracking is off"
+                            locationTrackingRunning -> "Tracking is active"
+                            else -> "Tracking is starting or was stopped by Android"
+                        },
+                        color = if (locationTrackingRunning) Gold else SecondaryText,
+                    )
+                    Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                    Text(
                         "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
                         color = SecondaryText,
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -153,6 +166,9 @@ fun App(
                     }
                     Button(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
                         Text("App and battery settings")
+                    }
+                    TextButton(onClick = { clearTrackingDataRequested.value = true }) {
+                        Text("Clear saved location and activity data")
                     }
                     if (autoActivities.isEmpty()) {
                         Text("No activities detected yet", color = SecondaryText)
@@ -306,6 +322,20 @@ fun App(
                         }
                     },
                     confirmButton = { TextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
+                )
+            }
+            if (clearTrackingDataRequested.value) {
+                AlertDialog(
+                    onDismissRequest = { clearTrackingDataRequested.value = false },
+                    title = { Text("Clear tracking data?") },
+                    text = { Text("This stops tracking and permanently deletes saved location samples and all detected activities.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            onClearTrackingData()
+                            clearTrackingDataRequested.value = false
+                        }) { Text("Clear data") }
+                    },
+                    dismissButton = { TextButton(onClick = { clearTrackingDataRequested.value = false }) { Text("Cancel") } },
                 )
             }
             autoActivities.firstOrNull { it.id == deletingActivityId.value }?.let { activity ->

@@ -29,6 +29,18 @@ private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.S
 
 object LocationTrackingStore {
     fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
+    fun running(context: Context) = prefs(context).getBoolean("running", false)
+    fun lastFix(context: Context): Pair<Long, Float>? {
+        val prefs = prefs(context)
+        val time = prefs.getLong("last_location_time", 0L)
+        return if (time == 0L) null else time to prefs.getFloat("last_location_accuracy", 0f)
+    }
+
+    fun clearData(context: Context) {
+        stop(context)
+        prefs(context).edit().remove(POINTS_KEY).remove(ACTIVITIES_KEY)
+            .remove(LAST_ANALYSIS_KEY).remove("last_location_time").remove("last_location_accuracy").apply()
+    }
 
     fun activities(context: Context): List<AutoActivity> = runCatching {
         val array = JSONArray(prefs(context).getString(ACTIVITIES_KEY, "[]"))
@@ -62,12 +74,12 @@ object LocationTrackingStore {
     }
 
     fun start(context: Context) {
-        prefs(context).edit().putBoolean("enabled", true).apply()
+        prefs(context).edit().putBoolean("enabled", true).putBoolean("running", true).apply()
         context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
     }
 
     fun stop(context: Context) {
-        prefs(context).edit().putBoolean("enabled", false).apply()
+        prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false).apply()
         context.startService(Intent(context, LocationTrackingService::class.java).setAction(STOP_ACTION))
     }
 
@@ -96,6 +108,7 @@ class LocationTrackingService : Service(), LocationListener {
             return START_NOT_STICKY
         }
         startAsForeground()
+        LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
         handler.removeCallbacks(hourlyCheck)
         handler.postDelayed(hourlyCheck, 60 * 60_000L)
         try {
@@ -126,7 +139,8 @@ class LocationTrackingService : Service(), LocationListener {
             bounded.forEach { point ->
                 put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis))
             }
-        }.toString()).apply()
+        }.toString()).putLong("last_location_time", location.time)
+            .putFloat("last_location_accuracy", location.accuracy).apply()
 
         analyzeBuffer(now, bounded)
     }
@@ -211,6 +225,7 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     private fun stopTracking() {
+        LocationTrackingStore.prefs(this).edit().putBoolean("running", false).apply()
         handler.removeCallbacks(hourlyCheck)
         runCatching { locationManager.removeUpdates(this) }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -224,6 +239,7 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        LocationTrackingStore.prefs(this).edit().putBoolean("running", false).apply()
         handler.removeCallbacks(hourlyCheck)
         super.onDestroy()
     }
