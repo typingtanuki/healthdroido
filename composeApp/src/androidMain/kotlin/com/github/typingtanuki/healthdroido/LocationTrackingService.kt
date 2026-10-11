@@ -52,9 +52,14 @@ object LocationTrackingStore {
                 elevationGainMeters = item.optDouble("elevation", Double.NaN).takeIf { it.isFinite() },
                 status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
                     .getOrDefault(AutoActivityStatus.Pending),
+                isManual = item.optBoolean("manual", false),
             )
         }
     }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }
+
+    fun addActivity(context: Context, activity: AutoActivity) {
+        saveActivities(context, activities(context) + activity)
+    }
 
     fun updateActivity(context: Context, updated: AutoActivity) {
         saveActivities(context, activities(context).map { if (it.id == updated.id) updated else it })
@@ -70,6 +75,7 @@ object LocationTrackingStore {
                 put(JSONObject().put("id", activity.id).put("type", activity.type)
                     .put("start", activity.startMillis).put("end", activity.endMillis)
                     .put("distance", activity.distanceMeters).put("status", activity.status.name)
+                    .put("manual", activity.isManual)
                     .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
             }
         }.toString()).apply()
@@ -179,6 +185,7 @@ class LocationTrackingService : Service(), LocationListener {
                     put(JSONObject().put("id", activity.id).put("type", activity.type)
                         .put("start", activity.startMillis).put("end", activity.endMillis)
                         .put("distance", activity.distanceMeters).put("status", activity.status.name)
+                        .put("manual", activity.isManual)
                         .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
                 }
             }.toString()).apply()

@@ -47,9 +47,12 @@ import androidx.lifecycle.lifecycleScope
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.Period
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+import java.util.UUID
 import kotlin.reflect.KClass
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -172,6 +175,10 @@ class MainActivity : ComponentActivity() {
                             .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")),
                         endLabel = Instant.ofEpochMilli(activity.endMillis)
                             .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")),
+                        startEditText = Instant.ofEpochMilli(activity.startMillis)
+                            .atZone(ZoneId.systemDefault()).format(activityEditTimeFormat),
+                        endEditText = Instant.ofEpochMilli(activity.endMillis)
+                            .atZone(ZoneId.systemDefault()).format(activityEditTimeFormat),
                     )
                 },
                 locationTrackingEnabled = LocationTrackingStore.enabled(this),
@@ -214,6 +221,7 @@ class MainActivity : ComponentActivity() {
                     LocationTrackingStore.deleteActivity(this, id)
                     showApp()
                 },
+                onSaveAutoActivity = ::saveAutoActivity,
                 onRequestPermissions = { category ->
                     lifecycleScope.launch {
                         val missing = permissionsByCategory.getValue(category) -
@@ -223,6 +231,42 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    private val activityEditTimeFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    private fun saveAutoActivity(draft: AutoActivityDraft): String? {
+        if (draft.type !in setOf("Walk", "Run", "Cycle")) return "Choose Walk, Run, or Cycle."
+        val zone = ZoneId.systemDefault()
+        val start = runCatching {
+            LocalDateTime.parse(draft.startLocalTime, activityEditTimeFormat).atZone(zone).toInstant().toEpochMilli()
+        }.getOrNull()
+        val end = runCatching {
+            LocalDateTime.parse(draft.endLocalTime, activityEditTimeFormat).atZone(zone).toInstant().toEpochMilli()
+        }.getOrNull()
+        if (start == null || end == null) return "Enter valid local times as YYYY-MM-DD HH:mm."
+        val distanceMeters = draft.distanceKm.toDoubleOrNull()?.times(1000.0)
+        validateAutoActivity(start, end, distanceMeters)?.let { return it }
+
+        val existing = draft.id?.let { id -> LocationTrackingStore.activities(this).firstOrNull { it.id == id } }
+        if (draft.id != null && existing == null) return "This activity is no longer available."
+        val activity = AutoActivity(
+            id = existing?.id ?: "manual-${UUID.randomUUID()}",
+            type = draft.type,
+            startMillis = start,
+            endMillis = end,
+            distanceMeters = distanceMeters!!,
+            elevationGainMeters = existing?.takeIf {
+                it.startMillis == start && it.endMillis == end && it.distanceMeters == distanceMeters
+            }?.elevationGainMeters,
+            status = existing?.status ?: AutoActivityStatus.Confirmed,
+            isManual = existing?.isManual ?: true,
+        )
+        if (existing == null) LocationTrackingStore.addActivity(this, activity)
+        else LocationTrackingStore.updateActivity(this, activity)
+        showApp()
+        return null
     }
 
     private suspend fun refreshData() {

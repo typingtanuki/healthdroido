@@ -14,6 +14,14 @@ data class TrackPoint(
 )
 enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
 
+data class AutoActivityDraft(
+    val id: String?,
+    val type: String,
+    val startLocalTime: String,
+    val endLocalTime: String,
+    val distanceKm: String,
+)
+
 data class AutoActivity(
     val id: String,
     val type: String,
@@ -23,8 +31,19 @@ data class AutoActivity(
     val elevationGainMeters: Double? = null,
     val startLabel: String = "",
     val endLabel: String = "",
+    val startEditText: String = "",
+    val endEditText: String = "",
     val status: AutoActivityStatus = AutoActivityStatus.Pending,
+    val isManual: Boolean = false,
 )
+
+fun validateAutoActivity(startMillis: Long?, endMillis: Long?, distanceMeters: Double?): String? = when {
+    startMillis == null || endMillis == null -> "Enter both start and end times."
+    endMillis <= startMillis -> "End time must be after start time."
+    distanceMeters == null || !distanceMeters.isFinite() || distanceMeters <= 0.0 || distanceMeters > 1_000_000.0 ->
+        "Distance must be greater than 0 and no more than 1,000 km."
+    else -> null
+}
 
 fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {
     val recent = points.filter { nowMillis - it.timeMillis in 0..86_400_000 }

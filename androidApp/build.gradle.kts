@@ -33,4 +33,5 @@ extensions.configure<ApplicationExtension> {
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.activity.compose)
+    testImplementation(kotlin("test-junit"))
 }

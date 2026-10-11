@@ -7,11 +7,21 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Health Connect dashboard for activity, sleep, vitals, and body measurements, including derived summaries and selectable 7-, 14-, and 30-day trends for daily charts, sleep, and oxygen saturation.
 - Direct-record cards show the latest source and last-modified time, with a warning for other sources reporting the same metric within five minutes. Aggregate histories may combine sources and are not attributed per data point.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
-- Optional Android background location tracking keeps a rolling 24-hour point buffer, shows tracking status and last-fix quality, and heuristically detects walks, runs, and cycles. Locally stored detections can be reviewed, corrected by type, dismissed/restored, or deleted; all tracking data can be cleared. They remain separate from Health Connect.
+- Optional Android background location tracking keeps a rolling 24-hour point buffer, shows tracking status and last-fix quality, and heuristically detects walks, runs, and cycles. Locally stored detections can be reviewed, edited, dismissed/restored, or deleted; users can also add manual activities. All tracking data can be cleared, and activities remain separate from Health Connect.
 
 ## Prioritized improvements
 
-No remaining items from the initial roadmap.
+### 1. Improve activity capture for user-started workouts
+
+Offer a user-controlled higher-frequency location mode while actively recording a workout, with clear battery and privacy trade-offs. Keep coarse five-minute background sampling for passive detection; do not imply that it produces a precise route or distance.
+
+### 2. Make Health Connect history reads complete and transparent
+
+Paginate record queries so large histories are not silently truncated. Explain Health Connect's historical-access limits and distinguish data outside the available window from a genuinely empty history.
+
+### 3. Add a configurable daily steps target
+
+Add a Settings control for the user's daily step target, validate the value, and store it locally. Show progress toward the target in steps-related widgets, including today's steps and the 7-day average, without treating the target as medical advice.
 
 ## Product guardrails
 

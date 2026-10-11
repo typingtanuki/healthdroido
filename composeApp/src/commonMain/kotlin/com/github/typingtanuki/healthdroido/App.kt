@@ -3,6 +3,7 @@ package com.github.typingtanuki.healthdroido
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -91,6 +94,7 @@ fun App(
     notificationsEnabled: Boolean = true,
     onUpdateAutoActivity: (AutoActivity) -> Unit = {},
     onDeleteAutoActivity: (String) -> Unit = {},
+    onSaveAutoActivity: (AutoActivityDraft) -> String? = { null },
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
     onClearTrackingData: () -> Unit = {},
@@ -125,8 +129,22 @@ fun App(
             }
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
+            val editorType = rememberSaveable { mutableStateOf("Walk") }
+            val editorStart = rememberSaveable { mutableStateOf("") }
+            val editorEnd = rememberSaveable { mutableStateOf("") }
+            val editorDistance = rememberSaveable { mutableStateOf("") }
+            val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
+            val manualActivityId = "__manual_activity__"
+            fun openActivityEditor(activity: AutoActivity?) {
+                editingActivityId.value = activity?.id ?: manualActivityId
+                editorType.value = activity?.type ?: "Walk"
+                editorStart.value = activity?.startEditText.orEmpty()
+                editorEnd.value = activity?.endEditText.orEmpty()
+                editorDistance.value = activity?.distanceMeters?.let { "${it / 1000.0}" }.orEmpty()
+                editorError.value = null
+            }
             val activityTab = HealthCategory.entries.size
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
@@ -202,6 +220,9 @@ fun App(
                     TextButton(onClick = { clearTrackingDataRequested.value = true }) {
                         Text("Clear saved location and activity data")
                     }
+                    Button(onClick = { openActivityEditor(null) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Add activity manually")
+                    }
                     if (autoActivities.isEmpty()) {
                         Text("No activities detected yet", color = SecondaryText)
                     } else {
@@ -213,7 +234,11 @@ fun App(
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text(activity.type, color = Gold, style = MaterialTheme.typography.titleMedium)
-                                        Text(activity.status.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            "${activity.status.label}${if (activity.isManual) " · Manual" else ""}",
+                                            color = SecondaryText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
                                         Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
                                         Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
                                         Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
@@ -224,11 +249,11 @@ fun App(
                                                     TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
                                                 }
                                                 AutoActivityStatus.Confirmed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
-                                                AutoActivityStatus.Dismissed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Pending)) }) { Text("Restore") }
+                                                AutoActivityStatus.Dismissed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Pending)) }) { Text("Undo dismissal") }
                                             }
                                         }
                                         Row {
-                                            TextButton(onClick = { editingActivityId.value = activity.id }) { Text("Edit type") }
+                                            TextButton(onClick = { openActivityEditor(activity) }) { Text("Edit details") }
                                             TextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
                                         }
                                     }
@@ -351,21 +376,57 @@ fun App(
                     }
                 }
             }
-            autoActivities.firstOrNull { it.id == editingActivityId.value }?.let { activity ->
+            val editingActivity = autoActivities.firstOrNull { it.id == editingActivityId.value }
+            if (editingActivityId.value == manualActivityId || editingActivity != null) {
                 AlertDialog(
                     onDismissRequest = { editingActivityId.value = null },
-                    title = { Text("Edit activity type") },
+                    title = { Text(if (editingActivity == null) "Add activity" else "Edit activity") },
                     text = {
                         Column {
-                            listOf("Walk", "Run", "Cycle").forEach { type ->
-                                TextButton(onClick = {
-                                    onUpdateAutoActivity(activity.copy(type = type))
-                                    editingActivityId.value = null
-                                }) { Text(type) }
+                            Row {
+                                listOf("Walk", "Run", "Cycle").forEach { type ->
+                                    TextButton(onClick = { editorType.value = type }) {
+                                        Text(if (editorType.value == type) "✓ $type" else type)
+                                    }
+                                }
                             }
+                            OutlinedTextField(
+                                value = editorStart.value,
+                                onValueChange = { editorStart.value = it },
+                                label = { Text("Start · YYYY-MM-DD HH:mm") },
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = editorEnd.value,
+                                onValueChange = { editorEnd.value = it },
+                                label = { Text("End · YYYY-MM-DD HH:mm") },
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = editorDistance.value,
+                                onValueChange = { editorDistance.value = it },
+                                label = { Text("Distance (km)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                            )
+                            editorError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     },
-                    confirmButton = { TextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val error = onSaveAutoActivity(
+                                AutoActivityDraft(
+                                    editingActivity?.id,
+                                    editorType.value,
+                                    editorStart.value,
+                                    editorEnd.value,
+                                    editorDistance.value,
+                                ),
+                            )
+                            if (error == null) editingActivityId.value = null else editorError.value = error
+                        }) { Text("Save") }
+                    },
+                    dismissButton = { TextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
                 )
             }
             if (clearTrackingDataRequested.value) {
