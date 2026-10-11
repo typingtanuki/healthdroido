@@ -50,6 +50,8 @@ private val CardGold = Color(0xFF1D1F21)
 private val PrimaryText = Color(0xFFF3F0E8)
 private val SecondaryText = Color(0xFFC8C2B4)
 
+enum class HealthConnectStatus { Available, Unavailable, UpdateRequired, AndroidOnly }
+
 enum class HealthCategory(val title: String) {
     Activity("Activity"),
     Sleep("Sleep"),
@@ -73,7 +75,7 @@ data class HealthWidget(
     val source: String? = null,
     val updatedAt: String? = null,
 )
-data class SleepDay(val label: String, val hours: Float)
+data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
 @Composable
 fun App(
@@ -91,6 +93,7 @@ fun App(
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
     onClearTrackingData: () -> Unit = {},
+    healthConnectStatus: HealthConnectStatus = HealthConnectStatus.Available,
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
 ) {
@@ -113,6 +116,12 @@ fun App(
     ) {
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
             Text("healthdroido", color = Gold, style = MaterialTheme.typography.headlineMedium)
+            when (healthConnectStatus) {
+                HealthConnectStatus.Available -> Unit
+                HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = BrightGold)
+                HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = BrightGold)
+                HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = BrightGold)
+            }
             val selectedTab = rememberSaveable { mutableIntStateOf(0) }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,7 +142,7 @@ fun App(
                 )
             }
             val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
-            if (category != null && category != HealthCategory.Body) {
+            if (healthConnectStatus == HealthConnectStatus.Available && category != null && category != HealthCategory.Body) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,7 +161,7 @@ fun App(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            if (category != null && permissionsGranted[category] != true) {
+            if (healthConnectStatus == HealthConnectStatus.Available && category != null && permissionsGranted[category] != true) {
                 Button(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -274,12 +283,14 @@ fun App(
                                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                                 contentAlignment = Alignment.BottomCenter,
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(7.dp)
-                                                        .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
-                                                        .background(Gold, MaterialTheme.shapes.small),
-                                                )
+                                                if (day.hasRecord) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(7.dp)
+                                                            .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
+                                                            .background(Gold, MaterialTheme.shapes.small),
+                                                    )
+                                                }
                                             }
                                             Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                         }
@@ -302,7 +313,7 @@ fun App(
                                 ) {
                                     Text(widget.title, color = Gold, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        widget.value ?: if (widget.hasPermission) "No record" else "Permission needed",
+                                        widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
                                         style = MaterialTheme.typography.headlineSmall,
                                         modifier = Modifier.padding(top = 4.dp),
                                     )

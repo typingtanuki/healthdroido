@@ -10,9 +10,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-### 1. Clarify permissions and missing data
-
-Explain which permission is needed for each category, where users can grant it, and why a card may be empty. Distinguish “no measurement recorded” from “permission not granted,” provider unavailable, or data not yet synced.
+No remaining items from the initial roadmap.
 
 ## Product guardrails
 

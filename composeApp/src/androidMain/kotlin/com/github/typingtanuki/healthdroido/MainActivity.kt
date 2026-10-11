@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
+    private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
 
     private val notificationPermissionRequest = registerForActivityResult(
@@ -141,7 +142,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata") == HealthConnectClient.SDK_AVAILABLE) {
+        healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
+            HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
+            else -> HealthConnectStatus.Unavailable
+        }
+        if (healthConnectStatus == HealthConnectStatus.Available) {
             healthClient = HealthConnectClient.getOrCreate(this)
             lifecycleScope.launch { refreshData() }
         } else {
@@ -178,6 +184,7 @@ class MainActivity : ComponentActivity() {
                     LocationTrackingStore.clearData(this)
                     showApp()
                 },
+                healthConnectStatus = healthConnectStatus,
                 historyDays = historyDays,
                 onHistoryDaysChanged = { days ->
                     historyDays = days
@@ -239,7 +246,8 @@ class MainActivity : ComponentActivity() {
             return HealthWidget(
                 title = title,
                 value = record?.let(value),
-                supportingText = record?.let { timestamp(it).atZone(zone).format(timeFormat) },
+                supportingText = record?.let { timestamp(it).atZone(zone).format(timeFormat) }
+                    ?: if (hasPermission) "No record found. Check whether the source app has synced to Health Connect." else null,
                 hasPermission = hasPermission,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
                 historyLabel = historyLabel,
@@ -351,11 +359,12 @@ class MainActivity : ComponentActivity() {
                 setOf(StepsRecord.COUNT_TOTAL),
                 TimeRangeFilter.between(start, now),
             ),
-        )[StepsRecord.COUNT_TOTAL] ?: 0L
+        )[StepsRecord.COUNT_TOTAL]
         return HealthWidget(
             "Steps today",
-            "$count steps",
-            now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")),
+            count?.let { "$it steps" },
+            count?.let { now.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")) }
+                ?: "No steps record found. Check source-app sync in Health Connect.",
             true,
             daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
             "Steps per day",
@@ -370,9 +379,13 @@ class MainActivity : ComponentActivity() {
             StepsRecord.COUNT_TOTAL,
             days = 14,
             lastDay = LocalDate.now().minusDays(1),
-        ) { it?.toFloat() ?: 0f }.map { it.max.toDouble() }
-        val previousWeek = dailySteps.take(7).average()
-        val latestWeek = dailySteps.takeLast(7).average()
+        ) { it?.toFloat() ?: 0f }
+        if (dailySteps.none { it.hasValue }) {
+            return HealthWidget("7-day steps average", null, "No step records found; check source-app sync in Health Connect.", true)
+        }
+        val values = dailySteps.map { it.max.toDouble() }
+        val previousWeek = values.take(7).average()
+        val latestWeek = values.takeLast(7).average()
         return HealthWidget(
             "7-day steps average",
             "${"%.0f".format(latestWeek)} steps/day",
@@ -407,18 +420,19 @@ class MainActivity : ComponentActivity() {
         ).records.distinctBy { it.startTime to it.endTime }
         sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
-            val hours = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
-                .sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600f
-            SleepDay(day.dayOfMonth.toString(), hours)
+            val nights = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
+            val hours = nights.sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600f
+            SleepDay(day.dayOfMonth.toString(), hours, nights.isNotEmpty())
         }
         val latest = sessions.maxByOrNull { it.endTime }
         val duration = latest?.let { Duration.between(it.startTime, it.endTime) }
         return HealthWidget(
             "Last sleep",
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
-            latest?.startTime?.atZone(zone)?.format(timeFormat),
+            latest?.startTime?.atZone(zone)?.format(timeFormat)
+                ?: if (hasPermission) "No sleep record; check source-app sync in Health Connect" else null,
             true,
-            sleepDays.map { HistoryBar(0f, it.hours) },
+            sleepDays.map { HistoryBar(0f, it.hours, hasValue = it.hasRecord) },
             "Hours per night",
             source = latest?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
@@ -456,9 +470,12 @@ class MainActivity : ComponentActivity() {
                 Period.ofDays(1),
             ),
         )
-        val values = groups.associate { it.startTime.toLocalDate() to value(it.result[metric]) }
+        val values = groups.associate { group ->
+            group.startTime.toLocalDate() to group.result[metric]?.let(value)
+        }
         return (0 until days).map { offset ->
-            HistoryBar(0f, values[firstDay.plusDays(offset.toLong())] ?: 0f)
+            val day = firstDay.plusDays(offset.toLong())
+            values[day]?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
         }
     }
 
@@ -541,13 +558,13 @@ class MainActivity : ComponentActivity() {
             HealthWidget(
                 "Adult BMI",
                 bmi?.let { "%.1f".format(it) },
-                bmi?.let(::adultBmiReferenceLabel),
+                bmi?.let(::adultBmiReferenceLabel) ?: if (hasBmiPermissions) "Requires weight and height records" else null,
                 hasBmiPermissions,
             ),
             HealthWidget(
                 "Healthy weight range",
                 healthyRange?.let { "%.1f–%.1f kg".format(it.minimumKg, it.maximumKg) },
-                if (height != null) "BMI 18.5–24.9 adult reference" else null,
+                if (height != null) "BMI 18.5–24.9 adult reference" else if (heightPermission in granted) "Requires a height record" else null,
                 heightPermission in granted,
             ),
             weightChangeWidget(granted),
