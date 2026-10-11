@@ -90,6 +90,9 @@ fun App(
     autoActivities: List<AutoActivity> = emptyList(),
     locationTrackingEnabled: Boolean = false,
     onToggleLocationTracking: (Boolean) -> Unit = {},
+    workoutActive: Boolean = false,
+    onStartWorkout: () -> Unit = {},
+    onEndWorkout: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
     notificationsEnabled: Boolean = true,
     onUpdateAutoActivity: (AutoActivity) -> Unit = {},
@@ -190,6 +193,18 @@ fun App(
             }
             if (category == null) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
+                    Button(
+                        onClick = if (workoutActive) onEndWorkout else onStartWorkout,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (workoutActive) "End workout recording" else "Start workout recording")
+                    }
+                    Text(
+                        if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
+                        else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
+                        color = SecondaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Button(
                         onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
                         modifier = Modifier.fillMaxWidth(),

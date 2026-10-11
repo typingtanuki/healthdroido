@@ -30,6 +30,7 @@ private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.S
 object LocationTrackingStore {
     fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
     fun running(context: Context) = prefs(context).getBoolean("running", false)
+    fun workoutActive(context: Context) = prefs(context).getBoolean("workout_active", false)
     fun lastFix(context: Context): Pair<Long, Float>? {
         val prefs = prefs(context)
         val time = prefs.getLong("last_location_time", 0L)
@@ -81,13 +82,22 @@ object LocationTrackingStore {
         }.toString()).apply()
     }
 
-    fun start(context: Context) {
-        prefs(context).edit().putBoolean("enabled", true).putBoolean("running", true).apply()
+    fun start(context: Context, workout: Boolean = false) {
+        prefs(context).edit().putBoolean("enabled", true).putBoolean("running", true)
+            .putBoolean("workout_active", workout).apply()
         context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
     }
 
+    fun endWorkout(context: Context) {
+        prefs(context).edit().putBoolean("workout_active", false).apply()
+        if (enabled(context)) {
+            context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
+        }
+    }
+
     fun stop(context: Context) {
-        prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false).apply()
+        prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false)
+            .putBoolean("workout_active", false).apply()
         context.startService(Intent(context, LocationTrackingService::class.java).setAction(STOP_ACTION))
     }
 
@@ -115,13 +125,15 @@ class LocationTrackingService : Service(), LocationListener {
             stopTracking()
             return START_NOT_STICKY
         }
-        startAsForeground()
+        val workoutActive = LocationTrackingStore.workoutActive(this)
+        startAsForeground(workoutActive)
         LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
         handler.removeCallbacks(hourlyCheck)
         handler.postDelayed(hourlyCheck, 60 * 60_000L)
         try {
+            locationManager.removeUpdates(this)
             locationManager.getProviders(true).forEach { provider ->
-                locationManager.requestLocationUpdates(provider, 5 * 60_000L, 0f, this)
+                locationManager.requestLocationUpdates(provider, locationIntervalMillis(workoutActive), 0f, this)
             }
         } catch (_: SecurityException) {
             LocationTrackingStore.prefs(this).edit().putBoolean("enabled", false).apply()
@@ -217,10 +229,13 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     @Suppress("DEPRECATION")
-    private fun startAsForeground() {
+    private fun startAsForeground(workoutActive: Boolean) {
         val notification = Notification.Builder(this, "location_tracking")
-            .setContentTitle("Activity tracking is on")
-            .setContentText("Location is checked about every 5 minutes")
+            .setContentTitle(if (workoutActive) "Workout recording is on" else "Activity tracking is on")
+            .setContentText(
+                if (workoutActive) "Location is checked about every 30 seconds; battery use is higher"
+                else "Location is checked about every 5 minutes",
+            )
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)
             .build()
@@ -243,7 +258,7 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     private fun stopTracking() {
-        LocationTrackingStore.prefs(this).edit().putBoolean("running", false).apply()
+        LocationTrackingStore.prefs(this).edit().putBoolean("running", false).putBoolean("workout_active", false).apply()
         handler.removeCallbacks(hourlyCheck)
         runCatching { locationManager.removeUpdates(this) }
         stopForeground(STOP_FOREGROUND_REMOVE)

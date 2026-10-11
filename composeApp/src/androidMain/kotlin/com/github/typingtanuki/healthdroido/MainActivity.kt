@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     private var historyDays = 14
     private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
+    private var pendingWorkoutStart = false
 
     private val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -107,6 +108,14 @@ class MainActivity : ComponentActivity() {
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         ) startLocationTracking() else showApp()
+    }
+
+    private fun requestTrackingPermission(workout: Boolean) {
+        pendingWorkoutStart = workout
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else requestLocationPermission()
     }
 
     private fun requestLocationPermission() {
@@ -123,6 +132,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startLocationTracking() {
+        val workout = pendingWorkoutStart
+        pendingWorkoutStart = false
         val locationManager = getSystemService(LocationManager::class.java)
         val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             locationManager.isLocationEnabled
@@ -130,7 +141,7 @@ class MainActivity : ComponentActivity() {
             locationManager.getProviders(true).isNotEmpty()
         }
         if (locationEnabled) {
-            LocationTrackingStore.start(this)
+            LocationTrackingStore.start(this, workout)
         } else {
             startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
@@ -182,6 +193,12 @@ class MainActivity : ComponentActivity() {
                     )
                 },
                 locationTrackingEnabled = LocationTrackingStore.enabled(this),
+                workoutActive = LocationTrackingStore.workoutActive(this),
+                onStartWorkout = { requestTrackingPermission(workout = true) },
+                onEndWorkout = {
+                    LocationTrackingStore.endWorkout(this)
+                    showApp()
+                },
                 locationTrackingRunning = LocationTrackingStore.running(this),
                 lastLocationFixLabel = LocationTrackingStore.lastFix(this)?.let { (time, accuracy) ->
                     "Last fix: ${Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
@@ -201,12 +218,8 @@ class MainActivity : ComponentActivity() {
                     if (!enabled) {
                         LocationTrackingStore.stop(this)
                         showApp()
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        requestLocationPermission()
+                        requestTrackingPermission(workout = false)
                     }
                 },
                 onOpenBatterySettings = {
