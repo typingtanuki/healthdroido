@@ -10,11 +10,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-### 1. Add selectable trends and time ranges
-
-Allow users to choose periods and compare weekly/monthly patterns instead of relying only on fixed chart windows. Keep chart calculations and empty-data behavior documented and tested.
-
-### 2. Clarify permissions and missing data
+### 1. Clarify permissions and missing data
 
 Explain which permission is needed for each category, where users can grant it, and why a card may be empty. Distinguish “no measurement recorded” from “permission not granted,” provider unavailable, or data not yet synced.
 

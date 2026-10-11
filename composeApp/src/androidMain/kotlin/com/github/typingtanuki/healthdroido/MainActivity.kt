@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
+    private var historyDays = 14
     private var healthClient: HealthConnectClient? = null
 
     private val notificationPermissionRequest = registerForActivityResult(
@@ -176,6 +177,11 @@ class MainActivity : ComponentActivity() {
                 onClearTrackingData = {
                     LocationTrackingStore.clearData(this)
                     showApp()
+                },
+                historyDays = historyDays,
+                onHistoryDaysChanged = { days ->
+                    historyDays = days
+                    lifecycleScope.launch { refreshData() }
                 },
                 onToggleLocationTracking = { enabled ->
                     if (!enabled) {
@@ -278,8 +284,8 @@ class MainActivity : ComponentActivity() {
                 },
             ),
             HealthCategory.Sleep to listOf(
-                sleepWidget(granted, zone, timeFormat),
-                averageSleepWidget(granted),
+                sleepWidget(granted, zone, timeFormat, historyDays),
+                averageSleepWidget(granted, historyDays),
             ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
@@ -362,6 +368,7 @@ class MainActivity : ComponentActivity() {
         if (!hasPermission) return HealthWidget("7-day steps average", null, null, false)
         val dailySteps = daily(
             StepsRecord.COUNT_TOTAL,
+            days = 14,
             lastDay = LocalDate.now().minusDays(1),
         ) { it?.toFloat() ?: 0f }.map { it.max.toDouble() }
         val previousWeek = dailySteps.take(7).average()
@@ -379,6 +386,7 @@ class MainActivity : ComponentActivity() {
         granted: Set<String>,
         zone: ZoneId,
         timeFormat: DateTimeFormatter,
+        days: Int,
     ): HealthWidget {
         val permission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         val hasPermission = permission in granted
@@ -390,14 +398,14 @@ class MainActivity : ComponentActivity() {
         val client = healthClient ?: return HealthWidget("Sleep session", null, null, false)
         val today = LocalDate.now()
         val now = Instant.now()
-        val firstDay = today.minusDays(13)
+        val firstDay = today.minusDays((days - 1).toLong())
         val sessions = client.readRecords(
             ReadRecordsRequest(
                 SleepSessionRecord::class,
                 TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), now),
             ),
         ).records.distinctBy { it.startTime to it.endTime }
-        sleepDays = (0..13).map { offset ->
+        sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
             val hours = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
                 .sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600f
@@ -417,16 +425,16 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun averageSleepWidget(granted: Set<String>): HealthWidget {
+    private fun averageSleepWidget(granted: Set<String>, days: Int): HealthWidget {
         val hasPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
-        if (!hasPermission) return HealthWidget("14-night sleep average", null, null, false)
+        if (!hasPermission) return HealthWidget("$days-night sleep average", null, null, false)
         val recordedNights = sleepDays.map { it.hours }.filter { it > 0f }
         if (recordedNights.isEmpty()) {
-            return HealthWidget("14-night sleep average", null, "No recorded nights", true)
+            return HealthWidget("$days-night sleep average", null, "No recorded nights", true)
         }
         val averageMinutes = (recordedNights.average() * 60).roundToInt()
         return HealthWidget(
-            "14-night sleep average",
+            "$days-night sleep average",
             "${averageMinutes / 60}h ${averageMinutes % 60}m",
             "Across ${recordedNights.size} recorded nights",
             true,
@@ -435,7 +443,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun <T : Any> daily(
         metric: AggregateMetric<T>,
-        days: Int = 14,
+        days: Int = historyDays,
         lastDay: LocalDate = LocalDate.now(),
         value: (T?) -> Float,
     ): List<HistoryBar> {
@@ -476,8 +484,9 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
+        val days = historyDays
         val today = LocalDate.now()
-        val firstDay = today.minusDays(13)
+        val firstDay = today.minusDays((days - 1).toLong())
         val zone = ZoneId.systemDefault()
         val records = client.readRecords(
             ReadRecordsRequest(
@@ -486,7 +495,7 @@ class MainActivity : ComponentActivity() {
                 pageSize = 1000,
             ),
         ).records.groupBy { it.time.atZone(zone).toLocalDate() }
-        return (0..13).map { offset ->
+        return (0 until days).map { offset ->
             val measurements = records[firstDay.plusDays(offset.toLong())].orEmpty().map { it.percentage.value.toFloat() }
             if (measurements.isEmpty()) {
                 HistoryBar(0f, 0f, false)

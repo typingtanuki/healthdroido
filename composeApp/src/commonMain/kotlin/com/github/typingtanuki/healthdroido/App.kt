@@ -23,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -90,6 +91,8 @@ fun App(
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
     onClearTrackingData: () -> Unit = {},
+    historyDays: Int = 14,
+    onHistoryDaysChanged: (Int) -> Unit = {},
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -130,6 +133,25 @@ fun App(
                 )
             }
             val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
+            if (category != null && category != HealthCategory.Body) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(7, 14, 30).forEach { days ->
+                        FilterChip(
+                            selected = historyDays == days,
+                            onClick = { onHistoryDaysChanged(days) },
+                            label = { Text("${days}d") },
+                        )
+                    }
+                }
+                Text(
+                    "Daily charts and sleep use this range; hourly charts remain on 24 hours.",
+                    color = SecondaryText,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
             if (category != null && permissionsGranted[category] != true) {
                 Button(
                     onClick = { onRequestPermissions(category) },
@@ -238,7 +260,7 @@ fun App(
                             colors = CardDefaults.cardColors(containerColor = CardGold),
                         ) {
                             Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                Text("Sleep · last 14 nights", color = Gold, style = MaterialTheme.typography.titleMedium)
+                                Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = Gold, style = MaterialTheme.typography.titleMedium)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),

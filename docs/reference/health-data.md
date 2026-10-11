@@ -7,11 +7,13 @@ Android reads Health Connect records only after the user grants the relevant cat
 | Category | Records shown |
 | --- | --- |
 | Activity | Steps, distance, active/total calories, floors, elevation, exercise |
-| Sleep | Latest sleep session and the last 14 nights |
+| Sleep | Latest sleep session and selectable 7-, 14-, or 30-night history |
 | Vitals | Heart rate, resting heart rate, blood pressure, glucose, oxygen saturation, respiratory rate, temperature |
 | Body | Weight, height, body fat, lean mass, bone mass, body water, basal metabolic rate |
 
-The latest-record lookup uses a rolling 29-day time range, so older saved height records are not currently used for BMI or the reference weight range. Direct-record cards show the latest record's source app and last-modified time when metadata is available. Package names are shown if Android cannot resolve an app label. Aggregate cards identify Health Connect as the aggregate source; chart histories may include multiple apps and are not attributed per data point. This view does not enumerate all sources or guarantee duplicate-record detection. Activity and sleep charts use daily buckets; heart rate uses hourly buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. These charts use a zero baseline and display an average line. Sparse body measurements are not charted.
+The latest-record lookup uses a rolling 29-day time range, so older saved height records are not currently used for BMI or the reference weight range. Direct-record cards show the latest record's source app and last-modified time when metadata is available. Package names are shown if Android cannot resolve an app label. Aggregate cards identify Health Connect as the aggregate source; chart histories may include multiple apps and are not attributed per data point. This view does not enumerate all sources or guarantee duplicate-record detection.
+
+Choose 7-, 14-, or 30-day ranges for daily charts, sleep history/averages, and oxygen-saturation history. The weekly step average still compares the latest completed week with the previous one. Heart-rate and respiratory-rate charts remain fixed at 24-hour hourly buckets. Daily charts use daily buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. Charts use a zero baseline and display an average line. Sparse body measurements are not charted.
 
 ## Derived values
 
