@@ -6,7 +6,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class TrackPoint(val latitude: Double, val longitude: Double, val timeMillis: Long)
+data class TrackPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val timeMillis: Long,
+    val altitudeMeters: Double? = null,
+)
 enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
 
 data class AutoActivity(
@@ -15,7 +20,9 @@ data class AutoActivity(
     val startMillis: Long,
     val endMillis: Long,
     val distanceMeters: Double,
+    val elevationGainMeters: Double? = null,
     val startLabel: String = "",
+    val endLabel: String = "",
     val status: AutoActivityStatus = AutoActivityStatus.Pending,
 )
 
@@ -47,7 +54,16 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
             speedKmh < 15.0 -> "Run"
             else -> "Cycle"
         }
-        AutoActivity("${start.timeMillis}-${end.timeMillis}", type, start.timeMillis, end.timeMillis, distance)
+        val altitudes = indices.map { recent[it].altitudeMeters }
+        val elevationGain = if (altitudes.all { it != null }) {
+            altitudes.filterNotNull().zipWithNext().sumOf { (a, b) -> (b - a - 3.0).coerceAtLeast(0.0) }
+        } else {
+            null
+        }
+        AutoActivity(
+            "${start.timeMillis}-${end.timeMillis}", type, start.timeMillis, end.timeMillis, distance,
+            elevationGainMeters = elevationGain,
+        )
     }
 }
 

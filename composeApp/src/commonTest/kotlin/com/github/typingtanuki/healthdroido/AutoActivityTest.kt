@@ -8,10 +8,12 @@ class AutoActivityTest {
     @Test
     fun detectsMovingSegmentOnlyAfterThirtyMinuteStop() {
         val points = (0..11).map { index ->
-            TrackPoint(index * 0.0003, 0.0, index * 5 * 60_000L)
+            TrackPoint(index * 0.0003, 0.0, index * 5 * 60_000L, index * 4.0)
         }
 
         assertTrue(detectFinishedActivities(points, 11 * 5 * 60_000L + 29 * 60_000L).isEmpty())
-        assertEquals("Walk", detectFinishedActivities(points, 11 * 5 * 60_000L + 30 * 60_000L).single().type)
+        val activity = detectFinishedActivities(points, 11 * 5 * 60_000L + 30 * 60_000L).single()
+        assertEquals("Walk", activity.type)
+        assertEquals(11.0, activity.elevationGainMeters)
     }
 }

@@ -160,8 +160,12 @@ class MainActivity : ComponentActivity() {
                 permissionsGranted = permissionsGranted,
                 sleepDays = sleepDays,
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
-                    activity.copy(startLabel = Instant.ofEpochMilli(activity.startMillis)
-                        .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")))
+                    activity.copy(
+                        startLabel = Instant.ofEpochMilli(activity.startMillis)
+                            .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")),
+                        endLabel = Instant.ofEpochMilli(activity.endMillis)
+                            .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMM d, HH:mm")),
+                    )
                 },
                 locationTrackingEnabled = LocationTrackingStore.enabled(this),
                 locationTrackingRunning = LocationTrackingStore.running(this),

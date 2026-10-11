@@ -49,6 +49,7 @@ object LocationTrackingStore {
             AutoActivity(
                 item.getString("id"), item.getString("type"), item.getLong("start"),
                 item.getLong("end"), item.getDouble("distance"),
+                elevationGainMeters = item.optDouble("elevation", Double.NaN).takeIf { it.isFinite() },
                 status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
                     .getOrDefault(AutoActivityStatus.Pending),
             )
@@ -68,7 +69,8 @@ object LocationTrackingStore {
             activities.forEach { activity ->
                 put(JSONObject().put("id", activity.id).put("type", activity.type)
                     .put("start", activity.startMillis).put("end", activity.endMillis)
-                    .put("distance", activity.distanceMeters).put("status", activity.status.name))
+                    .put("distance", activity.distanceMeters).put("status", activity.status.name)
+                    .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
             }
         }.toString()).apply()
     }
@@ -130,14 +132,18 @@ class LocationTrackingService : Service(), LocationListener {
             val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
             (0 until array.length()).map { i ->
                 val item = array.getJSONObject(i)
-                TrackPoint(item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"))
+                TrackPoint(
+                    item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
+                    item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
+                )
             }
         }.getOrDefault(emptyList()).filter { now - it.timeMillis in 0..86_400_000 } +
-            TrackPoint(location.latitude, location.longitude, location.time)
+            TrackPoint(location.latitude, location.longitude, location.time, location.altitude.takeIf { location.hasAltitude() })
         val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         prefs.edit().putString(POINTS_KEY, JSONArray().apply {
             bounded.forEach { point ->
-                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis))
+                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
+                    .apply { point.altitudeMeters?.let { put("altitude", it) } })
             }
         }.toString()).putLong("last_location_time", location.time)
             .putFloat("last_location_accuracy", location.accuracy).apply()
@@ -152,12 +158,16 @@ class LocationTrackingService : Service(), LocationListener {
             val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
             (0 until array.length()).map { i ->
                 val item = array.getJSONObject(i)
-                TrackPoint(item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"))
+                TrackPoint(
+                    item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
+                    item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
+                )
             }
         }.getOrDefault(emptyList())).filter { now - it.timeMillis in 0..86_400_000 }.sortedBy { it.timeMillis }
         prefs.edit().putString(POINTS_KEY, JSONArray().apply {
             points.forEach { point ->
-                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis))
+                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
+                    .apply { point.altitudeMeters?.let { put("altitude", it) } })
             }
         }.toString()).apply()
         val existing = LocationTrackingStore.activities(this)
@@ -168,7 +178,8 @@ class LocationTrackingService : Service(), LocationListener {
                 (existing + additions).forEach { activity ->
                     put(JSONObject().put("id", activity.id).put("type", activity.type)
                         .put("start", activity.startMillis).put("end", activity.endMillis)
-                        .put("distance", activity.distanceMeters).put("status", activity.status.name))
+                        .put("distance", activity.distanceMeters).put("status", activity.status.name)
+                        .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
                 }
             }.toString()).apply()
             additions.forEach(::notifyActivityDetected)

@@ -182,8 +182,9 @@ fun App(
                                     Column(Modifier.padding(12.dp)) {
                                         Text(activity.type, color = Gold, style = MaterialTheme.typography.titleMedium)
                                         Text(activity.status.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                                        Text(activity.startLabel, color = SecondaryText)
+                                        Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
                                         Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
+                                        Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
                                         Row {
                                             when (activity.status) {
                                                 AutoActivityStatus.Pending -> {
