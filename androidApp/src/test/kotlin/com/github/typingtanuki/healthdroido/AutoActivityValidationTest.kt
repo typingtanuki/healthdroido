@@ -7,6 +7,13 @@ import kotlin.test.assertTrue
 
 class AutoActivityValidationTest {
     @Test
+    fun validatesDailyStepTargets() {
+        assertEquals(null, validateStepTarget(10_000L))
+        assertTrue(validateStepTarget(0L) != null)
+        assertTrue(validateStepTarget(100_001L) != null)
+    }
+
+    @Test
     fun acceptsOrderedActivityWithPositiveDistance() {
         assertEquals(null, validateAutoActivity(1_000L, 2_000L, 500.0))
     }

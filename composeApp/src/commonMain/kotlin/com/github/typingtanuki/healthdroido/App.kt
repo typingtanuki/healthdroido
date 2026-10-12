@@ -78,6 +78,7 @@ data class HealthWidget(
     val source: String? = null,
     val updatedAt: String? = null,
     val otherSources: List<String> = emptyList(),
+    val goalText: String? = null,
 )
 data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
@@ -107,6 +108,9 @@ fun App(
     onRequestHistoryAccess: () -> Unit = {},
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
+    stepTargetSettingsAvailable: Boolean = false,
+    stepTarget: Long? = null,
+    onStepTargetChanged: (Long?) -> Unit = {},
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -156,6 +160,8 @@ fun App(
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
+            val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
+            val stepTargetError = rememberSaveable { mutableStateOf<String?>(null) }
             val manualActivityId = "__manual_activity__"
             fun openActivityEditor(activity: AutoActivity?) {
                 editingActivityId.value = activity?.id ?: manualActivityId
@@ -166,6 +172,7 @@ fun App(
                 editorError.value = null
             }
             val activityTab = HealthCategory.entries.size
+            val settingsTab = activityTab + 1
             PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
                     Tab(
@@ -179,6 +186,13 @@ fun App(
                     onClick = { selectedTab.intValue = activityTab },
                     text = { Text("Detected") },
                 )
+                if (stepTargetSettingsAvailable) {
+                    Tab(
+                        selected = selectedTab.intValue == settingsTab,
+                        onClick = { selectedTab.intValue = settingsTab },
+                        text = { Text("Settings") },
+                    )
+                }
             }
             val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
             if (healthConnectStatus == HealthConnectStatus.Available && category != null && category != HealthCategory.Body) {
@@ -208,7 +222,7 @@ fun App(
                     Text("Allow all ${category.title.lowercase()} permissions")
                 }
             }
-            if (category == null) {
+            if (selectedTab.intValue == activityTab) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
                     Button(
                         onClick = if (workoutActive) onEndWorkout else onStartWorkout,
@@ -294,6 +308,48 @@ fun App(
                         }
                     }
                 }
+            } else if (stepTargetSettingsAvailable && selectedTab.intValue == settingsTab) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp)) {
+                    Text("Daily steps target", color = Gold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
+                        color = SecondaryText,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = stepTargetInput.value,
+                        onValueChange = {
+                            stepTargetInput.value = it
+                            stepTargetError.value = null
+                        },
+                        label = { Text("Steps per day") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                    )
+                    Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                    stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
+                    stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(
+                        onClick = {
+                            val target = stepTargetInput.value.toLongOrNull()
+                            if (target == null) {
+                                stepTargetError.value = "Enter a whole-number target."
+                            } else {
+                                val error = validateStepTarget(target)
+                                if (error == null) {
+                                    onStepTargetChanged(target)
+                                    stepTargetError.value = null
+                                } else stepTargetError.value = error
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) { Text("Save target") }
+                    TextButton(onClick = {
+                        onStepTargetChanged(null)
+                        stepTargetInput.value = ""
+                        stepTargetError.value = null
+                    }) { Text("Clear target") }
+                }
             } else LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
@@ -310,7 +366,7 @@ fun App(
                             },
                             onDragEnd = {
                                 if (horizontalDrag < -80f) {
-                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.size)
+                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.size + if (stepTargetSettingsAvailable) 1 else 0)
                                 } else if (horizontalDrag > 80f) {
                                     selectedTab.intValue = (selectedTab.intValue - 1).coerceAtLeast(0)
                                 }
@@ -377,6 +433,9 @@ fun App(
                                     )
                                     widget.supportingText?.let {
                                         Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    widget.goalText?.let {
+                                        Text(it, color = Gold, style = MaterialTheme.typography.labelSmall)
                                     }
                                     widget.source?.let {
                                         Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

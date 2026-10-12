@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
     private var historyAccessAvailable = false
     private var historyAccessGranted = false
     private var pendingWorkoutStart = false
+    private var stepTarget: Long? = null
 
     private val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -159,6 +160,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        stepTarget = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+            .getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
@@ -215,6 +218,7 @@ class MainActivity : ComponentActivity() {
                 historyDays = historyDays,
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
+                stepTargetSettingsAvailable = true,
                 onRequestHistoryAccess = {
                     if (historyAccessAvailable) {
                         permissionRequest.launch(setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY))
@@ -223,6 +227,16 @@ class MainActivity : ComponentActivity() {
                 onHistoryDaysChanged = { days ->
                     historyDays = days
                     lifecycleScope.launch { refreshData() }
+                },
+                stepTarget = stepTarget,
+                onStepTargetChanged = { target ->
+                    if (target == null || validateStepTarget(target) == null) {
+                        stepTarget = target
+                        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit().apply {
+                            if (target == null) remove("daily_steps_target") else putLong("daily_steps_target", target)
+                        }.apply()
+                        if (healthClient == null) showApp() else lifecycleScope.launch { refreshData() }
+                    }
                 },
                 onToggleLocationTracking = { enabled ->
                     if (!enabled) {
@@ -422,8 +436,10 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun stepsWidget(granted: Set<String>): HealthWidget {
         val permission = HealthPermission.getReadPermission(StepsRecord::class)
-        if (permission !in granted) return HealthWidget("Steps", null, null, false)
-        val client = healthClient ?: return HealthWidget("Steps", null, null, false)
+        if (permission !in granted) {
+            return HealthWidget("Steps today", null, null, false, goalText = stepTarget?.let { "Daily target: $it steps" })
+        }
+        val client = healthClient ?: return HealthWidget("Steps today", null, null, false)
         val now = Instant.now()
         val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
         val count = client.aggregate(
@@ -441,19 +457,37 @@ class MainActivity : ComponentActivity() {
             daily(StepsRecord.COUNT_TOTAL) { it?.toFloat() ?: 0f },
             "Steps per day",
             source = "Health Connect aggregate",
+            goalText = stepTarget?.let { target ->
+                count?.let { "$it / $target steps · ${(it.toDouble() / target * 100).roundToInt()}%" }
+                    ?: "Daily target: $target steps"
+            },
         )
     }
 
     private suspend fun weeklyStepsWidget(granted: Set<String>): HealthWidget {
         val hasPermission = HealthPermission.getReadPermission(StepsRecord::class) in granted
-        if (!hasPermission) return HealthWidget("7-day steps average", null, null, false)
+        if (!hasPermission) {
+            return HealthWidget(
+                "7-day steps average",
+                null,
+                null,
+                false,
+                goalText = stepTarget?.let { "Daily target: $it steps" },
+            )
+        }
         val dailySteps = daily(
             StepsRecord.COUNT_TOTAL,
             days = 14,
             lastDay = LocalDate.now().minusDays(1),
         ) { it?.toFloat() ?: 0f }
         if (dailySteps.none { it.hasValue }) {
-            return HealthWidget("7-day steps average", null, noRecordHint("the displayed 14-day range"), true)
+            return HealthWidget(
+                "7-day steps average",
+                null,
+                noRecordHint("the displayed 14-day range"),
+                true,
+                goalText = stepTarget?.let { "Daily target: $it steps" },
+            )
         }
         val values = dailySteps.map { it.max.toDouble() }
         val previousWeek = values.take(7).average()
@@ -464,6 +498,9 @@ class MainActivity : ComponentActivity() {
             "Prior 7 days: ${"%.0f".format(previousWeek)}/day",
             true,
             source = "Health Connect aggregate",
+            goalText = stepTarget?.let { target ->
+                "7-day average: ${(latestWeek / target * 100).roundToInt()}% of $target steps/day"
+            },
         )
     }
 

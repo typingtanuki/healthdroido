@@ -43,6 +43,9 @@ const val WORKOUT_LOCATION_INTERVAL_MILLIS = 30_000L
 fun locationIntervalMillis(workoutActive: Boolean) =
     if (workoutActive) WORKOUT_LOCATION_INTERVAL_MILLIS else PASSIVE_LOCATION_INTERVAL_MILLIS
 
+fun validateStepTarget(target: Long): String? =
+    if (target in 1..100_000) null else "Choose a daily target from 1 to 100,000 steps."
+
 fun validateAutoActivity(startMillis: Long?, endMillis: Long?, distanceMeters: Double?): String? = when {
     startMillis == null || endMillis == null -> "Enter both start and end times."
     endMillis <= startMillis -> "End time must be after start time."

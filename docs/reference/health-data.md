@@ -28,6 +28,10 @@ Choose 7-, 14-, or 30-day ranges for daily charts, sleep history/averages, and o
 
 BMI and its weight range are adult screening references, not a diagnosis or personalized target. BMI may be unsuitable for children and adolescents, pregnancy, or some muscular body types. The app does not collect age or pregnancy status, so it cannot provide those adjustments. Calculated cards should not be treated as medical advice.
 
+## Daily steps target
+
+Open **Settings** to set or clear an optional daily step target from 1 to 100,000. It is stored locally on the device. The **Steps today** widget shows today's progress against it; the **7-day steps average** compares the daily average with the same target. This is a personal goal, not medical advice.
+
 ## Optional automatic activity tracking
 
 Android users can opt into location tracking from the Detected tab. Passive tracking requests location updates about every five minutes; user-started workout recording requests them about every 30 seconds and uses more battery. Accepted samples remain in a rolling 24-hour on-device buffer, which is checked hourly for movement segments stopped for at least 30 minutes. The Detected tab shows tracking state and the latest accepted location fix's time and accuracy. A clear-data control stops tracking and deletes the location buffer, last-fix metadata, and all detected activities. It heuristically labels walk/run/cycle from average speed and stores detections locally for review; each shows start/end time, duration, distance, and approximate GPS ascent when altitude is available. Users can confirm, edit details, dismiss/restore, add manual entries, or delete activities. No route is shown; even workout-mode samples are not a dependable route or precise distance. It does not create Health Connect records. Location and detection data are not uploaded. See [Use automatic activity tracking](../how-to/use-auto-activity-tracking.md) for thresholds, limitations, and stop controls.
