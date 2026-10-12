@@ -18,6 +18,8 @@ The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
 ## Documentation
 
+- [Changelog](CHANGELOG.md)
+
 Documentation follows [Diátaxis](https://diataxis.fr/):
 
 - [Tutorial: Getting started](docs/tutorials/getting-started.md)

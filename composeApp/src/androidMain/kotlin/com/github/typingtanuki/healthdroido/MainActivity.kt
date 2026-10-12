@@ -55,10 +55,16 @@ import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import java.util.UUID
 import kotlin.reflect.KClass
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_OPEN_DETECTED_TAB = "open_detected_tab"
+    }
+
     private val permissionsByCategory by lazy {
         mapOf(
             HealthCategory.Activity to setOf(
@@ -101,6 +107,11 @@ class MainActivity : ComponentActivity() {
     private var historyAccessGranted = false
     private var pendingWorkoutStart = false
     private var stepTarget: Long? = null
+    private var metricsLoading = false
+    private var metricsLoadError: String? = null
+    private var refreshJob: Job? = null
+    private var refreshAgain = false
+    private var detectedTabRequest = 0
 
     private val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -155,11 +166,12 @@ class MainActivity : ComponentActivity() {
     private val permissionRequest = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) {
-        lifecycleScope.launch { refreshData() }
+        requestRefreshData(force = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
         stepTarget = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
             .getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
@@ -169,7 +181,7 @@ class MainActivity : ComponentActivity() {
         }
         if (healthConnectStatus == HealthConnectStatus.Available) {
             healthClient = HealthConnectClient.getOrCreate(this)
-            lifecycleScope.launch { refreshData() }
+            requestRefreshData()
         } else {
             showApp()
         }
@@ -177,7 +189,51 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (healthClient != null) lifecycleScope.launch { refreshData() } else showApp()
+        if (healthClient != null) requestRefreshData() else showApp()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) {
+            detectedTabRequest++
+            showApp()
+        }
+    }
+
+    private fun requestRefreshData(force: Boolean = false) {
+        if (healthClient == null) {
+            metricsLoading = false
+            showApp()
+            return
+        }
+        if (refreshJob?.isActive == true) {
+            if (force) refreshAgain = true
+            return
+        }
+        metricsLoading = true
+        metricsLoadError = null
+        showApp()
+        refreshJob = lifecycleScope.launch {
+            try {
+                do {
+                    refreshAgain = false
+                    try {
+                        refreshData()
+                        metricsLoadError = null
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        metricsLoadError = "Couldn't load health data. Check Health Connect permissions and retry."
+                    }
+                } while (refreshAgain)
+            } finally {
+                if (!isFinishing && !isDestroyed) {
+                    metricsLoading = false
+                    showApp()
+                }
+            }
+        }
     }
 
     private fun showApp() {
@@ -185,7 +241,11 @@ class MainActivity : ComponentActivity() {
             App(
                 widgets = widgets,
                 permissionsGranted = permissionsGranted,
+                metricsLoading = metricsLoading,
+                metricsLoadError = metricsLoadError,
+                onRetryMetrics = { requestRefreshData(force = true) },
                 sleepDays = sleepDays,
+                detectedTabRequest = detectedTabRequest,
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
                     activity.copy(
                         startLabel = Instant.ofEpochMilli(activity.startMillis)
@@ -226,7 +286,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onHistoryDaysChanged = { days ->
                     historyDays = days
-                    lifecycleScope.launch { refreshData() }
+                    requestRefreshData(force = true)
                 },
                 stepTarget = stepTarget,
                 onStepTargetChanged = { target ->
@@ -235,7 +295,7 @@ class MainActivity : ComponentActivity() {
                         getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit().apply {
                             if (target == null) remove("daily_steps_target") else putLong("daily_steps_target", target)
                         }.apply()
-                        if (healthClient == null) showApp() else lifecycleScope.launch { refreshData() }
+                        if (healthClient == null) showApp() else requestRefreshData(force = true)
                     }
                 },
                 onToggleLocationTracking = { enabled ->
@@ -307,7 +367,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun refreshData() {
-        val client = healthClient ?: return showApp()
+        val client = healthClient ?: return
         val granted = client.permissionController.getGrantedPermissions()
         permissionsGranted = permissionsByCategory.mapValues { (_, permissions) -> permissions.all { it in granted } }
         historyAccessAvailable = client.features.getFeatureStatus(
@@ -316,6 +376,11 @@ class MainActivity : ComponentActivity() {
         historyAccessGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted
         val zone = ZoneId.systemDefault()
         val timeFormat = DateTimeFormatter.ofPattern("M/d HH:mm")
+        val bmrPermission = HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)
+        val bmrTarget = if (bmrPermission in granted) {
+            latest(BasalMetabolicRateRecord::class) { it.time }
+                ?.basalMetabolicRate?.inKilocaloriesPerDay?.toInt()
+        } else null
 
         suspend fun <T : Record> widget(
             title: String,
@@ -360,7 +425,7 @@ class MainActivity : ComponentActivity() {
                     daily(TotalCaloriesBurnedRecord.ENERGY_TOTAL) { it?.inKilocalories?.toFloat() ?: 0f }
                 }, historyLabel = "Calories per day") {
                     "${it.energy.inKilocalories.toInt()} kcal"
-                },
+                }.copy(goalText = bmrTarget?.let { "BMR reference: $it kcal/day" }),
                 widget("Floors climbed", HealthPermission.getReadPermission(FloorsClimbedRecord::class), FloorsClimbedRecord::class, { it.endTime }, history = {
                     daily(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL) { it?.toFloat() ?: 0f }
                 }, historyLabel = "Floors per day") {
@@ -431,7 +496,6 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         )
-        showApp()
     }
 
     private suspend fun stepsWidget(granted: Set<String>): HealthWidget {

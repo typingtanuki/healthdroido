@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,11 +24,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -48,10 +52,11 @@ import kotlin.math.roundToInt
 
 private val Gold = Color(0xFFF2B544)
 private val BrightGold = Color(0xFFFFD166)
-private val BlackGold = Color(0xFF0D0E0F)
-private val CardGold = Color(0xFF1D1F21)
-private val PrimaryText = Color(0xFFF3F0E8)
-private val SecondaryText = Color(0xFFC8C2B4)
+private val BlackGold = Color(0xFF04120C)
+private val CardGold = Color.Black
+private val ButtonGold = Color(0xFF8C6500)
+private val PrimaryText = Color.White
+private val SecondaryText = Color.White
 
 enum class HealthConnectStatus { Available, Unavailable, UpdateRequired, AndroidOnly }
 
@@ -79,6 +84,7 @@ data class HealthWidget(
     val updatedAt: String? = null,
     val otherSources: List<String> = emptyList(),
     val goalText: String? = null,
+    val isLoading: Boolean = false,
 )
 data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
@@ -87,8 +93,12 @@ fun App(
     widgets: Map<HealthCategory, List<HealthWidget>>,
     permissionsGranted: Map<HealthCategory, Boolean>,
     sleepDays: List<SleepDay>,
+    metricsLoading: Boolean = false,
+    metricsLoadError: String? = null,
+    onRetryMetrics: () -> Unit = {},
     onRequestPermissions: (HealthCategory) -> Unit,
     autoActivities: List<AutoActivity> = emptyList(),
+    detectedTabRequest: Int = 0,
     locationTrackingEnabled: Boolean = false,
     onToggleLocationTracking: (Boolean) -> Unit = {},
     workoutActive: Boolean = false,
@@ -124,20 +134,22 @@ fun App(
             onSurface = PrimaryText,
             surfaceVariant = CardGold,
             onSurfaceVariant = SecondaryText,
-            primaryContainer = Color(0xFF3A2C15),
-            onPrimaryContainer = BrightGold,
-            outline = Color(0xFF806525),
+            primaryContainer = ButtonGold,
+            onPrimaryContainer = Color.White,
+            outline = Gold,
+            outlineVariant = Gold,
+            error = Color.White,
         ),
     ) {
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
-            Text("healthdroido", color = Gold, style = MaterialTheme.typography.headlineMedium)
+            Text("healthdroido", color = PrimaryText, style = MaterialTheme.typography.headlineMedium)
             when (healthConnectStatus) {
                 HealthConnectStatus.Available -> Unit
-                HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = BrightGold)
-                HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = BrightGold)
-                HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = BrightGold)
+                HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = PrimaryText)
+                HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = PrimaryText)
+                HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = PrimaryText)
             }
-            if (healthConnectStatus == HealthConnectStatus.Available) {
+            if (healthConnectStatus == HealthConnectStatus.Available && !metricsLoading && metricsLoadError == null) {
                 Text(
                     when {
                         historyAccessGranted -> "Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
@@ -148,10 +160,18 @@ fun App(
                     style = MaterialTheme.typography.labelSmall,
                 )
                 if (historyAccessAvailable && !historyAccessGranted) {
-                    TextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                    WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
                 }
             }
-            val selectedTab = rememberSaveable { mutableIntStateOf(0) }
+            metricsLoadError?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, color = PrimaryText, modifier = Modifier.weight(1f))
+                    WhiteTextButton(onClick = onRetryMetrics) { Text("Retry") }
+                }
+            }
+            val selectedTab = rememberSaveable(detectedTabRequest) {
+                mutableIntStateOf(if (detectedTabRequest > 0) HealthCategory.entries.size else 0)
+            }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
             val editorStart = rememberSaveable { mutableStateOf("") }
@@ -173,28 +193,36 @@ fun App(
             }
             val activityTab = HealthCategory.entries.size
             val settingsTab = activityTab + 1
-            PrimaryTabRow(selectedTabIndex = selectedTab.intValue) {
+            PrimaryScrollableTabRow(selectedTabIndex = selectedTab.intValue) {
                 HealthCategory.entries.forEachIndexed { index, category ->
                     Tab(
                         selected = selectedTab.intValue == index,
                         onClick = { selectedTab.intValue = index },
-                        text = { Text(category.title) },
+                        text = { Text(category.title, color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     )
                 }
                 Tab(
                     selected = selectedTab.intValue == activityTab,
                     onClick = { selectedTab.intValue = activityTab },
-                    text = { Text("Detected") },
+                    text = { Text("Detected", color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
                 if (stepTargetSettingsAvailable) {
                     Tab(
                         selected = selectedTab.intValue == settingsTab,
                         onClick = { selectedTab.intValue = settingsTab },
-                        text = { Text("Settings") },
+                        text = { Text("Settings", color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
             val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
+            val currentWidgets = category?.let { widgets[it] }.orEmpty()
+            val displayedWidgets = when {
+                metricsLoading && currentWidgets.isEmpty() -> category?.loadingWidgetTitles().orEmpty().map {
+                    HealthWidget(it, null, null, true, isLoading = true)
+                }
+                metricsLoading -> currentWidgets.map { it.copy(isLoading = true) }
+                else -> currentWidgets
+            }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null && category != HealthCategory.Body) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -218,248 +246,272 @@ fun App(
                 Button(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
                 ) {
                     Text("Allow all ${category.title.lowercase()} permissions")
                 }
             }
-            if (selectedTab.intValue == activityTab) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
-                    Button(
-                        onClick = if (workoutActive) onEndWorkout else onStartWorkout,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (workoutActive) "End workout recording" else "Start workout recording")
-                    }
-                    Text(
-                        if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
-                        else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
-                        color = SecondaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Button(
-                        onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
-                    }
-                    Text(
-                        when {
-                            !locationTrackingEnabled -> "Tracking is off"
-                            locationTrackingRunning -> "Tracking is active"
-                            else -> "Tracking is starting or was stopped by Android"
-                        },
-                        color = if (locationTrackingRunning) Gold else SecondaryText,
-                    )
-                    Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
-                    Text(
-                        "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
-                        color = SecondaryText,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (!notificationsEnabled) {
-                        Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
-                    }
-                    Button(onClick = onOpenBatterySettings, modifier = Modifier.fillMaxWidth()) {
-                        Text("App and battery settings")
-                    }
-                    TextButton(onClick = { clearTrackingDataRequested.value = true }) {
-                        Text("Clear saved location and activity data")
-                    }
-                    Button(onClick = { openActivityEditor(null) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Add activity manually")
-                    }
-                    if (autoActivities.isEmpty()) {
-                        Text("No activities detected yet", color = SecondaryText)
-                    } else {
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(autoActivities, key = { it.id }) { activity ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    colors = CardDefaults.cardColors(containerColor = CardGold),
-                                ) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text(activity.type, color = Gold, style = MaterialTheme.typography.titleMedium)
-                                        Text(
-                                            "${activity.status.label}${if (activity.isManual) " · Manual" else ""}",
-                                            color = SecondaryText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                        Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
-                                        Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
-                                        Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
-                                        Row {
-                                            when (activity.status) {
-                                                AutoActivityStatus.Pending -> {
-                                                    TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Confirmed)) }) { Text("Confirm") }
-                                                    TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
-                                                }
-                                                AutoActivityStatus.Confirmed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
-                                                AutoActivityStatus.Dismissed -> TextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Pending)) }) { Text("Undo dismissal") }
-                                            }
-                                        }
-                                        Row {
-                                            TextButton(onClick = { openActivityEditor(activity) }) { Text("Edit details") }
-                                            TextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (stepTargetSettingsAvailable && selectedTab.intValue == settingsTab) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp)) {
-                    Text("Daily steps target", color = Gold, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
-                        color = SecondaryText,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                    OutlinedTextField(
-                        value = stepTargetInput.value,
-                        onValueChange = {
-                            stepTargetInput.value = it
-                            stepTargetError.value = null
-                        },
-                        label = { Text("Steps per day") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                    )
-                    Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                    stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
-                    stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Button(
-                        onClick = {
-                            val target = stepTargetInput.value.toLongOrNull()
-                            if (target == null) {
-                                stepTargetError.value = "Enter a whole-number target."
-                            } else {
-                                val error = validateStepTarget(target)
-                                if (error == null) {
-                                    onStepTargetChanged(target)
-                                    stepTargetError.value = null
-                                } else stepTargetError.value = error
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    ) { Text("Save target") }
-                    TextButton(onClick = {
-                        onStepTargetChanged(null)
-                        stepTargetInput.value = ""
-                        stepTargetError.value = null
-                    }) { Text("Clear target") }
-                }
-            } else LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-                    .pointerInput(selectedTab.intValue) {
-                        var horizontalDrag = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { horizontalDrag = 0f },
-                            onHorizontalDrag = { change, amount ->
-                                horizontalDrag += amount
-                                change.consume()
-                            },
-                            onDragEnd = {
-                                if (horizontalDrag < -80f) {
-                                    selectedTab.intValue = (selectedTab.intValue + 1).coerceAtMost(HealthCategory.entries.size + if (stepTargetSettingsAvailable) 1 else 0)
-                                } else if (horizontalDrag > 80f) {
-                                    selectedTab.intValue = (selectedTab.intValue - 1).coerceAtLeast(0)
-                                }
-                            },
-                        )
-                    },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            SwipeableTabPage(
+                selectedTabIndex = selectedTab.intValue,
+                lastTabIndex = settingsTab.takeIf { stepTargetSettingsAvailable } ?: activityTab,
+                onSelectedTabChange = { selectedTab.intValue = it },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                if (category == HealthCategory.Sleep) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2f),
-                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                if (selectedTab.intValue == activityTab) {
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Button(
+                            onClick = if (workoutActive) onEndWorkout else onStartWorkout,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
                         ) {
-                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = Gold, style = MaterialTheme.typography.titleMedium)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    sleepDays.forEach { day ->
-                                        Column(
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                                contentAlignment = Alignment.BottomCenter,
-                                            ) {
-                                                if (day.hasRecord) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .width(7.dp)
-                                                            .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
-                                                            .background(Gold, MaterialTheme.shapes.small),
-                                                    )
+                            Text(if (workoutActive) "End workout recording" else "Start workout recording")
+                        }
+                        Text(
+                            if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
+                            else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        ) {
+                            Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
+                        }
+                        Text(
+                            when {
+                                !locationTrackingEnabled -> "Tracking is off"
+                                locationTrackingRunning -> "Tracking is active"
+                                else -> "Tracking is starting or was stopped by Android"
+                            },
+                            color = PrimaryText,
+                        )
+                        Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                        Text(
+                            "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
+                            color = SecondaryText,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (!notificationsEnabled) {
+                            Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
+                        }
+                        Button(
+                            onClick = onOpenBatterySettings,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        ) {
+                            Text("App and battery settings")
+                        }
+                        WhiteTextButton(onClick = { clearTrackingDataRequested.value = true }) {
+                            Text("Clear saved location and activity data")
+                        }
+                        Button(
+                            onClick = { openActivityEditor(null) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        ) {
+                            Text("Add activity manually")
+                        }
+                        if (autoActivities.isEmpty()) {
+                            Text("No activities detected yet", color = SecondaryText)
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(autoActivities, key = { it.id }) { activity ->
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                    ) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(activity.type, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                "${activity.status.label}${if (activity.isManual) " · Manual" else ""}",
+                                                color = SecondaryText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                            Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
+                                            Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
+                                            Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
+                                            Row {
+                                                when (activity.status) {
+                                                    AutoActivityStatus.Pending -> {
+                                                        WhiteTextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Confirmed)) }) { Text("Confirm") }
+                                                        WhiteTextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
+                                                    }
+                                                    AutoActivityStatus.Confirmed -> WhiteTextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Dismissed)) }) { Text("Dismiss") }
+                                                    AutoActivityStatus.Dismissed -> WhiteTextButton(onClick = { onUpdateAutoActivity(activity.copy(status = AutoActivityStatus.Pending)) }) { Text("Undo dismissal") }
                                                 }
                                             }
-                                            Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            Row {
+                                                WhiteTextButton(onClick = { openActivityEditor(activity) }) { Text("Edit details") }
+                                                WhiteTextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                    }
+                }
+                } else if (stepTargetSettingsAvailable && selectedTab.intValue == settingsTab) {
+                    Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
+                        Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
+                            color = SecondaryText,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                        OutlinedTextField(
+                            value = stepTargetInput.value,
+                            onValueChange = {
+                                stepTargetInput.value = it
+                                stepTargetError.value = null
+                            },
+                            label = { Text("Steps per day") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                        )
+                        Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                        stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
+                        stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Button(
+                            onClick = {
+                                val target = stepTargetInput.value.toLongOrNull()
+                                if (target == null) {
+                                    stepTargetError.value = "Enter a whole-number target."
+                                } else {
+                                    val error = validateStepTarget(target)
+                                    if (error == null) {
+                                        onStepTargetChanged(target)
+                                        stepTargetError.value = null
+                                    } else stepTargetError.value = error
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        ) { Text("Save target") }
+                        WhiteTextButton(onClick = {
+                            onStepTargetChanged(null)
+                            stepTargetInput.value = ""
+                            stepTargetError.value = null
+                        }) { Text("Clear target") }
+                    }
+                } else LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (category == HealthCategory.Sleep) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(2f),
+                                colors = CardDefaults.cardColors(containerColor = CardGold),
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                    Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                    if (metricsLoading && sleepDays.isEmpty()) {
+                                        CircularProgressIndicator(
+                                            Modifier.align(Alignment.CenterHorizontally).size(24.dp),
+                                            strokeWidth = 3.dp,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        sleepDays.forEach { day ->
+                                            Column(
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                    contentAlignment = Alignment.BottomCenter,
+                                                ) {
+                                                    if (day.hasRecord) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(7.dp)
+                                                                .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
+                                                                .background(Gold, MaterialTheme.shapes.small),
+                                                        )
+                                                    }
+                                                }
+                                                Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                widgets[category].orEmpty().forEach { widget ->
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                            colors = CardDefaults.cardColors(containerColor = CardGold),
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(widget.title, color = Gold, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                    widget.supportingText?.let {
-                                        Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    widget.goalText?.let {
-                                        Text(it, color = Gold, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    widget.source?.let {
-                                        Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    if (widget.otherSources.isNotEmpty()) {
-                                        Text(
-                                            "Possible overlap (±5 min): ${widget.otherSources.joinToString()}",
-                                            color = SecondaryText,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                    displayedWidgets.forEach { widget ->
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                colors = CardDefaults.cardColors(containerColor = CardGold),
+                            ) {
+                                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                widget.title,
+                                                color = PrimaryText,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (metricsLoading || widget.isLoading) {
+                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            }
+                                        }
+                                        if (widget.isLoading || (metricsLoading && widget.value == null)) {
+                                            Box(
+                                                Modifier.fillMaxWidth().weight(1f),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                            }
+                                        } else {
+                                            Text(
+                                                widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
+                                                style = MaterialTheme.typography.headlineSmall,
+                                                modifier = Modifier.padding(top = 4.dp),
+                                            )
+                                            widget.supportingText?.let {
+                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            widget.goalText?.let {
+                                                Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            widget.source?.let {
+                                                Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            if (widget.otherSources.isNotEmpty()) {
+                                                Text(
+                                                    "Possible overlap (±5 min): ${widget.otherSources.joinToString()}",
+                                                    color = SecondaryText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            if (widget.history.isNotEmpty()) {
+                                                Text("History may include multiple sources", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                            widget.updatedAt?.let {
+                                                Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
                                     }
                                     if (widget.history.isNotEmpty()) {
-                                        Text("History may include multiple sources", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    widget.updatedAt?.let {
-                                        Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                if (widget.history.isNotEmpty()) {
-                                    Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
-                                    widget.historyLabel?.let {
-                                        Text("$it · avg", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                        Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
+                                        widget.historyLabel?.let {
+                                            Text("$it · avg", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
                             }
@@ -476,7 +528,7 @@ fun App(
                         Column {
                             Row {
                                 listOf("Walk", "Run", "Cycle").forEach { type ->
-                                    TextButton(onClick = { editorType.value = type }) {
+                                    WhiteTextButton(onClick = { editorType.value = type }) {
                                         Text(if (editorType.value == type) "✓ $type" else type)
                                     }
                                 }
@@ -504,7 +556,7 @@ fun App(
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
+                        WhiteTextButton(onClick = {
                             val error = onSaveAutoActivity(
                                 AutoActivityDraft(
                                     editingActivity?.id,
@@ -517,7 +569,7 @@ fun App(
                             if (error == null) editingActivityId.value = null else editorError.value = error
                         }) { Text("Save") }
                     },
-                    dismissButton = { TextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
+                    dismissButton = { WhiteTextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
                 )
             }
             if (clearTrackingDataRequested.value) {
@@ -526,12 +578,12 @@ fun App(
                     title = { Text("Clear tracking data?") },
                     text = { Text("This stops tracking and permanently deletes saved location samples and all detected activities.") },
                     confirmButton = {
-                        TextButton(onClick = {
+                        WhiteTextButton(onClick = {
                             onClearTrackingData()
                             clearTrackingDataRequested.value = false
                         }) { Text("Clear data") }
                     },
-                    dismissButton = { TextButton(onClick = { clearTrackingDataRequested.value = false }) { Text("Cancel") } },
+                    dismissButton = { WhiteTextButton(onClick = { clearTrackingDataRequested.value = false }) { Text("Cancel") } },
                 )
             }
             autoActivities.firstOrNull { it.id == deletingActivityId.value }?.let { activity ->
@@ -540,16 +592,32 @@ fun App(
                     title = { Text("Delete activity?") },
                     text = { Text("This permanently removes the saved activity from this device.") },
                     confirmButton = {
-                        TextButton(onClick = {
+                        WhiteTextButton(onClick = {
                             onDeleteAutoActivity(activity.id)
                             deletingActivityId.value = null
                         }) { Text("Delete") }
                     },
-                    dismissButton = { TextButton(onClick = { deletingActivityId.value = null }) { Text("Cancel") } },
+                    dismissButton = { WhiteTextButton(onClick = { deletingActivityId.value = null }) { Text("Cancel") } },
                 )
             }
         }
     }
+}
+
+private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
+    HealthCategory.Activity -> listOf(
+        "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
+        "Floors climbed", "Elevation gained", "Exercise",
+    )
+    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
+    HealthCategory.Vitals -> listOf(
+        "Heart rate", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
+        "Oxygen saturation", "Respiratory rate", "Body temperature",
+    )
+    HealthCategory.Body -> listOf(
+        "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
+        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 30d",
+    )
 }
 
 private val AutoActivityStatus.label: String
@@ -566,7 +634,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
     val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
     val average = measured.map { it.average }.average().toFloat()
     Box(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             values.forEach { bar ->
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (bar.hasValue) {
@@ -594,7 +662,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
             if (measured.isNotEmpty()) {
                 val averageY = size.height * (1f - (average / maximum).coerceIn(0f, 1f))
                 drawLine(
-                    color = Color.White,
+                    color = Gold,
                     start = Offset(0f, averageY),
                     end = Offset(size.width, averageY),
                     strokeWidth = 1.dp.toPx(),
@@ -602,4 +670,44 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
             }
         }
     }
+}
+
+@Composable
+private fun WhiteTextButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = PrimaryText),
+    ) { content() }
+}
+
+@Composable
+private fun SwipeableTabPage(
+    selectedTabIndex: Int,
+    lastTabIndex: Int,
+    onSelectedTabChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier.pointerInput(selectedTabIndex, lastTabIndex) {
+            var horizontalDrag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { horizontalDrag = 0f },
+                onHorizontalDrag = { change, amount ->
+                    horizontalDrag += amount
+                    change.consume()
+                },
+                onDragEnd = {
+                    val nextTabIndex = tabIndexAfterSwipe(selectedTabIndex, horizontalDrag, lastTabIndex)
+                    if (nextTabIndex != selectedTabIndex) onSelectedTabChange(nextTabIndex)
+                },
+            )
+        },
+    ) { content() }
+}
+
+internal fun tabIndexAfterSwipe(currentIndex: Int, horizontalDrag: Float, lastIndex: Int): Int = when {
+    horizontalDrag < -80f -> (currentIndex + 1).coerceAtMost(lastIndex)
+    horizontalDrag > 80f -> (currentIndex - 1).coerceAtLeast(0)
+    else -> currentIndex
 }
