@@ -27,6 +27,24 @@ private const val LAST_ANALYSIS_KEY = "last_analysis"
 private const val START_ACTION = "com.github.typingtanuki.healthdroido.location.START"
 private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.STOP"
 
+private fun serializeTrackPoints(points: List<TrackPoint>) = JSONArray().apply {
+    points.forEach { point ->
+        put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
+            .put("handled", point.handled)
+            .apply { point.altitudeMeters?.let { put("altitude", it) } })
+    }
+}.toString()
+
+private fun serializeActivities(activities: List<AutoActivity>) = JSONArray().apply {
+    activities.forEach { activity ->
+        put(JSONObject().put("id", activity.id).put("type", activity.type)
+            .put("start", activity.startMillis).put("end", activity.endMillis)
+            .put("distance", activity.distanceMeters).put("status", activity.status.name)
+            .put("manual", activity.isManual)
+            .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
+    }
+}.toString()
+
 object LocationTrackingStore {
     fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
     fun running(context: Context) = prefs(context).getBoolean("running", false)
@@ -42,6 +60,18 @@ object LocationTrackingStore {
         prefs(context).edit().remove(POINTS_KEY).remove(ACTIVITIES_KEY)
             .remove(LAST_ANALYSIS_KEY).remove("last_location_time").remove("last_location_accuracy").apply()
     }
+
+    internal fun points(context: Context): List<TrackPoint> = runCatching {
+        val array = JSONArray(prefs(context).getString(POINTS_KEY, "[]"))
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            TrackPoint(
+                item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
+                item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
+                item.optBoolean("handled", false),
+            )
+        }
+    }.getOrDefault(emptyList())
 
     fun activities(context: Context): List<AutoActivity> = runCatching {
         val array = JSONArray(prefs(context).getString(ACTIVITIES_KEY, "[]"))
@@ -59,27 +89,36 @@ object LocationTrackingStore {
     }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }
 
     fun addActivity(context: Context, activity: AutoActivity) {
-        saveActivities(context, activities(context) + activity)
+        saveActivities(context, activities(context) + activity, listOf(activity))
     }
 
     fun updateActivity(context: Context, updated: AutoActivity) {
-        saveActivities(context, activities(context).map { if (it.id == updated.id) updated else it })
+        val current = activities(context)
+        saveActivities(
+            context,
+            current.map { if (it.id == updated.id) updated else it },
+            current.filter { it.id == updated.id } + updated,
+        )
     }
 
     fun deleteActivity(context: Context, id: String) {
-        saveActivities(context, activities(context).filterNot { it.id == id })
+        val current = activities(context)
+        saveActivities(context, current.filterNot { it.id == id }, current.filter { it.id == id })
     }
 
-    private fun saveActivities(context: Context, activities: List<AutoActivity>) {
-        prefs(context).edit().putString(ACTIVITIES_KEY, JSONArray().apply {
-            activities.forEach { activity ->
-                put(JSONObject().put("id", activity.id).put("type", activity.type)
-                    .put("start", activity.startMillis).put("end", activity.endMillis)
-                    .put("distance", activity.distanceMeters).put("status", activity.status.name)
-                    .put("manual", activity.isManual)
-                    .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
-            }
-        }.toString()).apply()
+    private fun saveActivities(
+        context: Context,
+        activities: List<AutoActivity>,
+        pointsForActivities: List<AutoActivity>,
+    ) {
+        val prefs = prefs(context)
+        val editor = prefs.edit()
+            .putString(ACTIVITIES_KEY, serializeActivities(activities))
+            .putLong(LAST_ANALYSIS_KEY, 0L)
+        if (pointsForActivities.isNotEmpty()) {
+            editor.putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points(context), pointsForActivities)))
+        }
+        editor.apply()
     }
 
     fun start(context: Context, workout: Boolean = false) {
@@ -146,24 +185,11 @@ class LocationTrackingService : Service(), LocationListener {
         if (!location.hasAccuracy() || location.accuracy > 50f) return
         val prefs = LocationTrackingStore.prefs(this)
         val now = System.currentTimeMillis()
-        val points = runCatching {
-            val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
-            (0 until array.length()).map { i ->
-                val item = array.getJSONObject(i)
-                TrackPoint(
-                    item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
-                    item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
-                )
-            }
-        }.getOrDefault(emptyList()).filter { now - it.timeMillis in 0..86_400_000 } +
+        val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
             TrackPoint(location.latitude, location.longitude, location.time, location.altitude.takeIf { location.hasAltitude() })
         val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
-        prefs.edit().putString(POINTS_KEY, JSONArray().apply {
-            bounded.forEach { point ->
-                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
-                    .apply { point.altitudeMeters?.let { put("altitude", it) } })
-            }
-        }.toString()).putLong("last_location_time", location.time)
+        prefs.edit().putString(POINTS_KEY, serializeTrackPoints(bounded))
+            .putLong("last_location_time", location.time)
             .putFloat("last_location_accuracy", location.accuracy).apply()
 
         analyzeBuffer(now, bounded)
@@ -172,38 +198,19 @@ class LocationTrackingService : Service(), LocationListener {
     private fun analyzeBuffer(now: Long, bufferedPoints: List<TrackPoint>? = null) {
         val prefs = LocationTrackingStore.prefs(this)
         if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) < 60 * 60_000L) return
-        val points = (bufferedPoints ?: runCatching {
-            val array = JSONArray(prefs.getString(POINTS_KEY, "[]"))
-            (0 until array.length()).map { i ->
-                val item = array.getJSONObject(i)
-                TrackPoint(
-                    item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
-                    item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
-                )
-            }
-        }.getOrDefault(emptyList())).filter { now - it.timeMillis in 0..86_400_000 }.sortedBy { it.timeMillis }
-        prefs.edit().putString(POINTS_KEY, JSONArray().apply {
-            points.forEach { point ->
-                put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
-                    .apply { point.altitudeMeters?.let { put("altitude", it) } })
-            }
-        }.toString()).apply()
+        val points = (bufferedPoints ?: LocationTrackingStore.points(this))
+            .filter { now - it.timeMillis in 0..86_400_000 }
+            .sortedBy { it.timeMillis }
+        val detections = detectFinishedActivities(points, now)
         val existing = LocationTrackingStore.activities(this)
         val known = existing.mapTo(mutableSetOf()) { it.id }
-        val additions = detectFinishedActivities(points, now).filterNot { it.id in known }
-        if (additions.isNotEmpty()) {
-            prefs.edit().putString(ACTIVITIES_KEY, JSONArray().apply {
-                (existing + additions).forEach { activity ->
-                    put(JSONObject().put("id", activity.id).put("type", activity.type)
-                        .put("start", activity.startMillis).put("end", activity.endMillis)
-                        .put("distance", activity.distanceMeters).put("status", activity.status.name)
-                        .put("manual", activity.isManual)
-                        .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
-                }
-            }.toString()).apply()
-            additions.forEach(::notifyActivityDetected)
-        }
-        prefs.edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+        val additions = detections.filterNot { it.id in known }
+        val editor = prefs.edit()
+            .putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points, detections)))
+            .putLong(LAST_ANALYSIS_KEY, now)
+        if (additions.isNotEmpty()) editor.putString(ACTIVITIES_KEY, serializeActivities(existing + additions))
+        editor.apply()
+        additions.forEach(::notifyActivityDetected)
     }
 
     private fun notifyActivityDetected(activity: AutoActivity) {

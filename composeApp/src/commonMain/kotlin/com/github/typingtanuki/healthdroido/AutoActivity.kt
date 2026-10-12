@@ -11,6 +11,7 @@ data class TrackPoint(
     val longitude: Double,
     val timeMillis: Long,
     val altitudeMeters: Double? = null,
+    val handled: Boolean = false,
 )
 enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
 
@@ -54,15 +55,26 @@ fun validateAutoActivity(startMillis: Long?, endMillis: Long?, distanceMeters: D
     else -> null
 }
 
+fun markTrackPointsHandled(points: List<TrackPoint>, activities: List<AutoActivity>): List<TrackPoint> =
+    points.map { point ->
+        if (!point.handled && activities.any { point.timeMillis in it.startMillis..it.endMillis }) {
+            point.copy(handled = true)
+        } else point
+    }
+
 fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {
     val recent = points.filter { nowMillis - it.timeMillis in 0..86_400_000 }
     val movingPairs = recent.indices.drop(1).filter { index ->
-        distanceMeters(recent[index - 1], recent[index]) >= 25.0
+        !recent[index - 1].handled && !recent[index].handled &&
+            distanceMeters(recent[index - 1], recent[index]) >= 25.0
     }
     val groups = mutableListOf<MutableList<Int>>()
     movingPairs.forEach { index ->
         val group = groups.lastOrNull()
-        if (group == null || recent[index].timeMillis - recent[group.last()].timeMillis > 15 * 60_000) {
+        val crossesHandledPoint = group?.let { last ->
+            (last.last() + 1 until index).any { recent[it].handled }
+        } == true
+        if (group == null || crossesHandledPoint || recent[index].timeMillis - recent[group.last()].timeMillis > 15 * 60_000) {
             groups += mutableListOf(index - 1, index)
         } else if (group.last() != index) {
             group += index
@@ -76,7 +88,7 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         if (duration < 10 * 60_000 || nowMillis - end.timeMillis < 30 * 60_000) return@mapNotNull null
         val distance = indices.zipWithNext().sumOf { (a, b) -> distanceMeters(recent[a], recent[b]) }
         if (distance < 300.0) return@mapNotNull null
-        val speedKmh = distance / duration * 3.6
+        val speedKmh = distance / duration * 3_600.0
         val type = when {
             speedKmh < 7.0 -> "Walk"
             speedKmh < 15.0 -> "Run"
