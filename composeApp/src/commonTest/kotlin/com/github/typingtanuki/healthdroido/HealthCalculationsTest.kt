@@ -1,6 +1,8 @@
 package com.github.typingtanuki.healthdroido
 
 import kotlin.test.Test
+import java.time.Duration
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -19,6 +21,22 @@ class HealthCalculationsTest {
         assertNull(calculateBmi(Double.NaN, 1.8))
         assertNull(calculateHealthyWeightRange(Double.POSITIVE_INFINITY))
         assertNull(calculateHealthyWeightRange(1e-300))
+    }
+
+    @Test
+    fun sleepDurationUnionsDuplicateOverlappingNestedAndAdjacentIntervals() {
+        val start = Instant.EPOCH
+        fun interval(fromHours: Long, toHours: Long) = start.plusSeconds(fromHours * 3600) to start.plusSeconds(toHours * 3600)
+
+        assertEquals(
+            Duration.ofHours(11),
+            sumNonOverlappingDurations(
+                listOf(
+                    interval(0, 8), interval(0, 8), interval(7, 9), interval(2, 3),
+                    interval(9, 10), interval(12, 13), interval(14, 14), interval(15, 14),
+                ),
+            ),
+        )
     }
 
     @Test

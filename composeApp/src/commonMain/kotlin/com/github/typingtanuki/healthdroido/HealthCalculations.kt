@@ -81,6 +81,23 @@ fun compareWithPersonalBaseline(
     return PersonalBaselineResult(PersonalBaselineComparison(current, median, baseline.size), baseline.size, null)
 }
 
+fun sumNonOverlappingDurations(intervals: List<Pair<Instant, Instant>>): Duration {
+    var current: Pair<Instant, Instant>? = null
+    var total = Duration.ZERO
+    intervals.filter { it.second.isAfter(it.first) }.sortedBy { it.first }.forEach { next ->
+        val active = current
+        if (active == null) {
+            current = next
+        } else if (!next.first.isAfter(active.second)) {
+            current = active.first to maxOf(active.second, next.second)
+        } else {
+            total = total.plus(Duration.between(active.first, active.second))
+            current = next
+        }
+    }
+    return current?.let { total.plus(Duration.between(it.first, it.second)) } ?: total
+}
+
 fun averageRecordedSleepNights(hoursByNight: List<Double?>): SleepWindowMean? {
     val nights = hoursByNight.filterNotNull().filter { it.isFinite() && it > 0.0 }
     if (nights.isEmpty()) return null

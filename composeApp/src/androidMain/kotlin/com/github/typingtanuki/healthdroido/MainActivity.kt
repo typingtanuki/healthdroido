@@ -824,7 +824,7 @@ class MainActivity : ComponentActivity() {
             TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
         )
         val hoursByDay = sessions.groupBy { it.startTime.atZone(zone).toLocalDate() }.mapValues { (_, nights) ->
-            nights.sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600.0
+            sleepDuration(nights).seconds / 3600.0
         }
         fun window(startOffset: Long) = (startOffset until startOffset + 7).map { offset ->
             hoursByDay[today.minusDays(offset)]
@@ -875,7 +875,7 @@ class MainActivity : ComponentActivity() {
         sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
             val nights = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
-            val hours = nights.sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600f
+            val hours = sleepDuration(nights).seconds / 3600f
             SleepDay(day.dayOfMonth.toString(), hours, nights.isNotEmpty())
         }
         val latest = sessions.maxByOrNull { it.endTime }
@@ -895,6 +895,9 @@ class MainActivity : ComponentActivity() {
             otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
         )
     }
+
+    private fun sleepDuration(sessions: List<SleepSessionRecord>): Duration =
+        sumNonOverlappingDurations(sessions.map { it.startTime to it.endTime })
 
     private fun sleepStageSummary(session: SleepSessionRecord): String {
         val totals = summarizeSleepStages(

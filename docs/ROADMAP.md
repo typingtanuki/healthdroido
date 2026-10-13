@@ -12,7 +12,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-- [Avoid double-counting overlapping sleep sessions](tasks/avoid-overlapping-sleep-duration.md)
 - [Preserve weather data deletion during pending requests](tasks/preserve-weather-data-deletion.md)
 - [Scale weather trend charts to their data](tasks/scale-weather-trend-charts.md)
 

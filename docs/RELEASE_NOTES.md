@@ -43,3 +43,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added recent Health Connect workout sessions with available non-overlapping distance and energy details.
 - Added separate HRV, resting heart-rate, and sleep comparisons against personal baselines, with explicit windows and sample coverage.
 - Added a Weather tab with current conditions and 24-hour temperature and pressure widgets.
+- Sleep totals and averages now count overlapping Health Connect session time only once.
