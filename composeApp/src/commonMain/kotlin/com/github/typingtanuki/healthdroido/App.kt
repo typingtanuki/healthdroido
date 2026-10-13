@@ -761,7 +761,7 @@ fun App(
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise", "Activity intensity",
+        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Activity intensity",
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
     HealthCategory.Vitals -> listOf(

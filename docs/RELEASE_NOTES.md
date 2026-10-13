@@ -40,3 +40,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added recorded sleep-stage durations to the latest sleep widget.
 - Added opt-in hourly weather and pressure context to tracked activities.
 - Added Health Connect activity-intensity totals when supported and separately granted.
+- Added recent Health Connect workout sessions with available non-overlapping distance and energy details.

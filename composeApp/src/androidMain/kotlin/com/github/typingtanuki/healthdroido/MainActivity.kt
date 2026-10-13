@@ -504,6 +504,7 @@ class MainActivity : ComponentActivity() {
                 }, historyLabel = "Minutes per day") {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
+                recentWorkoutsWidget(granted, zone, timeFormat),
                 activityIntensityWidget(granted),
             ),
             HealthCategory.Sleep to listOf(
@@ -568,6 +569,79 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+    }
+
+    private suspend fun recentWorkoutsWidget(
+        granted: Set<String>,
+        zone: ZoneId,
+        timeFormat: DateTimeFormatter,
+    ): HealthWidget {
+        val title = "Recent workouts"
+        val sessionPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        if (sessionPermission !in granted) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, false)
+        val now = Instant.now()
+        val firstDay = LocalDate.now().minusDays((historyDays - 1).toLong())
+        val range = TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), now)
+        val sessions = readAllRecords(client, ExerciseSessionRecord::class, range)
+            .distinctBy { Triple(it.startTime, it.endTime, it.metadata.dataOrigin.packageName) }
+            .sortedByDescending { it.endTime }
+        if (sessions.isEmpty()) {
+            return HealthWidget(title, null, noRecordHint("the selected $historyDays-day range"), true)
+        }
+        val distancePermission = HealthPermission.getReadPermission(DistanceRecord::class)
+        val caloriePermission = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
+        val distances = if (distancePermission in granted) readAllRecords(client, DistanceRecord::class, range) else emptyList()
+        val calories = if (caloriePermission in granted) {
+            readAllRecords(client, ActiveCaloriesBurnedRecord::class, range)
+        } else emptyList()
+        val distanceMetrics = distances.map { record ->
+            TimedWorkoutMetric(record.startTime, record.endTime, record.metadata.dataOrigin.packageName, record.distance.inMeters)
+        }
+        val calorieMetrics = calories.map { record ->
+            TimedWorkoutMetric(record.startTime, record.endTime, record.metadata.dataOrigin.packageName, record.energy.inKilocalories)
+        }
+        val shown = sessions.take(3)
+        val details = shown.map { session ->
+            val source = session.metadata.dataOrigin.packageName
+            val type = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
+                ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
+            val label = session.title?.takeIf(String::isNotBlank)?.let { "$type · $it" } ?: type
+            val duration = Duration.between(session.startTime, session.endTime).toMinutes()
+            val distance = if (distancePermission in granted) {
+                sessionMetricValue(session, sessions, distanceMetrics)
+                    ?.let { " · ${"%.1f".format(it / 1000)} km" }
+            } else null
+            val energy = if (caloriePermission in granted) {
+                sessionMetricValue(session, sessions, calorieMetrics)
+                    ?.let { " · ${it.roundToInt()} kcal" }
+            } else null
+            "${session.endTime.atZone(zone).format(timeFormat)} · $label · ${duration}m" +
+                "${distance.orEmpty()}${energy.orEmpty()} · ${sourceLabel(source)}"
+        }
+        return HealthWidget(
+            title,
+            "${shown.size} of ${sessions.size} sessions",
+            details.joinToString("\n"),
+            true,
+            source = "Health Connect sessions",
+        )
+    }
+
+    private fun sessionMetricValue(
+        session: ExerciseSessionRecord,
+        sessions: List<ExerciseSessionRecord>,
+        records: List<TimedWorkoutMetric>,
+    ): Double? {
+        val sessionWindows = sessions.map {
+            WorkoutSessionWindow(it.startTime, it.endTime, it.metadata.dataOrigin.packageName)
+        }
+        val source = session.metadata.dataOrigin.packageName
+        return sumUnambiguousSessionMetric(
+            WorkoutSessionWindow(session.startTime, session.endTime, source),
+            sessionWindows,
+            records,
+        )
     }
 
     private suspend fun activityIntensityWidget(granted: Set<String>): HealthWidget {

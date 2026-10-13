@@ -44,6 +44,29 @@ fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<Lo
             ?: HistoryBar(0f, 0f, hasValue = false)
     }
 
+data class WorkoutSessionWindow(val start: Instant, val end: Instant, val source: String)
+data class TimedWorkoutMetric(val start: Instant, val end: Instant, val source: String, val value: Double)
+
+fun sumUnambiguousSessionMetric(
+    session: WorkoutSessionWindow,
+    sessions: List<WorkoutSessionWindow>,
+    records: List<TimedWorkoutMetric>,
+): Double? {
+    val candidates = records.filter { record ->
+        record.source == session.source && !record.start.isBefore(session.start) && !record.end.isAfter(session.end) &&
+            sessions.count { other ->
+                other.source == record.source && !record.start.isBefore(other.start) && !record.end.isAfter(other.end)
+            } == 1
+    }.distinctBy { it.start to it.end }
+    val nonOverlapping = candidates.filterIndexed { index, record ->
+        candidates.indices.none { otherIndex ->
+            otherIndex != index && record.start < candidates[otherIndex].end &&
+                candidates[otherIndex].start < record.end
+        }
+    }
+    return nonOverlapping.takeIf { it.isNotEmpty() }?.sumOf { it.value }
+}
+
 data class SleepStageInterval(val stage: String, val start: Instant, val end: Instant)
 data class SleepStageTotal(val stage: String, val duration: Duration)
 
