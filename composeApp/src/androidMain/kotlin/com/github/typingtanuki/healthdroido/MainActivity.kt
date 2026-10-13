@@ -33,6 +33,7 @@ import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
             HealthCategory.Sleep to setOf(HealthPermission.getReadPermission(SleepSessionRecord::class)),
             HealthCategory.Vitals to setOf(
                 HealthPermission.getReadPermission(HeartRateRecord::class),
+                HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
                 HealthPermission.getReadPermission(RestingHeartRateRecord::class),
                 HealthPermission.getReadPermission(BloodPressureRecord::class),
                 HealthPermission.getReadPermission(BloodGlucoseRecord::class),
@@ -485,6 +487,14 @@ class MainActivity : ComponentActivity() {
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
                     it.samples.maxByOrNull { sample -> sample.time }?.let { sample -> "${sample.beatsPerMinute} bpm" } ?: "No samples"
                 },
+                widget(
+                    "Heart-rate variability",
+                    HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+                    HeartRateVariabilityRmssdRecord::class,
+                    { it.time },
+                    history = { dailyHrvHistory() },
+                    historyLabel = "Daily average RMSSD · milliseconds",
+                ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
                 },
@@ -706,6 +716,23 @@ class MainActivity : ComponentActivity() {
         return (0..23).map { hour ->
             values[hour]?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, false)
         }
+    }
+
+    private suspend fun dailyHrvHistory(): List<HistoryBar> {
+        val client = healthClient ?: return emptyList()
+        val today = LocalDate.now()
+        val firstDay = today.minusDays((historyDays - 1).toLong())
+        val zone = ZoneId.systemDefault()
+        val records = readAllRecords(
+            client,
+            HeartRateVariabilityRmssdRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
+        ).groupBy { it.time.atZone(zone).toLocalDate() }
+        return dailyAverageBars(
+            firstDay,
+            historyDays,
+            records.mapValues { (_, measurements) -> measurements.map { it.heartRateVariabilityMillis.toFloat() } },
+        )
     }
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {

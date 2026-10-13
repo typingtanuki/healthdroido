@@ -740,7 +740,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
     HealthCategory.Vitals -> listOf(
-        "Heart rate", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
+        "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature",
     )
     HealthCategory.Body -> listOf(
