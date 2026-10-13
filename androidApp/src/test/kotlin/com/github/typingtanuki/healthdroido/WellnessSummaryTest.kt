@@ -20,6 +20,23 @@ class WellnessSummaryTest {
     }
 
     @Test
+    fun barFractionsUseTotalAndHandleEmptyTotals() {
+        assertEquals(0.25f, wellnessBarFraction(25L, 100L))
+        assertEquals(0f, wellnessBarFraction(25L, 0L))
+        assertEquals(1f, wellnessBarFraction(150L, 100L))
+    }
+
+    @Test
+    fun aggregatesNotificationCountsPerAppAndOrdersByCount() {
+        assertEquals(
+            listOf(AppCountSummary("app.a", 7), AppCountSummary("app.b", 4)),
+            aggregateAppCounts(
+                listOf(AppCountSummary("app.b", 4), AppCountSummary("app.a", 3), AppCountSummary("app.a", 4)),
+            ),
+        )
+    }
+
+    @Test
     fun formatsUsageDurationsToWholeMinutes() {
         assertEquals("<1 min", formatUsageDuration(59_999L))
         assertEquals("0 min", formatUsageDuration(0L))

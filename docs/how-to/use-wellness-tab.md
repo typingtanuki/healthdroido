@@ -1,6 +1,6 @@
 # Use the Wellness tab
 
-The Android **Wellness** tab shows today's screen time, per-app foreground time, and notification-post count. Each metric appears in a dashboard widget.
+The Android **Wellness** tab shows today's total screen time and notification-post count, one **Top apps today** widget listing up to five apps by foreground time, and weekly screen-time and noisiest-app summaries. Top-app lists are ordered from most to least time or notification count; weekly summaries cover the last seven calendar days, including today.
 
 ## Grant optional access
 
@@ -13,4 +13,4 @@ Both grants are optional and can be revoked in Android settings. App usage is re
 
 ## Privacy and limits
 
-Usage summaries and per-app durations are read locally from Android and are not uploaded or written to Health Connect. Notification access is used only to count posts per day; healthdroido's own notifications are excluded, and notification text and app names are not stored. Counts are kept on this device for up to 30 days. The notification count can include updates to an existing notification. The iOS build does not provide this tab.
+Usage summaries and per-app durations are read locally from Android and are not uploaded or written to Health Connect. Notification access is used only to count posts per app and day; healthdroido's own notifications are excluded, and notification text is not stored. Per-app counts are kept on this device for up to 30 days. The notification count can include updates to an existing notification. The iOS build does not provide this tab.

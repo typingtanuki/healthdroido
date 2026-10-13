@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,6 +75,7 @@ data class HistoryBar(
     val hasValue: Boolean = true,
     val average: Float = max,
 )
+data class WellnessBarItem(val label: String, val detail: String, val fraction: Float)
 data class HealthWidget(
     val title: String,
     val value: String?,
@@ -86,6 +88,7 @@ data class HealthWidget(
     val otherSources: List<String> = emptyList(),
     val goalText: String? = null,
     val isLoading: Boolean = false,
+    val barItems: List<WellnessBarItem> = emptyList(),
 )
 data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
@@ -512,6 +515,27 @@ fun App(
                                             widget.supportingText?.let {
                                                 Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                             }
+                                            widget.barItems.forEach { item ->
+                                                Box(
+                                                    modifier = Modifier.fillMaxWidth().height(20.dp),
+                                                    contentAlignment = Alignment.CenterStart,
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth(item.fraction.coerceIn(0f, 1f))
+                                                            .height(20.dp)
+                                                            .background(Gold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
+                                                    )
+                                                    Text(
+                                                        "${item.label} · ${item.detail}",
+                                                        color = PrimaryText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                                    )
+                                                }
+                                            }
                                             widget.goalText?.let {
                                                 Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
                                             }
@@ -646,7 +670,10 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
         "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 30d",
     )
-    HealthCategory.Wellness -> listOf("Screen time today", "Notifications today")
+    HealthCategory.Wellness -> listOf(
+        "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
+        "Noisiest apps today", "Noisiest apps this week",
+    )
 }
 
 private val AutoActivityStatus.label: String
