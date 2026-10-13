@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -89,7 +90,25 @@ data class HealthWidget(
     val goalText: String? = null,
     val isLoading: Boolean = false,
     val barItems: List<WellnessBarItem> = emptyList(),
+    val hasData: Boolean = value != null,
 )
+
+fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
+
+fun widgetKeysWithoutData(
+    widgets: Map<HealthCategory, List<HealthWidget>>,
+    wellnessAvailable: Boolean,
+    metricsLoading: Boolean,
+    metricsLoadError: String?,
+): Set<String> {
+    if (metricsLoading || metricsLoadError != null) return emptySet()
+    return widgets.flatMap { (category, entries) ->
+        entries.filter { widget ->
+            (category != HealthCategory.Wellness || wellnessAvailable) &&
+                widget.hasPermission && !widget.hasData && !widget.isLoading
+        }.map { widgetVisibilityKey(category, it) }
+    }.toSet()
+}
 data class SleepDay(val label: String, val hours: Float, val hasRecord: Boolean = hours > 0f)
 
 @Composable
@@ -123,6 +142,9 @@ fun App(
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
+    widgetVisibilitySettingsAvailable: Boolean = false,
+    hiddenWidgetIds: Set<String> = emptySet(),
+    onWidgetVisibilityChanged: (Set<String>) -> Unit = {},
     stepTarget: Long? = null,
     onStepTargetChanged: (Long?) -> Unit = {},
     wellnessAvailable: Boolean = false,
@@ -216,7 +238,7 @@ fun App(
                     onClick = { selectedTab.intValue = activityTab },
                     text = { Text("Detected", color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
-                if (stepTargetSettingsAvailable) {
+                if (stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable) {
                     Tab(
                         selected = selectedTab.intValue == settingsTab,
                         onClick = { selectedTab.intValue = settingsTab },
@@ -226,7 +248,7 @@ fun App(
             }
             val category = tabCategories.getOrNull(selectedTab.intValue)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
-            val displayedWidgets = when {
+            val categoryWidgets = when {
                 category == HealthCategory.Wellness -> currentWidgets
                 metricsLoading && currentWidgets.isEmpty() -> category?.loadingWidgetTitles().orEmpty().map {
                     HealthWidget(it, null, null, true, isLoading = true)
@@ -234,6 +256,10 @@ fun App(
                 metricsLoading -> currentWidgets.map { it.copy(isLoading = true) }
                 else -> currentWidgets
             }
+            val displayedWidgets = categoryWidgets.filterNot { widget ->
+                category?.let { widgetVisibilityKey(it, widget) in hiddenWidgetIds } == true
+            }
+            val allWidgets = widgets.flatMap { (widgetCategory, entries) -> entries.map { widgetCategory to it } }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness
             ) {
@@ -284,7 +310,7 @@ fun App(
             }
             SwipeableTabPage(
                 selectedTabIndex = selectedTab.intValue,
-                lastTabIndex = settingsTab.takeIf { stepTargetSettingsAvailable } ?: activityTab,
+                lastTabIndex = settingsTab.takeIf { stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable } ?: activityTab,
                 onSelectedTabChange = { selectedTab.intValue = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -384,48 +410,84 @@ fun App(
                             }
                     }
                 }
-                } else if (stepTargetSettingsAvailable && selectedTab.intValue == settingsTab) {
+                } else if ((stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable) && selectedTab.intValue == settingsTab) {
                     Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
-                        Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
-                            color = SecondaryText,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                        )
-                        OutlinedTextField(
-                            value = stepTargetInput.value,
-                            onValueChange = {
-                                stepTargetInput.value = it
+                        if (stepTargetSettingsAvailable) {
+                            Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
+                                color = SecondaryText,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                            OutlinedTextField(
+                                value = stepTargetInput.value,
+                                onValueChange = {
+                                    stepTargetInput.value = it
+                                    stepTargetError.value = null
+                                },
+                                label = { Text("Steps per day") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                            )
+                            Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                            stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
+                            stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            Button(
+                                onClick = {
+                                    val target = stepTargetInput.value.toLongOrNull()
+                                    if (target == null) {
+                                        stepTargetError.value = "Enter a whole-number target."
+                                    } else {
+                                        val error = validateStepTarget(target)
+                                        if (error == null) {
+                                            onStepTargetChanged(target)
+                                            stepTargetError.value = null
+                                        } else stepTargetError.value = error
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                            ) { Text("Save target") }
+                            WhiteTextButton(onClick = {
+                                onStepTargetChanged(null)
+                                stepTargetInput.value = ""
                                 stepTargetError.value = null
-                            },
-                            label = { Text("Steps per day") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                        )
-                        Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                        stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
-                        stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        Button(
-                            onClick = {
-                                val target = stepTargetInput.value.toLongOrNull()
-                                if (target == null) {
-                                    stepTargetError.value = "Enter a whole-number target."
-                                } else {
-                                    val error = validateStepTarget(target)
-                                    if (error == null) {
-                                        onStepTargetChanged(target)
-                                        stepTargetError.value = null
-                                    } else stepTargetError.value = error
+                            }) { Text("Clear target") }
+                        }
+                        if (widgetVisibilitySettingsAvailable) {
+                            Text("Widget visibility", color = PrimaryText, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WhiteTextButton(
+                                    enabled = !metricsLoading && metricsLoadError == null,
+                                    onClick = {
+                                        onWidgetVisibilityChanged(
+                                            hiddenWidgetIds + widgetKeysWithoutData(widgets, wellnessAvailable, metricsLoading, metricsLoadError),
+                                        )
+                                    },
+                                ) { Text("Hide widgets without data") }
+                                WhiteTextButton(onClick = { onWidgetVisibilityChanged(emptySet()) }) { Text("Show all") }
+                            }
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(allWidgets, key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) }) { (widgetCategory, widget) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(widget.title, color = PrimaryText)
+                                            Text(widgetCategory.title, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        Switch(
+                                            checked = widgetVisibilityKey(widgetCategory, widget) !in hiddenWidgetIds,
+                                            onCheckedChange = { visible ->
+                                                val key = widgetVisibilityKey(widgetCategory, widget)
+                                                onWidgetVisibilityChanged(if (visible) hiddenWidgetIds - key else hiddenWidgetIds + key)
+                                            },
+                                        )
+                                    }
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
-                        ) { Text("Save target") }
-                        WhiteTextButton(onClick = {
-                            onStepTargetChanged(null)
-                            stepTargetInput.value = ""
-                            stepTargetError.value = null
-                        }) { Text("Clear target") }
+                            }
+                        }
                     }
                 } else LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -433,6 +495,11 @@ fun App(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (currentWidgets.isNotEmpty() && displayedWidgets.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text("No widgets are visible. Change widget visibility in Settings.", color = SecondaryText)
+                        }
+                    }
                     if (category == HealthCategory.Sleep) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Card(
@@ -729,8 +796,9 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
 }
 
 @Composable
-private fun WhiteTextButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
     TextButton(
+        enabled = enabled,
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = PrimaryText),
     ) { content() }

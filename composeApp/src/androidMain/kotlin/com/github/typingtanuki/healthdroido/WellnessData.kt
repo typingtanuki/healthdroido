@@ -60,6 +60,7 @@ object WellnessData {
                 if (usageAccess) "No app usage" else "Allow Usage access to view app time"
             } else null,
             hasPermission = usageAccess,
+            hasData = appUsage.isNotEmpty(),
             barItems = appUsage.take(5).map { usage ->
                 WellnessBarItem(
                     appLabel(context, usage.packageName),
@@ -96,6 +97,7 @@ object WellnessData {
             if (hasAccess) "No notifications counted" else "Allow notification access to count posts"
         } else null,
         hasPermission = hasAccess,
+        hasData = apps.isNotEmpty(),
         barItems = apps.take(5).map { app ->
             WellnessBarItem(
                 appLabel(context, app.packageName),

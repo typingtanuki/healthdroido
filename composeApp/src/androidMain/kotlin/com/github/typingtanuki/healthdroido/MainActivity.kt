@@ -12,6 +12,9 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.aggregate.AggregateMetric
@@ -111,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var historyAccessGranted = false
     private var pendingWorkoutStart = false
     private var stepTarget: Long? = null
+    private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
     private var metricsLoading = false
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
@@ -177,8 +181,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
-        stepTarget = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
-            .getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
+        val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+        stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
+        hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
@@ -296,6 +301,14 @@ class MainActivity : ComponentActivity() {
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 stepTargetSettingsAvailable = true,
+                widgetVisibilitySettingsAvailable = true,
+                hiddenWidgetIds = hiddenWidgetIds,
+                onWidgetVisibilityChanged = { hidden ->
+                    hiddenWidgetIds = hidden
+                    getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                        .putStringSet("hidden_widgets", hidden.toSet())
+                        .apply()
+                },
                 wellnessAvailable = true,
                 wellnessUsageAccessGranted = WellnessData.hasUsageAccess(this),
                 wellnessNotificationAccessGranted = WellnessData.hasNotificationAccess(this),
