@@ -96,6 +96,7 @@ data class HealthWidget(
     val barItems: List<WellnessBarItem> = emptyList(),
     val hasData: Boolean = value != null,
     val historyTarget: Float? = null,
+    val scaleHistoryToDataRange: Boolean = false,
 )
 
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
@@ -662,7 +663,12 @@ fun App(
                                         }
                                     }
                                     if (widget.history.isNotEmpty()) {
-                                        Histogram(widget.history, Modifier.fillMaxWidth().weight(1f), widget.historyTarget)
+                                        Histogram(
+                                            widget.history,
+                                            Modifier.fillMaxWidth().weight(1f),
+                                            widget.historyTarget,
+                                            widget.scaleHistoryToDataRange,
+                                        )
                                         widget.historyLabel?.let {
                                             Text(
                                                 if (widget.historyTarget == null) "$it · avg"
@@ -792,10 +798,16 @@ private val AutoActivityStatus.label: String
     }
 
 @Composable
-private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Float? = null) {
+private fun Histogram(
+    values: List<HistoryBar>,
+    modifier: Modifier,
+    target: Float? = null,
+    scaleToDataRange: Boolean = false,
+) {
     val measured = values.filter { it.hasValue }
-    val minimum = 0f
-    val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
+    val range = historyRange(values, scaleToDataRange)
+    val minimum = range.minimum
+    val maximum = range.maximum
     val average = measured.map { it.average }.average().toFloat()
     Box(modifier = modifier) {
         Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -804,7 +816,9 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                     if (bar.hasValue) {
                         val range = maximum - minimum
                         Spacer(modifier = Modifier.weight((maximum - bar.max).coerceAtLeast(0.001f)))
-                        val segments = splitHistoryBarAtTarget(bar, target)
+                        val segments = if (scaleToDataRange) {
+                            TargetBarSegments((bar.max - bar.min).coerceAtLeast(0f), 0f)
+                        } else splitHistoryBarAtTarget(bar, target)
                         val visualHeight = (bar.max - bar.min).coerceAtLeast(range * 0.02f)
                         val rangeHeight = bar.max - bar.min
                         val scale = if (rangeHeight > 0f) visualHeight / rangeHeight else 1f
@@ -843,7 +857,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                 strokeWidth = 1.dp.toPx(),
             )
             if (measured.isNotEmpty()) {
-                val averageY = size.height * (1f - (average / maximum).coerceIn(0f, 1f))
+                val averageY = size.height * (1f - ((average - minimum) / (maximum - minimum)).coerceIn(0f, 1f))
                 drawLine(
                     color = Gold,
                     start = Offset(0f, averageY),
@@ -857,7 +871,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                 values.forEachIndexed { index, bar ->
                     val segments = splitHistoryBarAtTarget(bar, target)
                     if (segments.gold > 0f && segments.green > 0f) {
-                        val y = size.height * (1f - (target / maximum).coerceIn(0f, 1f))
+                        val y = size.height * (1f - ((target - minimum) / (maximum - minimum)).coerceIn(0f, 1f))
                         val x = index * (barWidth + spacing)
                         drawLine(CardGold, Offset(x, y), Offset(x + barWidth, y), strokeWidth = 1.dp.toPx())
                     }

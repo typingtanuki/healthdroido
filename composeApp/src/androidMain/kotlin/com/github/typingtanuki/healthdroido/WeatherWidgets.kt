@@ -25,10 +25,10 @@ fun weatherWidgets(
         samples.lastOrNull { (it.timeMillis - start) / WEATHER_HOUR_MILLIS == hour.toLong() }
     }
     val temperatureHistory = hourly.map { sample ->
-        sample?.temperatureC?.toFloat()?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
+        sample?.temperatureC?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
     }
     val pressureHistory = hourly.map { sample ->
-        sample?.pressureHpa?.toFloat()?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
+        sample?.pressureHpa?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
     }
     val temperatureSource = if (temperature?.weatherAvailable == true) "Open-Meteo modeled" else "Weather provider unavailable"
     val pressureSource = when {
@@ -61,6 +61,7 @@ fun weatherWidgets(
             history = temperatureHistory,
             historyLabel = "Hourly temperature · °C",
             source = temperatureSource,
+            scaleHistoryToDataRange = true,
             updatedAt = temperature?.let { timeFormat.format(Instant.ofEpochMilli(it.timeMillis)) },
         ),
         HealthWidget(
@@ -71,6 +72,7 @@ fun weatherWidgets(
             history = pressureHistory,
             historyLabel = "Hourly pressure · hPa",
             source = pressureSource,
+            scaleHistoryToDataRange = true,
             updatedAt = pressure?.let { timeFormat.format(Instant.ofEpochMilli(it.timeMillis)) },
         ),
     )

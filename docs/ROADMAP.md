@@ -12,7 +12,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-- [Scale weather trend charts to their data](tasks/scale-weather-trend-charts.md)
 
 ## Product guardrails
 
