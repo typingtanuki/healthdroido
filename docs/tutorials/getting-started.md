@@ -1,6 +1,6 @@
 # Getting started
 
-Build and explore the Android health dashboard on a device or emulator.
+Build and explore the health dashboard on Android or Linux desktop.
 
 ## Before you begin
 
@@ -29,6 +29,12 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
 For example, granting Body access enables available weight and height records. When both are present within the readable date window, the dashboard can calculate BMI and an adult reference weight range. Calculated values are informational, not medical advice.
 
-The iOS target currently provides the shared UI shell only; Health Connect is Android-specific and iOS data access is not implemented.
+On Linux, run the shared UI shell with no health-data provider:
+
+```sh
+./gradlew :composeApp:run
+```
+
+Health Connect data access is Android-only.
 
 Next: [Add a Health Connect metric](../how-to/add-a-health-metric.md), or consult the [health-data reference](../reference/health-data.md).

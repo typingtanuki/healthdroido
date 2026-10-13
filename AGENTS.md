@@ -3,8 +3,9 @@
 ## Build
 
 - Build the Android app with `./gradlew :androidApp:assembleDebug` (requires JDK 21+ and Android SDK platform 37).
-- Build shared code with `./gradlew :composeApp:compileKotlinMetadata`.
-- iOS targets require macOS and Xcode; use `./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64` on Apple Silicon.
+- Build shared metadata with `./gradlew :composeApp:compileKotlinMetadata`.
+- Run the Linux desktop app with `./gradlew :composeApp:run` (requires JDK 21+ and a graphical Linux session).
+- Run shared JVM tests with `./gradlew :composeApp:desktopTest`.
 
 ## Lint
 

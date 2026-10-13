@@ -1,6 +1,6 @@
 # healthdroido
 
-healthdroido is a Kotlin Multiplatform health dashboard. On Android it reads user-authorized records from Health Connect and displays Activity, Sleep, Vitals, and Body cards, including a few derived summaries. The shared Compose UI also builds for iOS, where Health Connect data access is not implemented yet.
+healthdroido is a Kotlin Multiplatform health dashboard for Android and Linux desktop. On Android it reads user-authorized records from Health Connect and displays Activity, Sleep, Vitals, and Body cards, including derived summaries. The Linux desktop app currently provides the shared UI shell; Health Connect data access is Android-only.
 
 ## Build
 
@@ -10,7 +10,13 @@ Requires JDK 21+ and Android SDK platform 37. Build the Android application with
 ./gradlew :androidApp:assembleDebug
 ```
 
-The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. Build shared metadata with:
+The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`. Run the Linux desktop app with:
+
+```sh
+./gradlew :composeApp:run
+```
+
+Build shared metadata with:
 
 ```sh
 ./gradlew :composeApp:compileKotlinMetadata

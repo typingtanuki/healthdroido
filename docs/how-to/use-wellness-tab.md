@@ -13,4 +13,4 @@ Both grants are optional and can be revoked in Android settings. App usage is re
 
 ## Privacy and limits
 
-Usage summaries and per-app durations are read locally from Android and are not uploaded or written to Health Connect. Notification access is used only to count posts per app and day; healthdroido's own notifications are excluded, and notification text is not stored. Per-app counts are kept on this device for up to 30 days. The notification count can include updates to an existing notification. The iOS build does not provide this tab.
+Usage summaries and per-app durations are read locally from Android and are not uploaded or written to Health Connect. Notification access is used only to count posts per app and day; healthdroido's own notifications are excluded, and notification text is not stored. Per-app counts are kept on this device for up to 30 days. The notification count can include updates to an existing notification. The Linux desktop shell does not provide this tab or phone usage data.

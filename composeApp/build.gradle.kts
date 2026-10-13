@@ -16,11 +16,10 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_21)
         }
     }
-    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
-        target.binaries.framework { baseName = "ComposeApp"; isStatic = true }
-    }
+    jvm("desktop")
 
     sourceSets {
+        val desktopMain by getting
         androidMain.dependencies {
             implementation(libs.health.connect)
             implementation(libs.activity.compose)
@@ -32,6 +31,13 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.components.resources)
         }
+        desktopMain.dependencies { implementation(compose.desktop.currentOs) }
         commonTest.dependencies { implementation(kotlin("test")) }
+    }
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.github.typingtanuki.healthdroido.MainKt"
     }
 }

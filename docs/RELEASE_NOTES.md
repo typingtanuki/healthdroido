@@ -31,3 +31,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-13
 
 - Prevented deleted detected activities from reappearing.
+- Removed the unimplemented iOS target and added a Linux desktop UI shell.

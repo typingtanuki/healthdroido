@@ -31,4 +31,4 @@ Build the Android app and compile shared metadata:
 ./gradlew :androidApp:assembleDebug :composeApp:compileKotlinMetadata
 ```
 
-Common test sources can be compiled with `./gradlew :composeApp:compileTestKotlinIosSimulatorArm64`. Running the iOS simulator test task requires macOS and Xcode. On a device, grant only the relevant category's permissions and confirm both populated and missing-data states.
+Run common tests on Linux with `./gradlew :composeApp:desktopTest`. On Android, grant only the relevant category's permission and confirm both populated and missing-data states; the Linux UI shell has no Health Connect provider.

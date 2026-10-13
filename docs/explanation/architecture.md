@@ -1,62 +1,63 @@
 # Architecture
 
-healthdroido is a small dashboard with a shared Compose UI and Android-specific data access. The Android app obtains user consent through Health Connect, reads records in `MainActivity`, computes display summaries, and passes presentation values to `App`. Pure BMI and pulse-pressure calculations live in common code so they can be tested without Android. The iOS target currently renders the shared UI with empty data.
+healthdroido has a shared Compose dashboard with Android and Linux desktop entry points. Android obtains user consent through Health Connect, reads records in `MainActivity`, computes display summaries, and passes `HealthWidget` values to the shared UI. The Linux desktop target runs that shared UI as a shell without a health-data provider. Pure calculations live in common code.
 
 ## System context
 
-```text
-[Garmin device] -> [Garmin Connect] -> [Android Health Connect]
-                                           | records after consent
-                                           v
-[Device user] -> [healthdroido dashboard]
-  views summaries and grants Health Connect read permissions
+```mermaid
+flowchart TB
+    classDef person fill:#08427B,stroke:#073B6E,color:#FFFFFF;
+    classDef internalSystem fill:#1168BD,stroke:#0F5DAA,color:#FFFFFF;
+    classDef externalSystem fill:#999999,stroke:#888888,color:#FFFFFF;
+    classDef boundary fill:none,stroke:#444444,stroke-dasharray: 5 5,color:#444444;
+
+    User["<strong>Device user</strong><br/>[Person]"]:::person
+    Garmin["<strong>Garmin Connect</strong><br/>[External system]<br/><br/>Shares supported records"]:::externalSystem
+    HealthConnect["<strong>Android Health Connect</strong><br/>[External system]<br/><br/>Stores user-authorized health records"]:::externalSystem
+
+    subgraph Healthdroido_Boundary["healthdroido"]
+        direction TB
+        AndroidApp["<strong>Android app</strong><br/>[Container: Android]<br/><br/>Reads Health Connect and displays health dashboard"]:::internalSystem
+        LinuxApp["<strong>Linux desktop app</strong><br/>[Container: JVM desktop]<br/><br/>Runs shared dashboard UI without a health-data provider"]:::internalSystem
+    end
+
+    User -->|Uses| AndroidApp
+    User -->|Uses| LinuxApp
+    Garmin -->|Writes supported records| HealthConnect
+    AndroidApp -->|Reads after user permission| HealthConnect
+    class Healthdroido_Boundary boundary;
 ```
 
-Garmin Connect is an optional upstream source: it shares supported records one-way into Health Connect. healthdroido reads them through the same Health Connect interface as any other source; see [Use Garmin Connect data](../how-to/use-garmin-connect.md).
+Garmin Connect is an optional upstream source: it shares supported records one-way into Health Connect. healthdroido reads them through the same Health Connect interface as other sources; see [Use Garmin Connect data](../how-to/use-garmin-connect.md).
 
-## Runtime containers
+## Android data flow
 
-The Android and iOS targets are separate app builds. Health Connect and optional location tracking are only connected to the Android build; the iOS target is a UI shell, not a HealthKit integration.
+```mermaid
+flowchart TB
+    classDef person fill:#08427B,stroke:#073B6E,color:#FFFFFF;
+    classDef internalSystem fill:#1168BD,stroke:#0F5DAA,color:#FFFFFF;
+    classDef externalSystem fill:#999999,stroke:#888888,color:#FFFFFF;
+    classDef boundary fill:none,stroke:#444444,stroke-dasharray: 5 5,color:#444444;
 
-```text
-                    +-------------------------+
-                    |      healthdroido        |
-                    |                         |
-[Device user] ---->| [Android app]            |----> [Android Health Connect]
-     uses           | Shared Compose dashboard|      Reads after permission
-                    | plus Health Connect      |      is granted
-                    | reader                   |
-[Device user] ---->| [iOS app]                |
-     uses           | Shared dashboard UI;    |
-                    | data provider absent    |
-                    +-------------------------+
+    User["<strong>Device user</strong><br/>[Person]"]:::person
+    HealthConnect["<strong>Android Health Connect</strong><br/>[External system]"]:::externalSystem
+
+    subgraph Android_App_Boundary["Android app"]
+        direction TB
+        MainActivity["<strong>MainActivity</strong><br/>[Component]<br/><br/>Requests scoped permissions and reads records"]:::internalSystem
+        ComposeApp["<strong>Compose App</strong><br/>[Component]<br/><br/>Renders shared widgets and controls"]:::internalSystem
+        TrackingService["<strong>LocationTrackingService</strong><br/>[Component]<br/><br/>Opt-in location tracking and activity detection"]:::internalSystem
+        LocalData["<strong>On-device preferences</strong><br/>[Component]<br/><br/>Stores tracking, Wellness, and settings data"]:::internalSystem
+    end
+
+    User -->|Grants permissions and uses| MainActivity
+    MainActivity -->|Reads authorized records| HealthConnect
+    MainActivity -->|Provides widget values| ComposeApp
+    User -->|Starts or stops tracking| ComposeApp
+    ComposeApp -->|Controls| TrackingService
+    TrackingService -->|Stores samples and detections| LocalData
+    LocalData -->|Activity and Wellness state| ComposeApp
+    class Android_App_Boundary boundary;
 ```
 
-## Android components
-
-```text
-[Device user] -> [Compose App] -> start/stop -> [LocationTrackingService]
-                      ^                                |
-                      | widget/activity data           | stores points and detections
-                      |                                v
-[MainActivity] <------+                     [On-device preferences]
-      | reads Health Connect
-      v
-[Android Health Connect]
-
-[UsageStatsManager] -- Usage access --> [Wellness widgets]
-[NotificationListenerService] -- counts only --> [Local daily counts]
-
-[HealthCalculations] -> pure BMI and pulse-pressure results -> MainActivity
-```
-
-## Data flow and boundaries
-
-1. `MainActivity` checks Health Connect availability and reads the granted permission set; category requests remain scoped.
-2. It queries permitted records and passes `HealthWidget` values to the shared UI.
-3. If the user opts in, `LocationTrackingService` runs as a location foreground service and stores location samples locally for 24 hours.
-4. Hourly heuristic detection saves finished activities locally; the Detected tab displays them without writing to Health Connect.
-5. The Android-only Wellness tab reads UsageStatsManager data and counts notification posts locally; it stores no notification contents.
-6. Health, location, usage, and notification-count data are not uploaded or copied to an app server.
-
-Permission requests stay category-scoped because health records are sensitive. Derived values are display-only. In particular, BMI uses adult reference thresholds and is not a diagnosis. Keep these diagrams, permission descriptions, and the [health-data reference](../reference/health-data.md) in sync when the data flow changes.
+Health Connect, location, usage, and notification data stay on-device; the app does not upload them to an app server. The Linux desktop entry point does not access Android APIs or Health Connect. Permission requests stay category-scoped because health records are sensitive. Derived values are display-only; BMI uses adult reference thresholds and is not a diagnosis. Keep these diagrams and the [health-data reference](../reference/health-data.md) in sync when data flow changes.

@@ -1,6 +1,6 @@
 # Health data and calculated summaries
 
-Android reads Health Connect records only after the user grants the relevant category permissions. The dashboard renders immediately while metrics load in the background; pending widgets show progress indicators, and a retry action appears if loading fails. Reads are performed in `MainActivity`; this app does not upload or persist a separate copy of these records. The iOS target currently has no health-data provider.
+Android reads Health Connect records only after the user grants the relevant category permissions. The dashboard renders immediately while metrics load in the background; pending widgets show progress indicators, and a retry action appears if loading fails. Reads are performed in `MainActivity`; this app does not upload or persist a separate copy of these records. The Linux desktop target currently has no health-data provider.
 
 ## Dashboard categories
 
@@ -42,4 +42,4 @@ Android users can opt into location tracking from the Detected tab. Passive trac
 
 Health Connect record permissions are requested per category and declared in `androidApp/src/main/AndroidManifest.xml`. A card says **Permission needed** until its record permission is granted; use the category's permission button to grant access. Health Connect normally limits access to the 30 days before the app first received permission. Where supported, the app offers a separate **Allow older history access** action; it is optional and its grant is shown in the dashboard. Without that grant, an empty result may mean no record in the recent query window or data outside the accessible history, not necessarily that no older record exists. With history access enabled, empty states mean no matching record was returned for the dates queried. In either case, a source app may also not have synced to Health Connect.
 
-If Health Connect is unavailable, the app explains whether it needs installing/enabling or updating and hides category permission requests that cannot work. On iOS, Health Connect access is not implemented. Empty history-chart slots indicate no data for those dates; they are distinct from recorded zero values.
+If Health Connect is unavailable on Android, the app explains whether it needs installing/enabling or updating and hides category permission requests that cannot work. The Linux desktop target has no Health Connect integration. Empty history-chart slots indicate no data for those dates; they are distinct from recorded zero values.
