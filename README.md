@@ -37,6 +37,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [Product roadmap](docs/ROADMAP.md)
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanation/architecture.md)
+- [Explanation: Personal recovery trends](docs/explanation/recovery-insights.md)
 - [Release notes](docs/RELEASE_NOTES.md)
 
 Contributor instructions: [AGENTS.md](AGENTS.md).

@@ -36,3 +36,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added thin gold borders around dashboard widgets.
 - Steps histograms now color values below the daily target gold and the excess green.
 - Added Health Connect RMSSD heart-rate variability readings and daily trends.
+- Defined a personal-baseline recovery design that avoids a synthetic Body Battery score.

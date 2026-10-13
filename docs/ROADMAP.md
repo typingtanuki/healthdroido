@@ -14,7 +14,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 - [Activity intensity summaries](tasks/activity-intensity.md)
 - [Activity weather and pressure context](tasks/activity-weather-context.md)
-- [Personal recovery and derived trends](tasks/personal-recovery-insights.md)
+- [Personal baseline comparisons](tasks/personal-baseline-comparisons.md)
 - [Sleep-stage breakdowns](tasks/sleep-stage-breakdown.md)
 - [Workout detail widgets](tasks/workout-details.md)
 
