@@ -510,6 +510,7 @@ class MainActivity : ComponentActivity() {
             HealthCategory.Sleep to listOf(
                 sleepWidget(granted, zone, timeFormat, historyDays),
                 averageSleepWidget(granted, historyDays),
+                sleepBaselineWidget(granted, zone),
             ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
@@ -525,6 +526,12 @@ class MainActivity : ComponentActivity() {
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
+                },
+                personalBaselineWidget("HRV baseline", HeartRateVariabilityRmssdRecord::class, granted, zone) {
+                    it.time to it.heartRateVariabilityMillis
+                },
+                personalBaselineWidget("Resting heart-rate baseline", RestingHeartRateRecord::class, granted, zone) {
+                    it.time to it.beatsPerMinute.toDouble()
                 },
                 widget("Blood pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }) {
                     "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg"
@@ -762,6 +769,83 @@ class MainActivity : ComponentActivity() {
             goalText = stepTarget?.let { target ->
                 "7-day average: ${(latestWeek / target * 100).roundToInt()}% of $target steps/day"
             },
+        )
+    }
+
+    private suspend fun <T : Record> personalBaselineWidget(
+        title: String,
+        type: KClass<T>,
+        granted: Set<String>,
+        zone: ZoneId,
+        measurement: (T) -> Pair<Instant, Double>,
+    ): HealthWidget {
+        val permission = HealthPermission.getReadPermission(type)
+        if (permission !in granted) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(30)
+        val records = readAllRecords(
+            client, type,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
+        )
+        val daily = records.mapNotNull { record ->
+            measurement(record).let { (time, value) -> time.atZone(zone).toLocalDate() to value }
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, values) -> meanPositiveMeasurements(values) }
+        val result = compareWithPersonalBaseline(true, daily[today], (1L..30L).mapNotNull { offset ->
+            val day = today.minusDays(offset)
+            daily[day]?.let { day to it }
+        }.toMap())
+        val comparison = result.comparison
+        val unit = if (title.startsWith("HRV")) "ms" else "bpm"
+        return HealthWidget(
+            title,
+            comparison?.let { "${"%.1f".format(it.current)} $unit" },
+            when {
+                comparison != null -> "Today’s daily mean vs previous 30 complete local days: median ${"%.1f".format(comparison.median)} $unit · ${comparison.baselineDays}/30 measured days · Health Connect records (sources may combine)"
+                result.unavailableReason == BaselineUnavailableReason.InsufficientBaseline -> "Need 7 measured baseline days; found ${result.baselineDays}/30 · Health Connect records (sources may combine)"
+                else -> "No valid measurement today · previous 30 complete local days · Health Connect records (sources may combine)"
+            },
+            true,
+            source = "Health Connect",
+        )
+    }
+
+    private suspend fun sleepBaselineWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Sleep baseline"
+        val permission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (permission !in granted) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(14)
+        val sessions = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+        )
+        val hoursByDay = sessions.groupBy { it.startTime.atZone(zone).toLocalDate() }.mapValues { (_, nights) ->
+            nights.sumOf { Duration.between(it.startTime, it.endTime).seconds } / 3600.0
+        }
+        fun window(startOffset: Long) = (startOffset until startOffset + 7).map { offset ->
+            hoursByDay[today.minusDays(offset)]
+        }
+        val result = compareSleepWindows(true, window(1), window(8))
+        val recent = result.recent
+        val previous = result.previous
+        return HealthWidget(
+            title,
+            recent?.let { "${"%.1f".format(it.averageHours)} h/night" },
+            buildString {
+                append("Latest 7 complete nights: ${recent?.recordedNights ?: 0}/7 recorded")
+                if (result.unavailableReason == null) {
+                    append(" · previous 7: ${"%.1f".format(previous!!.averageHours)} h/night (${previous.recordedNights}/7)")
+                } else {
+                    append(" · previous 7: ${previous?.recordedNights ?: 0}/7 recorded")
+                    append(" · comparison needs recorded sleep in both windows")
+                }
+                append(" · missing nights excluded · Health Connect records (sources may combine)")
+            },
+            true,
+            source = "Health Connect",
         )
     }
 

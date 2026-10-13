@@ -15,6 +15,8 @@ These calculations describe personal variation, not whether a person is medicall
 
 Weather and pressure could later be compared with sleep or HRV as exploratory associations. Those comparisons must describe correlation only, control for missing samples where practical, and never imply that weather caused a health change.
 
-## Current implementation boundary
+## Current implementation
 
-The app currently exposes RMSSD HRV history, resting heart rate, sleep duration, and exercise records as separate widgets. The comparisons above are design candidates, not implemented features. Future work should add each comparison independently and test its baseline window, sparse-data behavior, and source coverage.
+The Vitals tab compares today's daily mean RMSSD HRV and resting heart rate with the median of the previous 30 complete local days. A comparison requires a valid current-day value and at least seven measured baseline days; the widget reports coverage and units, and notes that Health Connect records can combine sources. The Sleep tab compares the mean duration across recorded nights in the latest seven complete local days with the preceding seven-day window, showing recorded-night counts so missing nights are not mistaken for zero-hour sleep.
+
+Each comparison is independent. Missing permissions, missing current measurements, and sparse history do not create estimates or a combined score. These comparisons describe personal variation, not medical status or readiness to train.

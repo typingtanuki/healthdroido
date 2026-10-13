@@ -41,3 +41,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added opt-in hourly weather and pressure context to tracked activities.
 - Added Health Connect activity-intensity totals when supported and separately granted.
 - Added recent Health Connect workout sessions with available non-overlapping distance and energy details.
+- Added separate HRV, resting heart-rate, and sleep comparisons against personal baselines, with explicit windows and sample coverage.

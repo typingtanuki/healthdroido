@@ -44,6 +44,64 @@ fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<Lo
             ?: HistoryBar(0f, 0f, hasValue = false)
     }
 
+enum class BaselineUnavailableReason { PermissionDenied, CurrentMissing, InsufficientBaseline, MissingSleepWindow }
+
+data class PersonalBaselineComparison(val current: Double, val median: Double, val baselineDays: Int)
+data class PersonalBaselineResult(
+    val comparison: PersonalBaselineComparison?,
+    val baselineDays: Int,
+    val unavailableReason: BaselineUnavailableReason?,
+)
+data class SleepWindowMean(val averageHours: Double, val recordedNights: Int)
+data class SleepBaselineResult(
+    val recent: SleepWindowMean?,
+    val previous: SleepWindowMean?,
+    val unavailableReason: BaselineUnavailableReason?,
+)
+
+fun meanPositiveMeasurements(values: Iterable<Double>): Double? {
+    val valid = values.filter { it.isFinite() && it > 0.0 }
+    return valid.takeIf { it.isNotEmpty() }?.average()?.takeIf { it.isFinite() && it > 0.0 }
+}
+
+fun compareWithPersonalBaseline(
+    hasPermission: Boolean,
+    currentValue: Double?,
+    baselineByDay: Map<LocalDate, Double>,
+): PersonalBaselineResult {
+    if (!hasPermission) return PersonalBaselineResult(null, 0, BaselineUnavailableReason.PermissionDenied)
+    val baseline = baselineByDay.values.filter { it.isFinite() && it > 0.0 }.sorted()
+    val current = currentValue?.takeIf { it.isFinite() && it > 0.0 }
+        ?: return PersonalBaselineResult(null, baseline.size, BaselineUnavailableReason.CurrentMissing)
+    if (baseline.size < 7) {
+        return PersonalBaselineResult(null, baseline.size, BaselineUnavailableReason.InsufficientBaseline)
+    }
+    val middle = baseline.size / 2
+    val median = if (baseline.size % 2 == 0) baseline[middle - 1] / 2 + baseline[middle] / 2 else baseline[middle]
+    return PersonalBaselineResult(PersonalBaselineComparison(current, median, baseline.size), baseline.size, null)
+}
+
+fun averageRecordedSleepNights(hoursByNight: List<Double?>): SleepWindowMean? {
+    val nights = hoursByNight.filterNotNull().filter { it.isFinite() && it > 0.0 }
+    if (nights.isEmpty()) return null
+    return SleepWindowMean(nights.average(), nights.size)
+}
+
+fun compareSleepWindows(
+    hasPermission: Boolean,
+    recentNights: List<Double?>,
+    previousNights: List<Double?>,
+): SleepBaselineResult {
+    if (!hasPermission) return SleepBaselineResult(null, null, BaselineUnavailableReason.PermissionDenied)
+    val recent = averageRecordedSleepNights(recentNights)
+    val previous = averageRecordedSleepNights(previousNights)
+    return if (recent == null || previous == null) {
+        SleepBaselineResult(recent, previous, BaselineUnavailableReason.MissingSleepWindow)
+    } else {
+        SleepBaselineResult(recent, previous, null)
+    }
+}
+
 data class WorkoutSessionWindow(val start: Instant, val end: Instant, val source: String)
 data class TimedWorkoutMetric(val start: Instant, val end: Instant, val source: String, val value: Double)
 

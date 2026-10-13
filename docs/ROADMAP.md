@@ -12,7 +12,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-- [Personal baseline comparisons](tasks/personal-baseline-comparisons.md)
+No prioritized improvements are currently listed.
 
 ## Product guardrails
 
