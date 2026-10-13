@@ -144,6 +144,9 @@ fun App(
     healthConnectStatus: HealthConnectStatus = HealthConnectStatus.Available,
     historyAccessAvailable: Boolean = false,
     historyAccessGranted: Boolean = false,
+    activityIntensityFeatureAvailable: Boolean = false,
+    activityIntensityPermissionGranted: Boolean = false,
+    onRequestActivityIntensityPermission: () -> Unit = {},
     onRequestHistoryAccess: () -> Unit = {},
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
@@ -286,6 +289,15 @@ fun App(
                     color = SecondaryText,
                     style = MaterialTheme.typography.labelSmall,
                 )
+            }
+            if (healthConnectStatus == HealthConnectStatus.Available && category == HealthCategory.Activity &&
+                activityIntensityFeatureAvailable && !activityIntensityPermissionGranted
+            ) {
+                Button(
+                    onClick = onRequestActivityIntensityPermission,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                ) { Text("Allow activity intensity access (optional)") }
             }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && permissionsGranted[category] != true
@@ -749,7 +761,7 @@ fun App(
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise",
+        "Floors climbed", "Elevation gained", "Exercise", "Activity intensity",
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
     HealthCategory.Vitals -> listOf(

@@ -3,7 +3,7 @@ kotlin = "2.4.0"
 compose = "1.11.1"
 agp = "9.1.1"
 ktlintPlugin = "14.2.0"
-healthConnect = "1.1.0"
+healthConnect = "1.2.0-alpha06"
 activityCompose = "1.13.0"
 
 [libraries]

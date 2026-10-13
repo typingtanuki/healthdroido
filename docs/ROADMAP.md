@@ -4,7 +4,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Current capabilities
 
-- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, including derived summaries, paginated record reads, optional older-history access, selectable 7-, 14-, and 30-day trends for daily charts, sleep, and oxygen saturation, recorded sleep-stage details for the latest session, and a locally stored daily steps target shown on steps widgets and their histograms.
+- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, including derived summaries, paginated record reads, optional older-history access, selectable 7-, 14-, and 30-day trends for daily charts, sleep, and oxygen saturation, recorded sleep-stage details for the latest session, optional Health Connect intensity minutes when supported, and a locally stored daily steps target shown on steps widgets and their histograms.
 - Direct-record cards show the latest source and last-modified time, with a warning for other sources reporting the same metric within five minutes. Aggregate histories may combine sources and are not attributed per data point.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
 - Android-only Wellness tab shows daily and weekly screen time, top apps by foreground use, and daily/weekly notification counts and noisiest apps when the user grants the corresponding optional system access. Widget visibility can be managed in Settings, including hiding data-empty widgets in one action. Dashboard widgets use thin gold outlines.
@@ -12,7 +12,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-- [Activity intensity summaries](tasks/activity-intensity.md)
 - [Personal baseline comparisons](tasks/personal-baseline-comparisons.md)
 - [Workout detail widgets](tasks/workout-details.md)
 

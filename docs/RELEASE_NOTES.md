@@ -39,3 +39,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Defined a personal-baseline recovery design that avoids a synthetic Body Battery score.
 - Added recorded sleep-stage durations to the latest sleep widget.
 - Added opt-in hourly weather and pressure context to tracked activities.
+- Added Health Connect activity-intensity totals when supported and separately granted.

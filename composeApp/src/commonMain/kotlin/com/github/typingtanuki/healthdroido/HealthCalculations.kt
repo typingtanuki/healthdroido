@@ -38,6 +38,12 @@ fun dailyAverageBars(firstDay: LocalDate, days: Int, valuesByDay: Map<LocalDate,
         average?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
     }
 
+fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<LocalDate, Long>): List<HistoryBar> =
+    (0 until days.coerceAtLeast(0)).map { offset ->
+        valuesByDay[firstDay.plusDays(offset.toLong())]?.let { HistoryBar(0f, it.toFloat()) }
+            ?: HistoryBar(0f, 0f, hasValue = false)
+    }
+
 data class SleepStageInterval(val stage: String, val start: Instant, val end: Instant)
 data class SleepStageTotal(val stage: String, val duration: Duration)
 

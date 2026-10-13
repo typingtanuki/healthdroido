@@ -21,6 +21,7 @@ import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BloodPressureRecord
@@ -114,6 +115,11 @@ class MainActivity : ComponentActivity() {
     private var healthClient: HealthConnectClient? = null
     private var historyAccessAvailable = false
     private var historyAccessGranted = false
+    private var activityIntensityFeatureAvailable = false
+    private var activityIntensityPermissionGranted = false
+    private val activityIntensityReadPermission by lazy {
+        HealthPermission.getReadPermission(ActivityIntensityRecord::class)
+    }
     private var pendingWorkoutStart = false
     private var stepTarget: Long? = null
     private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
@@ -313,6 +319,11 @@ class MainActivity : ComponentActivity() {
                 historyDays = historyDays,
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
+                activityIntensityFeatureAvailable = activityIntensityFeatureAvailable,
+                activityIntensityPermissionGranted = activityIntensityPermissionGranted,
+                onRequestActivityIntensityPermission = {
+                    permissionRequest.launch(setOf(activityIntensityReadPermission))
+                },
                 stepTargetSettingsAvailable = true,
                 widgetVisibilitySettingsAvailable = true,
                 hiddenWidgetIds = hiddenWidgetIds,
@@ -422,6 +433,10 @@ class MainActivity : ComponentActivity() {
             HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         historyAccessGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted
+        activityIntensityFeatureAvailable = client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY,
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        activityIntensityPermissionGranted = activityIntensityReadPermission in granted
         val zone = ZoneId.systemDefault()
         val timeFormat = DateTimeFormatter.ofPattern("M/d HH:mm")
         val bmrPermission = HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)
@@ -489,6 +504,7 @@ class MainActivity : ComponentActivity() {
                 }, historyLabel = "Minutes per day") {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
+                activityIntensityWidget(granted),
             ),
             HealthCategory.Sleep to listOf(
                 sleepWidget(granted, zone, timeFormat, historyDays),
@@ -552,6 +568,56 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+    }
+
+    private suspend fun activityIntensityWidget(granted: Set<String>): HealthWidget {
+        val title = "Activity intensity"
+        if (!activityIntensityFeatureAvailable) {
+            return HealthWidget(title, "Unsupported", "This Health Connect version does not support intensity records.", false)
+        }
+        if (activityIntensityReadPermission !in granted) {
+            return HealthWidget(title, null, "Optional Health Connect access is required.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, null, false)
+        val metric = ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL
+        val today = LocalDate.now()
+        val now = Instant.now()
+        val current = client.aggregate(
+            androidx.health.connect.client.request.AggregateRequest(
+                setOf(metric),
+                TimeRangeFilter.between(today.atStartOfDay(ZoneId.systemDefault()).toInstant(), now),
+            ),
+        )[metric]
+        val firstDay = today.minusDays((historyDays - 1).toLong())
+        val groups = client.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                setOf(metric),
+                TimeRangeFilter.between(firstDay.atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                Period.ofDays(1),
+            ),
+        )
+        val valuesByDay = groups.mapNotNull { group ->
+            group.result[metric]?.let { group.startTime.toLocalDate() to it }
+        }.toMap()
+        val history = activityIntensityHistory(firstDay, historyDays, valuesByDay)
+        val recordedWeek = history.takeLast(7).filter { it.hasValue }
+        val weeklySummary = recordedWeek.takeIf { it.isNotEmpty() }?.let { bars ->
+            "Recorded 7-day total: ${bars.sumOf { it.max.toLong() }} intensity min across ${bars.size} days with data"
+        } ?: "No intensity records in the last 7 days"
+        return HealthWidget(
+            title = title,
+            value = current?.let { "$it intensity min" },
+            supportingText = listOfNotNull(
+                current?.let { "Today · Health Connect aggregate" } ?: "No intensity record returned today",
+                weeklySummary,
+            ).joinToString(" · "),
+            hasPermission = true,
+            history = history,
+            historyLabel = "Intensity minutes per day",
+            source = "Health Connect aggregate",
+            goalText = "Vigorous activity counts twice toward intensity minutes; not a fitness prescription.",
+            hasData = current != null || history.any { it.hasValue },
+        )
     }
 
     private suspend fun stepsWidget(granted: Set<String>): HealthWidget {
