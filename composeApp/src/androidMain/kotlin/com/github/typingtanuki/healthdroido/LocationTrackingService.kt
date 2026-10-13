@@ -13,6 +13,10 @@ import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -59,6 +63,7 @@ object LocationTrackingStore {
         stop(context)
         prefs(context).edit().remove(POINTS_KEY).remove(ACTIVITIES_KEY)
             .remove(LAST_ANALYSIS_KEY).remove("last_location_time").remove("last_location_accuracy").apply()
+        WeatherContextStore.clear(context)
     }
 
     internal fun points(context: Context): List<TrackPoint> = runCatching {
@@ -145,6 +150,18 @@ object LocationTrackingStore {
 
 class LocationTrackingService : Service(), LocationListener {
     private lateinit var locationManager: LocationManager
+    private lateinit var sensorManager: SensorManager
+    private var barometerRegistered = false
+    private var barometerPressureHpa: Float? = null
+    private var barometerUpdatedAt = 0L
+    private val barometerListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            barometerPressureHpa = event.values.firstOrNull()?.takeIf { it.isFinite() && it > 0f }
+            barometerUpdatedAt = System.currentTimeMillis()
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val hourlyCheck = object : Runnable {
         override fun run() {
@@ -156,6 +173,7 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         locationManager = getSystemService(LocationManager::class.java)
+        sensorManager = getSystemService(SensorManager::class.java)
         createNotificationChannel()
     }
 
@@ -167,6 +185,7 @@ class LocationTrackingService : Service(), LocationListener {
         val workoutActive = LocationTrackingStore.workoutActive(this)
         startAsForeground(workoutActive)
         LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
+        updateBarometerRegistration()
         handler.removeCallbacks(hourlyCheck)
         handler.postDelayed(hourlyCheck, 60 * 60_000L)
         try {
@@ -193,6 +212,20 @@ class LocationTrackingService : Service(), LocationListener {
             .putFloat("last_location_accuracy", location.accuracy).apply()
 
         analyzeBuffer(now, bounded)
+        if (WeatherContextStore.enabled(this)) {
+            val prefs = LocationTrackingStore.prefs(this)
+            if (now - prefs.getLong("weather_last_sample_time", 0L) >= 3_600_000L) {
+                prefs.edit().putLong("weather_last_sample_time", now).apply()
+                val latitude = location.latitude
+                val longitude = location.longitude
+                val pressure = barometerPressureHpa.takeIf {
+                    now - barometerUpdatedAt in 0..10 * 60_000L
+                }
+                Thread({
+                    WeatherContextStore.fetchAndSave(applicationContext, latitude, longitude, now, pressure)
+                }, "weather-context-fetch").apply { isDaemon = true; start() }
+            }
+        }
     }
 
     private fun analyzeBuffer(now: Long, bufferedPoints: List<TrackPoint>? = null) {
@@ -266,7 +299,22 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
+    private fun updateBarometerRegistration() {
+        if (WeatherContextStore.enabled(this) && !barometerRegistered) {
+            val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+            barometerRegistered = sensor?.let {
+                sensorManager.registerListener(barometerListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+            } ?: false
+        } else if (!WeatherContextStore.enabled(this) && barometerRegistered) {
+            sensorManager.unregisterListener(barometerListener)
+            barometerRegistered = false
+            barometerPressureHpa = null
+        }
+    }
+
     private fun stopTracking() {
+        if (barometerRegistered) sensorManager.unregisterListener(barometerListener)
+        barometerRegistered = false
         LocationTrackingStore.prefs(this).edit().putBoolean("running", false).putBoolean("workout_active", false).apply()
         handler.removeCallbacks(hourlyCheck)
         runCatching { locationManager.removeUpdates(this) }
@@ -281,6 +329,8 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (barometerRegistered) sensorManager.unregisterListener(barometerListener)
+        barometerRegistered = false
         LocationTrackingStore.prefs(this).edit().putBoolean("running", false).apply()
         handler.removeCallbacks(hourlyCheck)
         super.onDestroy()

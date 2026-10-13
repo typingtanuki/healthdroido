@@ -294,6 +294,17 @@ class MainActivity : ComponentActivity() {
                     "Last fix: ${Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
                         .format(DateTimeFormatter.ofPattern("MMM d, HH:mm"))} · ±${accuracy.roundToInt()} m"
                 },
+                weatherContextEnabled = WeatherContextStore.enabled(this),
+                onWeatherContextChanged = { enabled ->
+                    WeatherContextStore.setEnabled(this, enabled)
+                    if (LocationTrackingStore.enabled(this)) {
+                        LocationTrackingStore.start(this, LocationTrackingStore.workoutActive(this))
+                    }
+                    showApp()
+                },
+                weatherSummaries = LocationTrackingStore.activities(this).filterNot { it.isManual }.mapNotNull { activity ->
+                    WeatherContextStore.summary(this, activity.startMillis, activity.endMillis)?.let { activity.id to it }
+                }.toMap(),
                 onClearTrackingData = {
                     LocationTrackingStore.clearData(this)
                     showApp()

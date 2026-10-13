@@ -137,6 +137,9 @@ fun App(
     onSaveAutoActivity: (AutoActivityDraft) -> String? = { null },
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
+    weatherContextEnabled: Boolean = false,
+    onWeatherContextChanged: (Boolean) -> Unit = {},
+    weatherSummaries: Map<String, String> = emptyMap(),
     onClearTrackingData: () -> Unit = {},
     healthConnectStatus: HealthConnectStatus = HealthConnectStatus.Available,
     historyAccessAvailable: Boolean = false,
@@ -348,6 +351,15 @@ fun App(
                             color = PrimaryText,
                         )
                         Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
+                            Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
+                        }
+                        Text(
+                            "Optional: sends coordinates rounded to about 1 km to Open-Meteo once per hour while tracking. Weather is modeled; pressure uses a device barometer when available, otherwise the model estimate.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         Text(
                             "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
                             color = SecondaryText,
@@ -393,6 +405,7 @@ fun App(
                                             Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
                                             Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
                                             Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
+                                            weatherSummaries[activity.id]?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                             Row {
                                                 when (activity.status) {
                                                     AutoActivityStatus.Pending -> {
