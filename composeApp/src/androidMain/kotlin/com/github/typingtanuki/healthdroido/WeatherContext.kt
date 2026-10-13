@@ -13,6 +13,10 @@ import kotlin.math.round
 
 private const val WEATHER_SAMPLES_KEY = "weather_samples"
 private const val WEATHER_RETENTION_MILLIS = 90L * 24 * 60 * 60 * 1000
+private val weatherWriteLock = Any()
+
+fun weatherRequestCanCommit(enabled: Boolean, requestGeneration: Long, currentGeneration: Long): Boolean =
+    enabled && requestGeneration == currentGeneration
 
 data class WeatherSample(
     val timeMillis: Long,
@@ -32,7 +36,7 @@ object WeatherContextStore {
         LocationTrackingStore.prefs(context).edit().putBoolean("weather_context_enabled", enabled).apply()
     }
 
-    internal fun clear(context: Context) {
+    internal fun clear(context: Context) = synchronized(weatherWriteLock) {
         val prefs = LocationTrackingStore.prefs(context)
         prefs.edit().remove(WEATHER_SAMPLES_KEY).remove("weather_last_sample_time")
             .putBoolean("weather_context_enabled", false)
@@ -140,19 +144,21 @@ object WeatherContextStore {
                 connection.disconnect()
             }
         }.getOrNull()
-        if (!enabled(context) || prefs.getLong("weather_data_generation", 0L) != generation) return
-        save(
-            context,
-            WeatherSample(
-                timeMillis, latitudeRounded, longitudeRounded,
-                weather?.optDouble("temperature_2m", Double.NaN)?.takeIf(Double::isFinite),
-                devicePressureHpa?.toDouble()
-                    ?: weather?.optDouble("surface_pressure", Double.NaN)?.takeIf(Double::isFinite),
-                devicePressureHpa != null,
-                weather?.optInt("weather_code", -1)?.takeIf { it >= 0 },
-                weather != null,
-            ),
-        )
+        synchronized(weatherWriteLock) {
+            if (!weatherRequestCanCommit(enabled(context), generation, prefs.getLong("weather_data_generation", 0L))) return
+            save(
+                context,
+                WeatherSample(
+                    timeMillis, latitudeRounded, longitudeRounded,
+                    weather?.optDouble("temperature_2m", Double.NaN)?.takeIf(Double::isFinite),
+                    devicePressureHpa?.toDouble()
+                        ?: weather?.optDouble("surface_pressure", Double.NaN)?.takeIf(Double::isFinite),
+                    devicePressureHpa != null,
+                    weather?.optInt("weather_code", -1)?.takeIf { it >= 0 },
+                    weather != null,
+                ),
+            )
+        }
     }
 
     internal fun weatherDescription(code: Int) = when (code) {

@@ -55,6 +55,13 @@ class WeatherContextTest {
     }
 
     @Test
+    fun pendingWeatherRequestsCannotCommitAfterOptOutOrClear() {
+        assertTrue(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = 4L))
+        assertFalse(weatherRequestCanCommit(enabled = false, requestGeneration = 4L, currentGeneration = 4L))
+        assertFalse(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = 5L))
+    }
+
+    @Test
     fun unavailableProviderAndMissingPressureAreNotReportedAsZero() {
         val summary = WeatherContextStore.summarizeWeatherSamples(
             listOf(WeatherSample(1_000, 40.0, -73.0, null, null, false, null, false)),
