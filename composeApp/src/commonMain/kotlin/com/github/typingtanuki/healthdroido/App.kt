@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 private val Gold = Color(0xFFF2B544)
+private val Green = Color(0xFF4CAF50)
 private val BrightGold = Color(0xFFFFD166)
 private val BlackGold = Color(0xFF04120C)
 private val CardGold = Color.Black
@@ -92,6 +93,7 @@ data class HealthWidget(
     val isLoading: Boolean = false,
     val barItems: List<WellnessBarItem> = emptyList(),
     val hasData: Boolean = value != null,
+    val historyTarget: Float? = null,
 )
 
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
@@ -630,9 +632,14 @@ fun App(
                                         }
                                     }
                                     if (widget.history.isNotEmpty()) {
-                                        Histogram(widget.history, Modifier.fillMaxWidth().weight(1f))
+                                        Histogram(widget.history, Modifier.fillMaxWidth().weight(1f), widget.historyTarget)
                                         widget.historyLabel?.let {
-                                            Text("$it · avg", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            Text(
+                                                if (widget.historyTarget == null) "$it · avg"
+                                                else "$it · avg · gold to ${widget.historyTarget.roundToInt()} target, green above",
+                                                color = SecondaryText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
                                         }
                                     }
                                 }
@@ -754,7 +761,7 @@ private val AutoActivityStatus.label: String
     }
 
 @Composable
-private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
+private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Float? = null) {
     val measured = values.filter { it.hasValue }
     val minimum = 0f
     val maximum = measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f
@@ -766,12 +773,28 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier) {
                     if (bar.hasValue) {
                         val range = maximum - minimum
                         Spacer(modifier = Modifier.weight((maximum - bar.max).coerceAtLeast(0.001f)))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight((bar.max - bar.min).coerceAtLeast(range * 0.02f))
-                                .background(Gold, MaterialTheme.shapes.small),
-                        )
+                        val segments = splitHistoryBarAtTarget(bar, target)
+                        val visualHeight = (bar.max - bar.min).coerceAtLeast(range * 0.02f)
+                        val rangeHeight = bar.max - bar.min
+                        val scale = if (rangeHeight > 0f) visualHeight / rangeHeight else 1f
+                        val goldHeight = segments.gold * scale
+                        val greenHeight = segments.green * scale
+                        if (greenHeight > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(greenHeight.coerceAtLeast(0.001f))
+                                    .background(Green, MaterialTheme.shapes.small),
+                            )
+                        }
+                        if (goldHeight > 0f || bar.max == bar.min) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(goldHeight.coerceAtLeast(if (bar.max == bar.min) visualHeight else 0.001f))
+                                    .background(Gold, MaterialTheme.shapes.small),
+                            )
+                        }
                         Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
                     }
                 }

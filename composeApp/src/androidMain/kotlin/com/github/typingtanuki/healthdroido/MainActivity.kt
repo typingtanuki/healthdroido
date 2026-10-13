@@ -560,6 +560,7 @@ class MainActivity : ComponentActivity() {
                 count?.let { "$it / $target steps · ${(it.toDouble() / target * 100).roundToInt()}%" }
                     ?: "Daily target: $target steps"
             },
+            historyTarget = stepTarget?.toFloat(),
         )
     }
 
