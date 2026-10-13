@@ -20,6 +20,14 @@ class WellnessSummaryTest {
     }
 
     @Test
+    fun healthSourceLabelsPreferFriendlyKnownAndInstalledNames() {
+        assertEquals("Health Connect", healthSourceLabel("com.android.healthconnect", "com.android.healthconnect"))
+        assertEquals("Garmin Connect", healthSourceLabel("com.garmin.android", null))
+        assertEquals("Fitness App", healthSourceLabel("example.fitness", "Fitness App"))
+        assertEquals("unknown", healthSourceLabel("example.unknown", null))
+    }
+
+    @Test
     fun barFractionsUseTotalAndHandleEmptyTotals() {
         assertEquals(0.25f, wellnessBarFraction(25L, 100L))
         assertEquals(0f, wellnessBarFraction(25L, 0L))

@@ -6,6 +6,13 @@ data class AppCountSummary(val packageName: String, val count: Int)
 fun wellnessBarFraction(value: Long, total: Long): Float =
     if (total <= 0L) 0f else (value.toDouble() / total).toFloat().coerceIn(0f, 1f)
 
+fun healthSourceLabel(packageName: String, installedLabel: String?): String = when {
+    packageName in setOf("com.android.healthconnect", "com.google.android.apps.healthdata") -> "Health Connect"
+    !installedLabel.isNullOrBlank() && installedLabel != packageName -> installedLabel
+    packageName.contains("garmin", ignoreCase = true) -> "Garmin Connect"
+    else -> packageName.substringAfterLast('.')
+}
+
 fun aggregateAppCounts(counts: List<AppCountSummary>): List<AppCountSummary> =
     counts.groupBy { it.packageName }
         .map { (packageName, entries) -> AppCountSummary(packageName, entries.sumOf { it.count }) }

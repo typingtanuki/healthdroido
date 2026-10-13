@@ -1145,11 +1145,11 @@ class MainActivity : ComponentActivity() {
         }.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }.map(::sourceLabel)
     }
 
-    private fun sourceLabel(packageName: String): String = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-            .ifBlank { packageName }
-    } catch (_: PackageManager.NameNotFoundException) {
-        if (packageName.contains("garmin", ignoreCase = true)) "Garmin Connect" else packageName
+    private fun sourceLabel(packageName: String): String {
+        val installedLabel = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+        }.getOrNull()
+        return healthSourceLabel(packageName, installedLabel)
     }
 
     private suspend fun <T : Record> latest(type: KClass<T>, timestamp: (T) -> Instant): T? {
