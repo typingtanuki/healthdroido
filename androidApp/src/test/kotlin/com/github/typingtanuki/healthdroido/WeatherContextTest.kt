@@ -2,6 +2,7 @@ package com.github.typingtanuki.healthdroido
 
 import kotlin.test.Test
 import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -22,6 +23,35 @@ class WeatherContextTest {
         assertContains(summary, "999.0 hPa")
         assertContains(summary, "mixed device/model sources")
         assertFalse(summary.contains("40.0"))
+    }
+
+    @Test
+    fun weatherWidgetsShowRecentConditionsAndGapsAcrossTheLast24Hours() {
+        val now = 100 * 60 * 60_000L
+        val widgets = weatherWidgets(
+            listOf(
+                WeatherSample(now - 30 * 60 * 60_000L, 40.0, -73.0, 1.0, 900.0, false, 3, true),
+                WeatherSample(now - 23 * 60 * 60_000L, 40.0, -73.0, 12.0, 1002.0, true, 1, true),
+                WeatherSample(now - 60 * 60_000L, 40.0, -73.0, 15.0, 998.0, false, 3, true),
+            ),
+            enabled = true,
+            nowMillis = now,
+        )
+
+        assertEquals("overcast", widgets[0].value)
+        assertEquals("15.0 °C", widgets[1].value)
+        assertEquals(2, widgets[1].history.count { it.hasValue })
+        assertEquals(2, widgets[2].history.count { it.hasValue })
+        assertTrue(widgets[2].supportingText!!.contains("Open-Meteo modeled estimate"))
+    }
+
+    @Test
+    fun disabledWeatherWidgetsExplainHowToEnableCollection() {
+        val widgets = weatherWidgets(emptyList(), enabled = false, nowMillis = 0L)
+
+        assertEquals(3, widgets.size)
+        assertTrue(widgets.all { it.supportingText!!.contains("Enable hourly weather context") })
+        assertTrue(widgets.all { it.history.isEmpty() })
     }
 
     @Test

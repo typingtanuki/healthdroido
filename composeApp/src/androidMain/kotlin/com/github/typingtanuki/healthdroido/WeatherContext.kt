@@ -76,6 +76,9 @@ object WeatherContextStore {
         return summarizeWeatherSamples(read(context), startMillis, endMillis)
     }
 
+    fun widgets(context: Context, nowMillis: Long = System.currentTimeMillis()): List<HealthWidget> =
+        weatherWidgets(read(context), enabled(context), nowMillis)
+
     fun summarizeWeatherSamples(
         allSamples: List<WeatherSample>,
         startMillis: Long,
@@ -152,7 +155,7 @@ object WeatherContextStore {
         )
     }
 
-    private fun weatherDescription(code: Int) = when (code) {
+    internal fun weatherDescription(code: Int) = when (code) {
         0 -> "clear"
         1, 2 -> "mainly clear or partly cloudy"
         3 -> "overcast"

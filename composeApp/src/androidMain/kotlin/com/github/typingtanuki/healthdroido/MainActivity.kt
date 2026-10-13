@@ -269,7 +269,8 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         setContent {
             App(
-                widgets = widgets + (HealthCategory.Wellness to wellnessWidgets),
+                widgets = widgets + (HealthCategory.Wellness to wellnessWidgets) +
+                    (HealthCategory.Weather to WeatherContextStore.widgets(this)),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
                 metricsLoadError = metricsLoadError,

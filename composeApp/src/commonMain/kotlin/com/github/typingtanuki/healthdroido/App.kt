@@ -71,6 +71,7 @@ enum class HealthCategory(val title: String) {
     Vitals("Vitals"),
     Body("Body"),
     Wellness("Wellness"),
+    Weather("Weather"),
 }
 
 data class HistoryBar(
@@ -259,7 +260,7 @@ fun App(
             val category = tabCategories.getOrNull(selectedTab.intValue)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val categoryWidgets = when {
-                category == HealthCategory.Wellness -> currentWidgets
+                category == HealthCategory.Wellness || category == HealthCategory.Weather -> currentWidgets
                 metricsLoading && currentWidgets.isEmpty() -> category?.loadingWidgetTitles().orEmpty().map {
                     HealthWidget(it, null, null, true, isLoading = true)
                 }
@@ -271,7 +272,7 @@ fun App(
             }
             val allWidgets = widgets.flatMap { (widgetCategory, entries) -> entries.map { widgetCategory to it } }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
-                category != HealthCategory.Body && category != HealthCategory.Wellness
+                category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -292,7 +293,7 @@ fun App(
                 )
             }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
-                category != HealthCategory.Body && category != HealthCategory.Wellness && permissionsGranted[category] != true
+                category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather && permissionsGranted[category] != true
             ) {
                 Button(
                     onClick = { onRequestPermissions(category) },
@@ -584,11 +585,11 @@ fun App(
                                                 style = MaterialTheme.typography.titleSmall,
                                                 modifier = Modifier.weight(1f),
                                             )
-                                            if (metricsLoading || widget.isLoading) {
+                                            if ((metricsLoading && category != HealthCategory.Weather) || widget.isLoading) {
                                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                             }
                                         }
-                                        if (widget.isLoading || (metricsLoading && widget.value == null)) {
+                                        if (widget.isLoading || (metricsLoading && category != HealthCategory.Weather && widget.value == null)) {
                                             Box(
                                                 Modifier.fillMaxWidth().weight(1f),
                                                 contentAlignment = Alignment.Center,
@@ -780,6 +781,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
         "Noisiest apps today", "Noisiest apps this week",
     )
+    HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h")
 }
 
 private val AutoActivityStatus.label: String
