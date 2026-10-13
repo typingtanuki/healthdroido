@@ -44,6 +44,9 @@ The Android and iOS targets are separate app builds. Health Connect and optional
       v
 [Android Health Connect]
 
+[UsageStatsManager] -- Usage access --> [Wellness widgets]
+[NotificationListenerService] -- counts only --> [Local daily counts]
+
 [HealthCalculations] -> pure BMI and pulse-pressure results -> MainActivity
 ```
 
@@ -53,6 +56,7 @@ The Android and iOS targets are separate app builds. Health Connect and optional
 2. It queries permitted records and passes `HealthWidget` values to the shared UI.
 3. If the user opts in, `LocationTrackingService` runs as a location foreground service and stores location samples locally for 24 hours.
 4. Hourly heuristic detection saves finished activities locally; the Detected tab displays them without writing to Health Connect.
-5. Health and location data are not uploaded or copied to an app server.
+5. The Android-only Wellness tab reads UsageStatsManager data and counts notification posts locally; it stores no notification contents.
+6. Health, location, usage, and notification-count data are not uploaded or copied to an app server.
 
 Permission requests stay category-scoped because health records are sensitive. Derived values are display-only. In particular, BMI uses adult reference thresholds and is not a diagnosis. Keep these diagrams, permission descriptions, and the [health-data reference](../reference/health-data.md) in sync when the data flow changes.

@@ -65,6 +65,7 @@ enum class HealthCategory(val title: String) {
     Sleep("Sleep"),
     Vitals("Vitals"),
     Body("Body"),
+    Wellness("Wellness"),
 }
 
 data class HistoryBar(
@@ -121,6 +122,11 @@ fun App(
     stepTargetSettingsAvailable: Boolean = false,
     stepTarget: Long? = null,
     onStepTargetChanged: (Long?) -> Unit = {},
+    wellnessAvailable: Boolean = false,
+    wellnessUsageAccessGranted: Boolean = false,
+    wellnessNotificationAccessGranted: Boolean = false,
+    onRequestUsageAccess: () -> Unit = {},
+    onRequestNotificationAccess: () -> Unit = {},
 ) {
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -169,8 +175,9 @@ fun App(
                     WhiteTextButton(onClick = onRetryMetrics) { Text("Retry") }
                 }
             }
-            val selectedTab = rememberSaveable(detectedTabRequest) {
-                mutableIntStateOf(if (detectedTabRequest > 0) HealthCategory.entries.size else 0)
+            val tabCategories = HealthCategory.entries.filter { wellnessAvailable || it != HealthCategory.Wellness }
+            val selectedTab = rememberSaveable(detectedTabRequest, wellnessAvailable) {
+                mutableIntStateOf(if (detectedTabRequest > 0) tabCategories.size else 0)
             }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
@@ -191,10 +198,10 @@ fun App(
                 editorDistance.value = activity?.distanceMeters?.let { "${it / 1000.0}" }.orEmpty()
                 editorError.value = null
             }
-            val activityTab = HealthCategory.entries.size
+            val activityTab = tabCategories.size
             val settingsTab = activityTab + 1
             PrimaryScrollableTabRow(selectedTabIndex = selectedTab.intValue) {
-                HealthCategory.entries.forEachIndexed { index, category ->
+                tabCategories.forEachIndexed { index, category ->
                     Tab(
                         selected = selectedTab.intValue == index,
                         onClick = { selectedTab.intValue = index },
@@ -214,16 +221,19 @@ fun App(
                     )
                 }
             }
-            val category = HealthCategory.entries.getOrNull(selectedTab.intValue)
+            val category = tabCategories.getOrNull(selectedTab.intValue)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val displayedWidgets = when {
+                category == HealthCategory.Wellness -> currentWidgets
                 metricsLoading && currentWidgets.isEmpty() -> category?.loadingWidgetTitles().orEmpty().map {
                     HealthWidget(it, null, null, true, isLoading = true)
                 }
                 metricsLoading -> currentWidgets.map { it.copy(isLoading = true) }
                 else -> currentWidgets
             }
-            if (healthConnectStatus == HealthConnectStatus.Available && category != null && category != HealthCategory.Body) {
+            if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
+                category != HealthCategory.Body && category != HealthCategory.Wellness
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -242,13 +252,31 @@ fun App(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            if (healthConnectStatus == HealthConnectStatus.Available && category != null && permissionsGranted[category] != true) {
+            if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
+                category != HealthCategory.Body && category != HealthCategory.Wellness && permissionsGranted[category] != true
+            ) {
                 Button(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
                 ) {
                     Text("Allow all ${category.title.lowercase()} permissions")
+                }
+            }
+            if (category == HealthCategory.Wellness) {
+                if (!wellnessUsageAccessGranted) {
+                    Button(
+                        onClick = onRequestUsageAccess,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                    ) { Text("Allow usage access") }
+                }
+                if (!wellnessNotificationAccessGranted) {
+                    Button(
+                        onClick = onRequestNotificationAccess,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                    ) { Text("Allow notification access") }
                 }
             }
             SwipeableTabPage(
@@ -618,6 +646,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
         "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 30d",
     )
+    HealthCategory.Wellness -> listOf("Screen time today", "Notifications today")
 }
 
 private val AutoActivityStatus.label: String

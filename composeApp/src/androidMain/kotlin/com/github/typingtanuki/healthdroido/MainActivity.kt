@@ -56,8 +56,10 @@ import java.time.format.ResolverStyle
 import java.util.UUID
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -95,9 +97,11 @@ class MainActivity : ComponentActivity() {
                 HealthPermission.getReadPermission(BodyWaterMassRecord::class),
                 HealthPermission.getReadPermission(BasalMetabolicRateRecord::class),
             ),
+            HealthCategory.Wellness to emptySet(),
         )
     }
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
+    private var wellnessWidgets = emptyList<HealthWidget>()
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
@@ -110,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var metricsLoading = false
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
+    private var wellnessRefreshJob: Job? = null
     private var refreshAgain = false
     private var detectedTabRequest = 0
 
@@ -190,6 +195,18 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (healthClient != null) requestRefreshData() else showApp()
+        refreshWellnessData()
+    }
+
+    private fun refreshWellnessData() {
+        wellnessRefreshJob?.cancel()
+        wellnessRefreshJob = lifecycleScope.launch {
+            val updatedWidgets = withContext(Dispatchers.IO) { WellnessData.widgets(this@MainActivity) }
+            if (!isFinishing && !isDestroyed) {
+                wellnessWidgets = updatedWidgets
+                showApp()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -239,7 +256,7 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         setContent {
             App(
-                widgets = widgets,
+                widgets = widgets + (HealthCategory.Wellness to wellnessWidgets),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
                 metricsLoadError = metricsLoadError,
@@ -279,6 +296,11 @@ class MainActivity : ComponentActivity() {
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 stepTargetSettingsAvailable = true,
+                wellnessAvailable = true,
+                wellnessUsageAccessGranted = WellnessData.hasUsageAccess(this),
+                wellnessNotificationAccessGranted = WellnessData.hasNotificationAccess(this),
+                onRequestUsageAccess = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
+                onRequestNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 onRequestHistoryAccess = {
                     if (historyAccessAvailable) {
                         permissionRequest.launch(setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY))
@@ -495,7 +517,7 @@ class MainActivity : ComponentActivity() {
                     "${it.basalMetabolicRate.inKilocaloriesPerDay.toInt()} kcal/day"
                 },
             ) + bodyDerivedWidgets(granted),
-        )
+        ) + (HealthCategory.Wellness to wellnessWidgets)
     }
 
     private suspend fun stepsWidget(granted: Set<String>): HealthWidget {

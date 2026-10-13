@@ -18,18 +18,18 @@ The APK is written to `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 
 ## Documentation
 
-- [Changelog](CHANGELOG.md)
-
 Documentation follows [Diátaxis](https://diataxis.fr/):
 
 - [Tutorial: Getting started](docs/tutorials/getting-started.md)
 - [How-to: Add a Health Connect metric](docs/how-to/add-a-health-metric.md)
 - [How-to: Use Garmin Connect data](docs/how-to/use-garmin-connect.md)
 - [How-to: Use automatic activity tracking](docs/how-to/use-auto-activity-tracking.md)
+- [How-to: Use the Wellness tab](docs/how-to/use-wellness-tab.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)
-- [Reference: Product roadmap](docs/reference/roadmap.md)
+- [Product roadmap](docs/ROADMAP.md)
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanation/architecture.md)
+- [Release notes](docs/RELEASE_NOTES.md)
 
 Contributor instructions: [AGENTS.md](AGENTS.md).
