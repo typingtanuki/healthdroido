@@ -33,3 +33,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Prevented deleted detected activities from reappearing.
 - Removed the unimplemented iOS target and added a Linux desktop UI shell.
 - Added persistent per-widget visibility controls and one-tap hiding for empty widgets.
+- Added thin gold borders around dashboard widgets.

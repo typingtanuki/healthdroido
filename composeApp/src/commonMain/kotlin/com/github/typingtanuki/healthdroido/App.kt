@@ -1,5 +1,6 @@
 package com.github.typingtanuki.healthdroido
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -505,6 +506,7 @@ fun App(
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f),
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
+                                border = BorderStroke(1.dp, Gold),
                             ) {
                                 Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
@@ -549,6 +551,7 @@ fun App(
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
+                                border = BorderStroke(1.dp, Gold),
                             ) {
                                 Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Column(
