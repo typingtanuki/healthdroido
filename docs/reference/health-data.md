@@ -7,7 +7,7 @@ Android reads Health Connect records only after the user grants the relevant cat
 | Category | Records shown |
 | --- | --- |
 | Activity | Steps, distance, active/total calories, floors, elevation, exercise |
-| Sleep | Latest sleep session and selectable 7-, 14-, or 30-night history |
+| Sleep | Latest sleep session with recorded stage breakdown and selectable 7-, 14-, or 30-night history |
 | Vitals | Heart rate, heart-rate variability (RMSSD), resting heart rate, blood pressure, glucose, oxygen saturation, respiratory rate, temperature |
 | Body | Weight, height, body fat, lean mass, bone mass, body water, basal metabolic rate |
 
@@ -15,7 +15,7 @@ The Android-only **Wellness** tab separately uses optional Usage access for toda
 
 The latest-record lookup searches a rolling 29-day time range by default; when optional Health Connect history access is granted, it searches all available history, so older height records can be used for BMI and the reference weight range. Sleep, oxygen-saturation, respiratory-rate, weight-change, and overlap record reads paginate through Health Connect results. Direct-record cards show the latest record's source app and last-modified time when metadata is available. Package names are shown if Android cannot resolve an app label. Direct-record cards flag possible same-type readings from other apps within five minutes of the latest record; this is a near-time warning, not proof of a duplicate. Aggregate cards identify Health Connect as the aggregate source; chart histories may include multiple apps and are not attributed per data point. The **Total calories** widget also shows the latest basal metabolic rate as a comparison reference when that record permission is granted; BMR is not a calorie-intake recommendation.
 
-Choose 7-, 14-, or 30-day ranges for daily charts, sleep history/averages, oxygen-saturation history, and heart-rate variability. HRV history shows the mean of recorded RMSSD measurements per local day; missing days are left blank. HRV varies with the person and measurement conditions and is not a diagnosis or population comparison. The weekly step average still compares the latest completed week with the previous one. Heart-rate and respiratory-rate charts remain fixed at 24-hour hourly buckets. Daily charts use daily buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. Charts use a zero baseline and display an average line. Sparse body measurements are not charted.
+Choose 7-, 14-, or 30-day ranges for daily charts, sleep history/averages, oxygen-saturation history, and heart-rate variability. The latest sleep widget shows durations for stages recorded by the source; stage types not present in that record show as unavailable, not zero. Durations come from only the latest selected session and overlapping intervals are counted once. HRV history shows the mean of recorded RMSSD measurements per local day; missing days are left blank. HRV varies with the person and measurement conditions and is not a diagnosis or population comparison. The weekly step average still compares the latest completed week with the previous one. Heart-rate and respiratory-rate charts remain fixed at 24-hour hourly buckets. Daily charts use daily buckets; oxygen saturation shows daily min–max; respiratory rate shows hourly min–max. Charts use a zero baseline and display an average line. Sparse body measurements are not charted.
 
 ## Derived values
 

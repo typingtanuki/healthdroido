@@ -644,11 +644,13 @@ class MainActivity : ComponentActivity() {
         }
         val latest = sessions.maxByOrNull { it.endTime }
         val duration = latest?.let { Duration.between(it.startTime, it.endTime) }
+        val stageSummary = latest?.let(::sleepStageSummary)
         return HealthWidget(
             "Last sleep",
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
-            latest?.startTime?.atZone(zone)?.format(timeFormat)
-                ?: if (hasPermission) noRecordHint("the selected sleep range") else null,
+            latest?.let {
+                listOfNotNull(it.startTime.atZone(zone).format(timeFormat), stageSummary).joinToString(" · ")
+            } ?: if (hasPermission) noRecordHint("the selected sleep range") else null,
             true,
             sleepDays.map { HistoryBar(0f, it.hours, hasValue = it.hasRecord) },
             "Hours per night",
@@ -656,6 +658,40 @@ class MainActivity : ComponentActivity() {
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
         )
+    }
+
+    private fun sleepStageSummary(session: SleepSessionRecord): String {
+        val totals = summarizeSleepStages(
+            session.startTime,
+            session.endTime,
+            session.stages.map { stage ->
+                val label = when (stage.stage) {
+                    SleepSessionRecord.STAGE_TYPE_AWAKE, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED -> "Awake"
+                    SleepSessionRecord.STAGE_TYPE_LIGHT -> "Light"
+                    SleepSessionRecord.STAGE_TYPE_DEEP -> "Deep"
+                    SleepSessionRecord.STAGE_TYPE_REM -> "REM"
+                    SleepSessionRecord.STAGE_TYPE_SLEEPING -> "Unclassified sleep"
+                    SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> "Out of bed"
+                    else -> "Unclassified"
+                }
+                SleepStageInterval(label, stage.startTime, stage.endTime)
+            },
+        )
+        if (totals.isEmpty()) return "Sleep stages not provided"
+        val byStage = totals.associate { it.stage to it.duration }
+        val knownStages = listOf("Awake", "Light", "Deep", "REM")
+        val summary = knownStages.map { stage ->
+            byStage[stage]?.let { "$stage ${formatStageDuration(it)}" } ?: "$stage n/a"
+        }
+        val otherStages = totals.filterNot { it.stage in knownStages }.map { (stage, duration) ->
+            "$stage ${formatStageDuration(duration)}"
+        }
+        return (summary + otherStages).joinToString(" · ")
+    }
+
+    private fun formatStageDuration(duration: Duration): String {
+        val minutes = duration.toMinutes()
+        return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
     }
 
     private fun averageSleepWidget(granted: Set<String>, days: Int): HealthWidget {

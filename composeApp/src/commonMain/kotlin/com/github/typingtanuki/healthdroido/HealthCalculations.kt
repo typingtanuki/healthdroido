@@ -1,5 +1,7 @@
 package com.github.typingtanuki.healthdroido
 
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 
 data class HealthyWeightRange(val minimumKg: Double, val maximumKg: Double)
@@ -35,3 +37,26 @@ fun dailyAverageBars(firstDay: LocalDate, days: Int, valuesByDay: Map<LocalDate,
         val average = valuesByDay[firstDay.plusDays(offset.toLong())]?.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         average?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
     }
+
+data class SleepStageInterval(val stage: String, val start: Instant, val end: Instant)
+data class SleepStageTotal(val stage: String, val duration: Duration)
+
+fun summarizeSleepStages(
+    sessionStart: Instant,
+    sessionEnd: Instant,
+    intervals: List<SleepStageInterval>,
+): List<SleepStageTotal> {
+    if (!sessionEnd.isAfter(sessionStart)) return emptyList()
+    var cursor = sessionStart
+    val totals = linkedMapOf<String, Duration>()
+    intervals.sortedWith(compareBy<SleepStageInterval> { it.start }.thenBy { it.end }.thenBy { it.stage }).forEach { interval ->
+        val start = maxOf(sessionStart, cursor, interval.start)
+        val end = minOf(sessionEnd, interval.end)
+        if (end.isAfter(start)) {
+            val duration = Duration.between(start, end)
+            totals[interval.stage] = totals[interval.stage]?.plus(duration) ?: duration
+            cursor = end
+        }
+    }
+    return totals.map { (stage, duration) -> SleepStageTotal(stage, duration) }
+}
