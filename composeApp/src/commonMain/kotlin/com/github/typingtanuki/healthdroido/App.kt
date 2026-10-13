@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -289,15 +290,6 @@ fun App(
                     color = SecondaryText,
                     style = MaterialTheme.typography.labelSmall,
                 )
-            }
-            if (healthConnectStatus == HealthConnectStatus.Available && category == HealthCategory.Activity &&
-                activityIntensityFeatureAvailable && !activityIntensityPermissionGranted
-            ) {
-                Button(
-                    onClick = onRequestActivityIntensityPermission,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
-                ) { Text("Allow activity intensity access (optional)") }
             }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && permissionsGranted[category] != true
@@ -612,6 +604,18 @@ fun App(
                                             widget.supportingText?.let {
                                                 Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                             }
+                                            if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
+                                                !activityIntensityPermissionGranted
+                                            ) {
+                                                Button(
+                                                    onClick = onRequestActivityIntensityPermission,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = ButtonGold,
+                                                        contentColor = PrimaryText,
+                                                    ),
+                                                ) { Text("Grant permission") }
+                                            }
                                             widget.barItems.forEach { item ->
                                                 Box(
                                                     modifier = Modifier.fillMaxWidth().height(20.dp),
@@ -804,12 +808,15 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                         val scale = if (rangeHeight > 0f) visualHeight / rangeHeight else 1f
                         val goldHeight = segments.gold * scale
                         val greenHeight = segments.green * scale
+                        val splitAtTarget = greenHeight > 0f && goldHeight > 0f
+                        val greenShape = if (splitAtTarget) RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp) else MaterialTheme.shapes.small
+                        val goldShape = if (splitAtTarget) RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp) else MaterialTheme.shapes.small
                         if (greenHeight > 0f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(greenHeight.coerceAtLeast(0.001f))
-                                    .background(Green, MaterialTheme.shapes.small),
+                                    .background(Green, greenShape),
                             )
                         }
                         if (goldHeight > 0f || bar.max == bar.min) {
@@ -817,7 +824,7 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(goldHeight.coerceAtLeast(if (bar.max == bar.min) visualHeight else 0.001f))
-                                    .background(Gold, MaterialTheme.shapes.small),
+                                    .background(Gold, goldShape),
                             )
                         }
                         Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
@@ -841,6 +848,18 @@ private fun Histogram(values: List<HistoryBar>, modifier: Modifier, target: Floa
                     end = Offset(size.width, averageY),
                     strokeWidth = 1.dp.toPx(),
                 )
+            }
+            if (target != null && values.isNotEmpty()) {
+                val spacing = 6.dp.toPx()
+                val barWidth = (size.width - spacing * (values.size - 1)) / values.size
+                values.forEachIndexed { index, bar ->
+                    val segments = splitHistoryBarAtTarget(bar, target)
+                    if (segments.gold > 0f && segments.green > 0f) {
+                        val y = size.height * (1f - (target / maximum).coerceIn(0f, 1f))
+                        val x = index * (barWidth + spacing)
+                        drawLine(CardGold, Offset(x, y), Offset(x + barWidth, y), strokeWidth = 1.dp.toPx())
+                    }
+                }
             }
         }
     }
