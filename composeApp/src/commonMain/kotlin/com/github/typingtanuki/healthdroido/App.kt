@@ -52,8 +52,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 private val Gold = Color(0xFFFFC107)
@@ -623,7 +625,16 @@ fun App(
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
                                 border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.55f)),
                             ) {
-                                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                Box(Modifier.fillMaxSize()) {
+                                    if (category == HealthCategory.Weather) {
+                                        Text(
+                                            weatherBackgroundIcon(widget),
+                                            color = MutedGold.copy(alpha = 0.16f),
+                                            fontSize = 76.sp,
+                                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).clearAndSetSemantics {},
+                                        )
+                                    }
+                                    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().weight(1f),
                                         verticalArrangement = Arrangement.Center,
@@ -711,6 +722,7 @@ fun App(
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
                                         }
+                                    }
                                     }
                                 }
                             }
@@ -841,6 +853,13 @@ fun App(
             }
         }
     }
+}
+
+private fun weatherBackgroundIcon(widget: HealthWidget): String = when (widget.title) {
+    "Current conditions" -> "☁"
+    "Temperature · 24h" -> "°"
+    "Pressure · 24h" -> "↕"
+    else -> ""
 }
 
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
