@@ -56,3 +56,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Dashboard widget grids adapt to screen width; widget titles can wrap to two lines.
 - Clarified widget labels for permission-needed, no-record, and unsupported states; retained contextual permission actions.
 - Reviewed dashboard card content and kept chart, summary, and provenance details where each adds distinct context.
+- Grouped widget visibility switches by dashboard category in Settings.

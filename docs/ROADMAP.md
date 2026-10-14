@@ -25,7 +25,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 - [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): summarize Health Connect workout sessions while avoiding double counting detected activities.
-- [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): group visibility controls by category while keeping bulk actions clear.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
 
 ## Completed
@@ -37,6 +36,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): dashboard grids adapt to available width and titles wrap across up to two lines.
 - [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): permission-needed, no-data, and unsupported states have distinct labels and relevant permission actions.
 - [Widget redundancy review](tasks/widget-redundancy-review.md): reviewed current cards; retained charts, summaries, and source/coverage caveats that provide distinct or safety-relevant information.
+- [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): widget toggles are grouped under dashboard category headings; bulk visibility actions remain available.
 
 ## Product guardrails
 

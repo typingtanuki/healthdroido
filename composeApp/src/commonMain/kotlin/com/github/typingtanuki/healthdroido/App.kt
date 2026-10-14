@@ -497,22 +497,32 @@ fun App(
                                 WhiteTextButton(onClick = { onWidgetVisibilityChanged(emptySet()) }) { Text("Show all") }
                             }
                             LazyColumn(Modifier.weight(1f)) {
-                                items(allWidgets, key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) }) { (widgetCategory, widget) ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(widget.title, color = PrimaryText)
-                                            Text(widgetCategory.title, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                HealthCategory.entries.forEach { categoryGroup ->
+                                    val entries = allWidgets.filter { it.first == categoryGroup }
+                                    if (entries.isNotEmpty()) {
+                                        item(key = "header:${categoryGroup.name}") {
+                                            Text(
+                                                categoryGroup.title,
+                                                color = PrimaryText,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                            )
                                         }
-                                        Switch(
-                                            checked = widgetVisibilityKey(widgetCategory, widget) !in hiddenWidgetIds,
-                                            onCheckedChange = { visible ->
-                                                val key = widgetVisibilityKey(widgetCategory, widget)
-                                                onWidgetVisibilityChanged(if (visible) hiddenWidgetIds - key else hiddenWidgetIds + key)
-                                            },
-                                        )
+                                        items(entries, key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) }) { (widgetCategory, widget) ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(widget.title, color = PrimaryText, modifier = Modifier.weight(1f))
+                                                Switch(
+                                                    checked = widgetVisibilityKey(widgetCategory, widget) !in hiddenWidgetIds,
+                                                    onCheckedChange = { visible ->
+                                                        val key = widgetVisibilityKey(widgetCategory, widget)
+                                                        onWidgetVisibilityChanged(if (visible) hiddenWidgetIds - key else hiddenWidgetIds + key)
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
