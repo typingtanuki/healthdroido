@@ -21,11 +21,21 @@ The Android app imports JAHIS 2.6 prescription (`201`) and OTC (`3`) records, in
 
 Unit tests cover representative prescription and OTC rows, Japanese text, optional dates, malformed OTC dates/creator codes, duplicate records, split assembly, and reminder validation/eligibility. No real pharmacy QR samples or device alarm-delivery test has been run.
 
+### Health Connect interoperability decision
+
+Defer Health Connect integration for now. Current Health Connect Medical Records uses FHIR resources (`Medication`, `MedicationRequest`, and `MedicationStatement`) rather than a simple medication record. It requires separate medical-data permissions and feature-availability checks; writing additionally requires a `MedicalDataSource` and valid FHIR resources. The official Android guide describes these APIs as experimental and notes that Play policy requirements are still developing. Mapping the JAHIS dispensing and OTC fields to FHIR would require decisions about provenance, patient/resource identity, and medication status that the QR data does not establish. The notebook therefore remains local and does not request medical-data permissions or export inferred medication status. Reconsider if there is a concrete interoperability use case and a validated mapping.
+
+Sources:
+
+- [Health Connect Medical Records overview](https://developer.android.com/health-and-fitness/health-connect/medical-records)
+- [Medical Records data format](https://developer.android.com/health-and-fitness/health-connect/medical-records/data-format)
+- [Read medical data](https://developer.android.com/health-and-fitness/health-connect/medical-records/read-data)
+- [Write medical data](https://developer.android.com/health-and-fitness/health-connect/medical-records/write-data)
+
 ## Remaining work
 
 - Verify representative payloads from multiple pharmacy apps and scanner behavior on actual devices; assess alternative import paths only if scanner coverage proves inadequate.
 - Complete review of optional-field and character-encoding behavior against the JAHIS specification and additional real-world payloads.
-- Evaluate Health Connect medication-record interoperability and decide whether it adds enough value to justify its API and permission scope; QR import remains independent.
 - Exercise Android reminder behavior under reboot, time-zone changes, notification denial, Doze, and app force-stop on device hardware.
 
 ## Acceptance criteria

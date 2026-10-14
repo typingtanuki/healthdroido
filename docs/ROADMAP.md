@@ -15,7 +15,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
-- [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility and evaluate optional medication interoperability.
+- [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility; Health Connect FHIR sync is deferred pending a concrete use case.
 
 ## Product guardrails
 
