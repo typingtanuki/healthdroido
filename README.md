@@ -34,7 +34,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [How-to: Customize dashboard widgets](docs/how-to/customize-widgets.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)
-- [Product roadmap](docs/ROADMAP.md)
+- [Product roadmap](docs/ROADMAP.md), with [future implementation task briefs](docs/tasks/)
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanation/architecture.md)
 - [Explanation: Personal recovery trends](docs/explanation/recovery-insights.md)

@@ -1,20 +1,44 @@
 # Roadmap
 
-This roadmap captures potential improvements for healthdroido. It is a prioritized direction, not a commitment or schedule. Priorities reflect user clarity, correction of false positives, and privacy before adding more data sources or metrics.
+This roadmap captures potential improvements for healthdroido. It is a prioritized direction, not a commitment or schedule. Priorities favor useful connections between existing data, clear treatment of missing data, and privacy over adding metrics for their own sake.
 
 ## Current capabilities
 
-- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, including derived summaries, paginated record reads, optional older-history access, selectable 7-, 14-, and 30-day trends for daily charts, sleep, and oxygen saturation, recorded sleep-stage details for the latest session, recent workout sessions with available unambiguous distance/energy details, optional Health Connect intensity minutes when supported, and a locally stored daily steps target shown on steps widgets and their histograms.
-- Direct-record cards show the latest source and last-modified time, with a warning for other sources reporting the same metric within five minutes. Aggregate histories may combine sources and are not attributed per data point.
+- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target.
+- Direct-record cards show source and last-modified time when available; aggregate histories may combine sources without per-point attribution.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
-- Android-only Wellness tab shows daily and weekly screen time, top apps by foreground use, and daily/weekly notification counts and noisiest apps when the user grants the corresponding optional system access. Widget visibility can be managed in Settings, including hiding data-empty widgets in one action. Dashboard widgets use thin gold outlines.
-- Optional Android background location tracking keeps a rolling 24-hour point buffer, shows tracking status and last-fix quality, and heuristically detects walks, runs, and cycles. Separately opt-in hourly Open-Meteo context uses coordinates rounded to about 1 km, prefers device barometer pressure, and shows labeled temperature/pressure trends with detected activities and in a dedicated Weather tab with current conditions and 24-hour temperature and pressure widgets. User-started workout recording increases sampling frequency to about 30 seconds. Locally stored detections can be reviewed, edited, dismissed/restored, or deleted; users can also add manual activities. All tracking data can be cleared, and activities remain separate from Health Connect.
+- Android-only Wellness tab shows screen time and notification summaries with optional system access.
+- Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 
 ## Prioritized improvements
 
+Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
+
+- [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): combine steps and Health Connect intensity minutes with target and coverage.
+- [Activity-to-sleep context](tasks/activity-sleep-context.md): show recorded exercise duration alongside subsequent sleep without implying causation.
+- [At-a-glance insights](tasks/at-a-glance-insights.md): highlight a few notable existing personal comparisons without a composite score.
+- [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): improve date labels, chart keys, and the distinction between missing and zero values.
+- [Detected tab organization](tasks/detected-tab-organization.md): group tracking controls, weather, privacy/data actions, and activities for easier scanning.
+- [Expandable widget detail](tasks/expandable-widget-detail.md): keep dashboard cards concise and provide a larger view for charts and source details.
+- [Exploratory weather associations](tasks/exploratory-weather-associations.md): explore weather alongside sleep/activity with cautious association language and coverage rules.
+- [Longer-window weight trend](tasks/longer-window-weight-trend.md): plot actual sparse measurements over a longer interval without filling missing dates.
+- [Nutrition and hydration source evaluation](tasks/nutrition-hydration-source-evaluation.md): assess whether Health Connect nutrition/hydration data merits support and define quality safeguards before implementation.
+- [Personal trend summary](tasks/personal-trend-summary.md): bring existing HRV, resting-heart-rate, sleep, and exercise comparisons into a transparent weekly summary, without a composite score.
+- [Sleep timing regularity](tasks/sleep-timing-regularity.md): summarize bedtime and wake-time variation across recorded nights.
+- [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
+- [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
+- [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): summarize Health Connect workout sessions while avoiding double counting detected activities.
+- [Widget consistency and context](tasks/widget-consistency-and-context.md): standardize card structure and show comparison windows, coverage, and useful context labels.
+- [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): allow one- or two-column layouts and improve readability of titles, values, and units.
+- [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): distinguish permission, no-data, and unsupported states and provide relevant actions.
+- [Widget redundancy review](tasks/widget-redundancy-review.md): simplify repeated summaries and charts where they duplicate information.
+- [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): group visibility controls by category while keeping bulk actions clear.
+- [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
 
 ## Product guardrails
 
 - Keep health and location data on-device unless a future feature has a clear need and explicit user consent.
 - Do not present derived health summaries or activity labels as diagnoses or validated medical measurements.
 - Prefer reviewing and explaining existing data over expanding the number of metrics.
+- Show time windows, units, source, and sample coverage for derived comparisons; distinguish missing data from measured zero.
+- Do not infer causation from observational correlations or combine unlike measures into an opaque readiness score.
