@@ -9,13 +9,13 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
 - Android-only Wellness tab shows screen time and notification summaries with optional system access.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
-- Android's お薬手帳 tab starts a local JAHIS 2.6 prescription-history import; current-use classification and reminders remain under development.
+- Android's お薬手帳 tab imports local JAHIS 2.6 prescription and OTC history, lets users explicitly mark records current or past, and supports opt-in reminders from user-entered schedules; memo-only payloads and real-world scanner compatibility remain under evaluation.
 
 ## Prioritized improvements
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
-- [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): develop the JAHIS QR import into a local medication history with careful current-use labeling and opt-in reminders.
+- [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility and evaluate optional medication interoperability.
 
 ## Product guardrails
 

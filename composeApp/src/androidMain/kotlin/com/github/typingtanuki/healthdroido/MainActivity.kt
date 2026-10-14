@@ -76,6 +76,7 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_DETECTED_TAB = "open_detected_tab"
+        const val EXTRA_OPEN_MEDICATION_TAB = "open_medication_tab"
     }
 
     private val permissionsByCategory by lazy {
@@ -144,10 +145,18 @@ class MainActivity : ComponentActivity() {
     private var wellnessRefreshJob: Job? = null
     private var refreshAgain = false
     private var detectedTabRequest = 0
+    private var medicationTabRequest = 0
+    private var medicationNotificationPermissionDenied = false
 
     private val notificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { requestLocationPermission() }
+    private val medicationNotificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        medicationNotificationPermissionDenied = !granted
+        showApp()
+    }
 
     private val locationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -163,6 +172,20 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
         else requestLocationPermission()
+    }
+
+    private fun requestMedicationNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !medicationNotificationPermissionDenied
+        ) {
+            medicationNotificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
+        }
     }
 
     private fun requestLocationPermission() {
@@ -204,6 +227,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
+        if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) medicationTabRequest = 1
         val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
         stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
@@ -222,6 +246,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        MedicationReminderScheduler.rescheduleAll(this)
         if (healthClient != null) requestRefreshData() else showApp()
         refreshWellnessData()
     }
@@ -242,6 +267,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) {
             detectedTabRequest++
+            showApp()
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) {
+            medicationTabRequest++
             showApp()
         }
     }
@@ -293,15 +322,47 @@ class MainActivity : ComponentActivity() {
                 onRetryMetrics = { requestRefreshData(force = true) },
                 sleepDays = sleepDays,
                 detectedTabRequest = detectedTabRequest,
+                medicationTabRequest = medicationTabRequest,
                 medicationNotebookAvailable = true,
                 medicationEntries = MedicationNotebookStore.entries(this),
                 medicationScanMessage = medicationScanMessage,
                 onScanMedicationNotebook = ::scanMedicationNotebook,
                 onDeleteMedicationEntry = { id ->
-                    medicationScanMessage = if (MedicationNotebookStore.delete(this, id)) null
-                    else "Saved medication data could not be read; nothing was deleted."
+                    val entry = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
+                    if (entry != null && MedicationNotebookStore.delete(this, id)) {
+                        MedicationReminderScheduler.cancel(this, entry)
+                        medicationScanMessage = null
+                    } else {
+                        medicationScanMessage = "Saved medication data could not be read; nothing was deleted."
+                    }
                     showApp()
                 },
+                onUpdateMedicationEntry = { updated ->
+                    val old = MedicationNotebookStore.entries(this).firstOrNull { it.id == updated.id }
+                    if (old != null && MedicationNotebookStore.update(this, updated)) {
+                        MedicationReminderScheduler.sync(this, old, updated)
+                        medicationScanMessage = null
+                    } else {
+                        medicationScanMessage = "Saved medication data could not be updated."
+                    }
+                    showApp()
+                },
+                onSaveMedicationReminder = { id, plan ->
+                    val old = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
+                        ?: return@App "Medication record could not be found."
+                    if (!MedicationReminderScheduler.notificationsEnabled(this)) {
+                        return@App "Enable medication reminder notifications, then save the schedule again."
+                    }
+                    val updated = old.copy(reminderPlan = plan, remindersPaused = false)
+                    if (!MedicationNotebookStore.update(this, updated)) {
+                        return@App "The reminder schedule could not be saved."
+                    }
+                    MedicationReminderScheduler.sync(this, old, updated)
+                    showApp()
+                    null
+                },
+                medicationReminderNotificationsEnabled = MedicationReminderScheduler.notificationsEnabled(this),
+                onRequestMedicationNotifications = ::requestMedicationNotifications,
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
                     activity.copy(
                         startLabel = Instant.ofEpochMilli(activity.startMillis)

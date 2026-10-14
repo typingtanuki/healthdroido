@@ -2,11 +2,11 @@
 
 ## Goal
 
-Evaluate whether healthdroido can import Japan's electronic medication notebook data, display current and past medicines, and offer useful medication reminders.
+Import Japan's electronic medication notebook data, maintain a local history that distinguishes dispensing from confirmed use, and offer useful opt-in reminders without inferring dosing advice.
 
 ## Research
 
-Japan's electronic お薬手帳 ecosystem supports pharmacy-issued QR codes. The relevant data interchange format is the JAHIS Electronic Medication Notebook Data Format; JAHIS lists version 2.6 (September 2024). This is a medication-data format, not a fixed QR-code size or capacity standard. The specification describes tagged CSV-style records and supports splitting data across QR codes. Import therefore needs to handle multiple symbols and supported character encodings, rather than assuming one QR image contains the complete history. Individual apps and pharmacies may vary in support.
+Japan's electronic お薬手帳 ecosystem supports pharmacy-issued QR codes. The JAHIS Electronic Medication Notebook Data Format Ver. 2.6 (September 2024) includes prescription medicine records (`201`), OTC medicine records (`3`), tagged CSV-style data, and split QR payloads. This is a data interchange format, not a QR capacity standard. JAHIS allows optional fields, so imported records must preserve distinctions between dispensing dates and OTC use dates and tolerate unavailable fields. Individual pharmacy/app support can vary.
 
 Sources:
 
@@ -17,22 +17,22 @@ Sources:
 
 ## Implementation progress
 
-The first increment scans JAHIS 2.6 QR data through Google Play services, assembles JAHIS data-level split parts, and stores parsed prescription records locally with duplicate-import protection. It deliberately does not infer current use or create reminders from free-text directions. OTC-only payloads, active-course confirmation, full patient details, and reminders remain future work.
+The Android app imports JAHIS 2.6 prescription (`201`) and OTC (`3`) records, including OTC-only datasets, through Google Play services' code scanner. It assembles split parts in any order, rejects unsupported/incomplete data, and suppresses duplicate rescans. Records are stored locally and excluded from Android backup/device transfer. Use status begins unconfirmed and can be explicitly marked current or past. Optional daily reminders require user-entered start/end dates and times; they can be edited, paused, resumed, or stopped. Reminders use inexact Android alarms, are restored on reboot/time change, hide medicine names on the lock screen, and do not track doses or issue catch-up alerts. Imported directions are never used to create a schedule.
 
-## Implementation tasks
+Unit tests cover representative prescription and OTC rows, Japanese text, optional dates, malformed OTC dates/creator codes, duplicate records, split assembly, and reminder validation/eligibility. No real pharmacy QR samples or device alarm-delivery test has been run.
 
-- Review the JAHIS specification in detail, including version detection, character encodings, multi-QR/split-record assembly, optional fields, and malformed or unsupported input behavior.
-- Prototype importing representative pharmacy QR data; establish whether the Android camera/scanning approach can reliably capture all symbols and whether image/file import is needed.
-- Map the available fields to a local medication journal, preserving source and dispensing dates. Distinguish current courses from historical records without inferring that a medicine is still being taken solely because it was dispensed recently.
-- Evaluate manual confirmation/editing for ambiguous duration or dosage and make clear that imported records are not medical advice.
-- Define reminder behavior only where dose schedule and course duration are known or explicitly entered by the user. Consider persistence, time zones, missed-dose behavior, notification permission, and stopping/pausing a course.
-- Keep medication data local by default and determine whether Health Connect medication records are appropriate for interoperability, without making them a prerequisite for QR import.
-- Test duplicate imports, repeated QR scans, out-of-order/incomplete split codes, unsupported versions, Japanese text, historical records, and reminder boundaries.
+## Remaining work
+
+- Verify representative payloads from multiple pharmacy apps and scanner behavior on actual devices; assess alternative import paths only if scanner coverage proves inadequate.
+- Complete review of optional-field and character-encoding behavior against the JAHIS specification and additional real-world payloads.
+- Evaluate Health Connect medication-record interoperability and decide whether it adds enough value to justify its API and permission scope; QR import remains independent.
+- Exercise Android reminder behavior under reboot, time-zone changes, notification denial, Doze, and app force-stop on device hardware.
 
 ## Acceptance criteria
 
-- A user can import supported JAHIS QR data, review the parsed result, and avoid duplicate journal entries on rescans.
-- Current and past medicines are displayed with the dates and source information available in the imported record; unknown status is not presented as current.
-- Reminders are opt-in and created only from a confirmed, sufficiently specified schedule; users can edit, pause, or stop them.
+- A user can import supported prescription or OTC JAHIS QR data, review it, and avoid duplicate journal entries on rescans.
+- Prescription dispensing dates and OTC use dates remain distinct; source/creator information is retained when present.
+- Current and past status is explicit user input; unknown status is never shown as current.
+- Reminders are opt-in and created only from user-confirmed dates/times; users can edit, pause, resume, or stop them. Reminder limitations and notification behavior are explained.
 - Unsupported or incomplete QR data fails clearly without silently losing or misrepresenting medication information.
-- Privacy, notification permission, and the limits of medication reminders are explained in the UI.
+- Medication history remains local by default and outside Android cloud backup/device transfer.

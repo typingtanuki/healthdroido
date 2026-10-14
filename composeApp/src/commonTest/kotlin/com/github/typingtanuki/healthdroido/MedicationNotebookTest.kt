@@ -1,8 +1,12 @@
 package com.github.typingtanuki.healthdroido
 
 import kotlin.test.Test
+import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class MedicationNotebookTest {
     @Test
@@ -28,6 +32,37 @@ class MedicationNotebookTest {
         assertEquals("錠", entry.unit)
         assertEquals("毎食後", entry.directions)
         assertEquals("ひまわり薬局", entry.pharmacy)
+        val legacyId = listOf(
+            entry.dispensedOn.orEmpty(), entry.pharmacy.orEmpty(), "1", entry.name,
+            entry.amount.orEmpty(), entry.unit.orEmpty(), "", entry.directions.orEmpty(),
+        ).joinToString("") { "${it.length}:$it" } + "|0"
+        assertEquals(legacyId, entry.id)
+    }
+
+    @Test
+    fun importsOtcOnlyEntriesWithoutInventingDispensingOrCurrentUse() {
+        val result = parseMedicationQrPayloads(
+            listOf("JAHISTC08,2\n3,バファリンA,20260411,20260414,2,1,4987107609229"),
+        )
+        val entry = assertIs<MedicationQrParseResult.Complete>(result).entries.single()
+        assertEquals(MedicationRecordType.OverTheCounter, entry.recordType)
+        assertEquals("バファリンA", entry.name)
+        assertEquals("2026-04-11", entry.useStartDate)
+        assertEquals("2026-04-14", entry.useEndDate)
+        assertEquals("2", entry.recordedBy)
+        assertEquals("4987107609229", entry.productCode)
+        assertEquals(null, entry.dispensedOn)
+        assertEquals(MedicationUseStatus.Unknown, entry.useStatus)
+    }
+
+    @Test
+    fun rejectsMalformedOtcDatesAndCreatorCodes() {
+        assertIs<MedicationQrParseResult.Invalid>(
+            parseMedicationQrPayloads(listOf("JAHISTC08,2\n3,薬A,20260414,20260411,2,,")),
+        )
+        assertIs<MedicationQrParseResult.Invalid>(
+            parseMedicationQrPayloads(listOf("JAHISTC08,2\n3,薬A,,,3,,")),
+        )
     }
 
     @Test
@@ -39,6 +74,28 @@ class MedicationNotebookTest {
         val entry = assertIs<MedicationQrParseResult.Complete>(parseMedicationQrPayloads(listOf(second, first))).entries.single()
         assertEquals("薬A", entry.name)
         assertEquals("朝食後", entry.directions)
+    }
+
+    @Test
+    fun reminderSchedulesRequireExplicitValidDatesAndTimes() {
+        val plan = createMedicationReminderPlan("2026-10-14", "2026-10-20", "20:30, 08:00")
+        assertEquals(listOf("08:00", "20:30"), plan.times)
+        assertFailsWith<IllegalArgumentException> { createMedicationReminderPlan("2026-10-20", "2026-10-14", "08:00") }
+        assertFailsWith<IllegalArgumentException> { createMedicationReminderPlan("2026-10-14", "2026-10-20", "8:00") }
+        assertFailsWith<IllegalArgumentException> { createMedicationReminderPlan("2026-10-14", "2026-10-20", "08:00,08:00") }
+    }
+
+    @Test
+    fun remindersOnlyRunForUserConfirmedCurrentUnpausedCoursesWithinDates() {
+        val plan = createMedicationReminderPlan("2026-10-14", "2026-10-20", "08:00")
+        val entry = MedicationEntry("id", "薬", null, null, null, "2026-10-14", null, reminderPlan = plan)
+        assertFalse(medicationReminderEligible(entry, LocalDate.parse("2026-10-15")))
+        assertTrue(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current), LocalDate.parse("2026-10-14")))
+        assertTrue(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current), LocalDate.parse("2026-10-20")))
+        assertTrue(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current), LocalDate.parse("2026-10-15")))
+        assertFalse(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current), LocalDate.parse("2026-10-13")))
+        assertFalse(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current, remindersPaused = true), LocalDate.parse("2026-10-15")))
+        assertFalse(medicationReminderEligible(entry.copy(useStatus = MedicationUseStatus.Current), LocalDate.parse("2026-10-21")))
     }
 
     @Test

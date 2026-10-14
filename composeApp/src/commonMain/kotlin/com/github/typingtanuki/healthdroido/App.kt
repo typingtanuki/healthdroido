@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
@@ -141,6 +142,7 @@ fun App(
     onRequestPermissions: (HealthCategory) -> Unit,
     autoActivities: List<AutoActivity> = emptyList(),
     detectedTabRequest: Int = 0,
+    medicationTabRequest: Int = 0,
     locationTrackingEnabled: Boolean = false,
     onToggleLocationTracking: (Boolean) -> Unit = {},
     workoutActive: Boolean = false,
@@ -156,6 +158,10 @@ fun App(
     medicationScanMessage: String? = null,
     onScanMedicationNotebook: () -> Unit = {},
     onDeleteMedicationEntry: (String) -> Unit = {},
+    onUpdateMedicationEntry: (MedicationEntry) -> Unit = {},
+    onSaveMedicationReminder: (String, MedicationReminderPlan) -> String? = { _, _ -> null },
+    medicationReminderNotificationsEnabled: Boolean = false,
+    onRequestMedicationNotifications: () -> Unit = {},
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
     weatherContextEnabled: Boolean = false,
@@ -217,8 +223,14 @@ fun App(
                 }
             }
             val tabCategories = HealthCategory.entries.filter { wellnessAvailable || it != HealthCategory.Wellness }
-            val selectedTab = rememberSaveable(detectedTabRequest, wellnessAvailable) {
-                mutableIntStateOf(if (detectedTabRequest > 0) tabCategories.size else 0)
+            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable) {
+                mutableIntStateOf(
+                    when {
+                        medicationTabRequest > 0 -> tabCategories.size + 1
+                        detectedTabRequest > 0 -> tabCategories.size
+                        else -> 0
+                    },
+                )
             }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
@@ -229,6 +241,11 @@ fun App(
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingMedicationId = rememberSaveable { mutableStateOf<String?>(null) }
+            val editingReminderId = rememberSaveable { mutableStateOf<String?>(null) }
+            val reminderStartDate = rememberSaveable { mutableStateOf("") }
+            val reminderEndDate = rememberSaveable { mutableStateOf("") }
+            val reminderTimes = rememberSaveable { mutableStateOf("") }
+            val reminderError = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
@@ -243,6 +260,15 @@ fun App(
                 editorDistance.value = activity?.distanceMeters?.let { "${it / 1000.0}" }.orEmpty()
                 editorContextNote.value = activity?.contextNote.orEmpty()
                 editorError.value = null
+            }
+            fun openReminderEditor(entry: MedicationEntry) {
+                val plan = entry.reminderPlan
+                val today = LocalDate.now().toString()
+                editingReminderId.value = entry.id
+                reminderStartDate.value = plan?.startDate ?: today
+                reminderEndDate.value = plan?.endDate ?: today
+                reminderTimes.value = plan?.times?.joinToString(", ").orEmpty()
+                reminderError.value = null
             }
             val activityTab = tabCategories.size
             val medicationTab = activityTab + 1
@@ -470,7 +496,7 @@ fun App(
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("お薬手帳 · Medication history", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Imported dispensing records stay on this device. They do not confirm current use or provide dosing advice.",
+                            "Imported records stay on this device and do not confirm current use or provide dosing advice. Reminders can be delayed or missed and do not track doses.",
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -490,14 +516,89 @@ fun App(
                                         colors = CardDefaults.cardColors(containerColor = CardGold),
                                     ) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text(entry.name, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                "Recorded amount: " + listOfNotNull(entry.amount, entry.unit).joinToString(" ").ifBlank { "unavailable" },
+                                                "${if (entry.recordType == MedicationRecordType.OverTheCounter) "OTC" else "Prescription"} · ${entry.name}",
+                                                color = PrimaryText,
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
+                                            if (entry.recordType == MedicationRecordType.Prescription) {
+                                                Text(
+                                                    "Recorded amount: " + listOfNotNull(entry.amount, entry.unit).joinToString(" ").ifBlank { "unavailable" },
+                                                    color = SecondaryText,
+                                                )
+                                            } else {
+                                                Text("No dispensing amount is recorded for this OTC entry.", color = SecondaryText)
+                                            }
+                                            entry.directions?.let { Text("Directions: $it", color = SecondaryText) }
+                                            entry.productCode?.let { Text("Product code: $it", color = SecondaryText) }
+                                            if (entry.recordType == MedicationRecordType.Prescription) {
+                                                Text("Dispensed: ${entry.dispensedOn ?: "unavailable"}", color = SecondaryText)
+                                                entry.pharmacy?.let { Text("Pharmacy: $it", color = SecondaryText) }
+                                            } else {
+                                                Text(
+                                                    "Use dates recorded: ${entry.useStartDate ?: "start not recorded"} – ${entry.useEndDate ?: "end not recorded"}",
+                                                    color = SecondaryText,
+                                                )
+                                                entry.recordedBy?.let {
+                                                    Text(
+                                                        "Entry created by: ${when (it) { "1" -> "health professional"; "2" -> "patient or family"; "8" -> "other"; else -> "unknown" }}",
+                                                        color = SecondaryText,
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                when (entry.useStatus) {
+                                                    MedicationUseStatus.Unknown -> "Current use: unconfirmed"
+                                                    MedicationUseStatus.Current -> "Marked as currently taking by you"
+                                                    MedicationUseStatus.Past -> "Marked as past by you"
+                                                },
                                                 color = SecondaryText,
                                             )
-                                            entry.directions?.let { Text("Directions: $it", color = SecondaryText) }
-                                            Text("Dispensed: ${entry.dispensedOn}", color = SecondaryText)
-                                            entry.pharmacy?.let { Text("Pharmacy: $it", color = SecondaryText) }
+                                            Row {
+                                                if (entry.useStatus != MedicationUseStatus.Current) {
+                                                    WhiteTextButton(onClick = {
+                                                        onUpdateMedicationEntry(entry.copy(useStatus = MedicationUseStatus.Current))
+                                                    }) { Text("Mark current") }
+                                                }
+                                                if (entry.useStatus != MedicationUseStatus.Past) {
+                                                    WhiteTextButton(onClick = {
+                                                        onUpdateMedicationEntry(entry.copy(useStatus = MedicationUseStatus.Past, remindersPaused = true))
+                                                    }) { Text("Mark past") }
+                                                }
+                                                if (entry.useStatus != MedicationUseStatus.Unknown) {
+                                                    WhiteTextButton(onClick = {
+                                                        onUpdateMedicationEntry(entry.copy(useStatus = MedicationUseStatus.Unknown, remindersPaused = true))
+                                                    }) { Text("Clear status") }
+                                                }
+                                            }
+                                            if (entry.useStatus == MedicationUseStatus.Current) {
+                                                val plan = entry.reminderPlan
+                                                if (plan == null) {
+                                                    WhiteTextButton(onClick = {
+                                                        if (medicationReminderNotificationsEnabled) openReminderEditor(entry)
+                                                        else onRequestMedicationNotifications()
+                                                    }) { Text(if (medicationReminderNotificationsEnabled) "Set reminder schedule" else "Enable reminder notifications") }
+                                                } else {
+                                                    Text(
+                                                        "User-entered reminders: ${plan.times.joinToString()} · ${plan.startDate}–${plan.endDate}${if (entry.remindersPaused) " · paused" else ""}",
+                                                        color = SecondaryText,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                    )
+                                                    Row {
+                                                        if (medicationReminderNotificationsEnabled) {
+                                                            WhiteTextButton(onClick = {
+                                                                onUpdateMedicationEntry(entry.copy(remindersPaused = !entry.remindersPaused))
+                                                            }) { Text(if (entry.remindersPaused) "Resume" else "Pause") }
+                                                            WhiteTextButton(onClick = { openReminderEditor(entry) }) { Text("Edit schedule") }
+                                                        } else {
+                                                            WhiteTextButton(onClick = onRequestMedicationNotifications) { Text("Enable reminder notifications") }
+                                                        }
+                                                        WhiteTextButton(onClick = {
+                                                            onUpdateMedicationEntry(entry.copy(reminderPlan = null, remindersPaused = false))
+                                                        }) { Text("Stop reminders") }
+                                                    }
+                                                }
+                                            }
                                             WhiteTextButton(onClick = { deletingMedicationId.value = entry.id }) { Text("Delete record") }
                                         }
                                     }
@@ -971,6 +1072,51 @@ fun App(
                         }) { Text("Delete") }
                     },
                     dismissButton = { WhiteTextButton(onClick = { deletingMedicationId.value = null }) { Text("Cancel") } },
+                )
+            }
+            medicationEntries.firstOrNull { it.id == editingReminderId.value }?.let { entry ->
+                AlertDialog(
+                    onDismissRequest = { editingReminderId.value = null },
+                    title = { Text("Set medication reminders") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text("Enter the confirmed course dates and reminder times yourself. These reminders are not dosing advice.", color = SecondaryText)
+                            OutlinedTextField(
+                                value = reminderStartDate.value,
+                                onValueChange = { reminderStartDate.value = it },
+                                label = { Text("Start date · YYYY-MM-DD") },
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = reminderEndDate.value,
+                                onValueChange = { reminderEndDate.value = it },
+                                label = { Text("End date · YYYY-MM-DD") },
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = reminderTimes.value,
+                                onValueChange = { reminderTimes.value = it },
+                                label = { Text("Daily times · HH:mm, separated by commas") },
+                                singleLine = true,
+                            )
+                            reminderError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        }
+                    },
+                    confirmButton = {
+                        WhiteTextButton(onClick = {
+                            val plan = runCatching {
+                                createMedicationReminderPlan(reminderStartDate.value, reminderEndDate.value, reminderTimes.value)
+                            }.getOrElse {
+                                reminderError.value = it.message ?: "Check the reminder schedule."
+                                null
+                            }
+                            if (plan != null) {
+                                val error = onSaveMedicationReminder(entry.id, plan)
+                                if (error == null) editingReminderId.value = null else reminderError.value = error
+                            }
+                        }) { Text("Save reminders") }
+                    },
+                    dismissButton = { WhiteTextButton(onClick = { editingReminderId.value = null }) { Text("Cancel") } },
                 )
             }
         }

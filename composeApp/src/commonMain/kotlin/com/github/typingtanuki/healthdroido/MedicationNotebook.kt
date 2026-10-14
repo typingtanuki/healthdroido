@@ -1,6 +1,7 @@
 package com.github.typingtanuki.healthdroido
 
 import java.time.LocalDate
+import java.time.LocalTime
 
 const val JAHIS_26_VERSION = "JAHISTC08"
 
@@ -10,9 +11,48 @@ data class MedicationEntry(
     val amount: String?,
     val unit: String?,
     val directions: String?,
-    val dispensedOn: String,
+    val dispensedOn: String?,
     val pharmacy: String?,
+    val useStatus: MedicationUseStatus = MedicationUseStatus.Unknown,
+    val reminderPlan: MedicationReminderPlan? = null,
+    val remindersPaused: Boolean = false,
+    val recordType: MedicationRecordType = MedicationRecordType.Prescription,
+    val useStartDate: String? = null,
+    val useEndDate: String? = null,
+    val recordedBy: String? = null,
+    val productCode: String? = null,
 )
+
+enum class MedicationUseStatus { Unknown, Current, Past }
+enum class MedicationRecordType { Prescription, OverTheCounter }
+
+data class MedicationReminderPlan(val startDate: String, val endDate: String, val times: List<String>)
+
+fun createMedicationReminderPlan(startDate: String, endDate: String, times: String): MedicationReminderPlan {
+    val start = runCatching { LocalDate.parse(startDate) }.getOrNull()
+        ?.takeIf { it.toString() == startDate }
+        ?: throw IllegalArgumentException("Enter the reminder start date as YYYY-MM-DD.")
+    val end = runCatching { LocalDate.parse(endDate) }.getOrNull()
+        ?.takeIf { it.toString() == endDate }
+        ?: throw IllegalArgumentException("Enter the reminder end date as YYYY-MM-DD.")
+    if (end.isBefore(start)) throw IllegalArgumentException("Reminder end date must not be before its start date.")
+    val parsedTimes = times.split(',').map(String::trim)
+    if (parsedTimes.isEmpty() || parsedTimes.size > 8 || parsedTimes.any { !it.matches(Regex("[0-2][0-9]:[0-5][0-9]")) }) {
+        throw IllegalArgumentException("Enter 1–8 daily times in HH:mm format, separated by commas.")
+    }
+    val uniqueTimes = parsedTimes.distinct()
+    if (uniqueTimes.size != parsedTimes.size) throw IllegalArgumentException("Remove duplicate reminder times.")
+    uniqueTimes.forEach { value ->
+        if (runCatching { LocalTime.parse(value) }.isFailure) throw IllegalArgumentException("Enter valid daily times in 24-hour HH:mm format.")
+    }
+    return MedicationReminderPlan(startDate, endDate, uniqueTimes.sorted())
+}
+
+fun medicationReminderEligible(entry: MedicationEntry, date: LocalDate): Boolean {
+    val plan = entry.reminderPlan ?: return false
+    if (entry.useStatus != MedicationUseStatus.Current || entry.remindersPaused) return false
+    return date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
+}
 
 fun medicationEntriesNotAlreadySaved(
     existing: List<MedicationEntry>,
@@ -88,9 +128,13 @@ private data class PendingMedication(
     val amount: String?,
     val unit: String?,
     val code: String?,
-    val dispensedOn: String,
+    val dispensedOn: String?,
     val pharmacy: String?,
     var directions: String? = null,
+    val recordType: MedicationRecordType = MedicationRecordType.Prescription,
+    val useStartDate: String? = null,
+    val useEndDate: String? = null,
+    val recordedBy: String? = null,
 )
 
 private fun parseMedicationRecords(rows: List<List<String>>): List<MedicationEntry> {
@@ -108,6 +152,31 @@ private fun parseMedicationRecords(rows: List<List<String>>): List<MedicationEnt
                 directionsByRp.clear()
             }
             "11" -> pharmacy = row.getOrNull(1)?.takeIf(String::isNotBlank)
+            "3" -> {
+                if (row.size < 5 || row[1].isBlank()) throw IllegalArgumentException("An OTC medicine record is incomplete.")
+                val recordedBy = row[4]
+                if (recordedBy !in setOf("1", "2", "8", "9")) {
+                    throw IllegalArgumentException("An OTC medicine record has an unsupported creator code.")
+                }
+                val start = row.getOrNull(2)?.takeIf(String::isNotBlank)?.let(::parseJahisDate)
+                val end = row.getOrNull(3)?.takeIf(String::isNotBlank)?.let(::parseJahisDate)
+                if (start != null && end != null && end < start) {
+                    throw IllegalArgumentException("An OTC medicine end date is before its start date.")
+                }
+                entries += PendingMedication(
+                    rp = row.getOrNull(5)?.takeIf(String::isNotBlank) ?: "otc-${entries.size}",
+                    name = row[1],
+                    amount = null,
+                    unit = null,
+                    code = row.getOrNull(6)?.takeIf(String::isNotBlank),
+                    dispensedOn = null,
+                    pharmacy = null,
+                    recordType = MedicationRecordType.OverTheCounter,
+                    useStartDate = start,
+                    useEndDate = end,
+                    recordedBy = recordedBy,
+                )
+            }
             "201" -> {
                 if (row.size < 8) throw IllegalArgumentException("A medicine record is incomplete.")
                 val rp = row.getOrNull(1).orEmpty()
@@ -140,16 +209,17 @@ private fun parseMedicationRecords(rows: List<List<String>>): List<MedicationEnt
     if (entries.isEmpty()) throw IllegalArgumentException("No supported medicine records were found in the QR data.")
     val occurrences = mutableMapOf<String, Int>()
     return entries.map { entry ->
-        val idParts = listOf(
-            entry.dispensedOn,
-            entry.pharmacy.orEmpty(),
-            entry.rp,
-            entry.name,
-            entry.amount.orEmpty(),
-            entry.unit.orEmpty(),
-            entry.code.orEmpty(),
-            entry.directions.orEmpty(),
-        )
+        val idParts = if (entry.recordType == MedicationRecordType.Prescription) {
+            listOf(
+                entry.dispensedOn.orEmpty(), entry.pharmacy.orEmpty(), entry.rp, entry.name,
+                entry.amount.orEmpty(), entry.unit.orEmpty(), entry.code.orEmpty(), entry.directions.orEmpty(),
+            )
+        } else {
+            listOf(
+                entry.recordType.name, entry.useStartDate.orEmpty(), entry.useEndDate.orEmpty(),
+                entry.recordedBy.orEmpty(), entry.rp, entry.name, entry.code.orEmpty(),
+            )
+        }
         val fingerprint = idParts.joinToString("") { "${it.length}:$it" }
         val occurrence = occurrences.getOrDefault(fingerprint, 0)
         occurrences[fingerprint] = occurrence + 1
@@ -161,6 +231,11 @@ private fun parseMedicationRecords(rows: List<List<String>>): List<MedicationEnt
             entry.directions,
             entry.dispensedOn,
             entry.pharmacy,
+            recordType = entry.recordType,
+            useStartDate = entry.useStartDate,
+            useEndDate = entry.useEndDate,
+            recordedBy = entry.recordedBy,
+            productCode = entry.code,
         )
     }
 }
