@@ -25,7 +25,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 - [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): summarize Health Connect workout sessions while avoiding double counting detected activities.
-- [Widget consistency and context](tasks/widget-consistency-and-context.md): standardize card structure and show comparison windows, coverage, and useful context labels.
 - [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): allow one- or two-column layouts and improve readability of titles, values, and units.
 - [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): distinguish permission, no-data, and unsupported states and provide relevant actions.
 - [Widget redundancy review](tasks/widget-redundancy-review.md): simplify repeated summaries and charts where they duplicate information.
@@ -37,6 +36,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
 - [Detected tab organization](tasks/detected-tab-organization.md): tracking controls, weather, privacy/data information, and activities are grouped under headings.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): dashboard cards open a larger view with value, source/time details, and full-size history.
+- [Widget consistency and context](tasks/widget-consistency-and-context.md): cards use a consistent title/value/support/chart order; personal comparisons state their time window and coverage.
 
 ## Product guardrails
 
