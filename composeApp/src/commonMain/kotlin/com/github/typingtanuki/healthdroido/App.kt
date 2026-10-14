@@ -88,6 +88,7 @@ data class HistoryBar(
     val hasValue: Boolean = true,
     val average: Float = max,
     val label: String? = null,
+    val sourceSummary: String? = null,
 )
 data class WellnessBarItem(val label: String, val detail: String, val fraction: Float)
 data class HealthWidget(
@@ -108,6 +109,8 @@ data class HealthWidget(
     val scaleHistoryToDataRange: Boolean = false,
     val atAGlanceText: String? = null,
     val weightTrend: WeightTrend? = null,
+    val historySourcesAvailable: Boolean = false,
+    val historySourceAttributionRelevant: Boolean = false,
 )
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
@@ -148,6 +151,11 @@ fun App(
     onUpdateAutoActivity: (AutoActivity) -> Unit = {},
     onDeleteAutoActivity: (String) -> Unit = {},
     onSaveAutoActivity: (AutoActivityDraft) -> String? = { null },
+    medicationNotebookAvailable: Boolean = false,
+    medicationEntries: List<MedicationEntry> = emptyList(),
+    medicationScanMessage: String? = null,
+    onScanMedicationNotebook: () -> Unit = {},
+    onDeleteMedicationEntry: (String) -> Unit = {},
     locationTrackingRunning: Boolean = false,
     lastLocationFixLabel: String? = null,
     weatherContextEnabled: Boolean = false,
@@ -220,6 +228,7 @@ fun App(
             val editorContextNote = rememberSaveable { mutableStateOf("") }
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
+            val deletingMedicationId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
@@ -236,8 +245,9 @@ fun App(
                 editorError.value = null
             }
             val activityTab = tabCategories.size
+            val medicationTab = activityTab + 1
             val settingsAvailable = stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable || historyAccessAvailable || historyAccessGranted
-            val settingsTab = activityTab + 1
+            val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -254,6 +264,13 @@ fun App(
                     onClick = { selectedTab.intValue = activityTab },
                     label = { Text("Detected", maxLines = 1, softWrap = false) },
                 )
+                if (medicationNotebookAvailable) {
+                    FilterChip(
+                        selected = selectedTab.intValue == medicationTab,
+                        onClick = { selectedTab.intValue = medicationTab },
+                        label = { Text("お薬手帳", maxLines = 1, softWrap = false) },
+                    )
+                }
                 if (settingsAvailable) {
                     FilterChip(
                         selected = selectedTab.intValue == settingsTab,
@@ -330,7 +347,9 @@ fun App(
             }
             SwipeableTabPage(
                 selectedTabIndex = selectedTab.intValue,
-                lastTabIndex = settingsTab.takeIf { settingsAvailable } ?: activityTab,
+                lastTabIndex = settingsTab.takeIf { settingsAvailable }
+                    ?: medicationTab.takeIf { medicationNotebookAvailable }
+                    ?: activityTab,
                 onSelectedTabChange = { selectedTab.intValue = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -447,6 +466,45 @@ fun App(
                             }
                     }
                 }
+                } else if (medicationNotebookAvailable && selectedTab.intValue == medicationTab) {
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("お薬手帳 · Medication history", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Imported dispensing records stay on this device. They do not confirm current use or provide dosing advice.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = onScanMedicationNotebook,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                        ) { Text("Scan JAHIS medication QR") }
+                        medicationScanMessage?.let { Text(it, color = SecondaryText) }
+                        if (medicationEntries.isEmpty()) {
+                            Text("No medication records imported", color = SecondaryText)
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(medicationEntries, key = { it.id }) { entry ->
+                                    Card(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                    ) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(entry.name, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                "Recorded amount: " + listOfNotNull(entry.amount, entry.unit).joinToString(" ").ifBlank { "unavailable" },
+                                                color = SecondaryText,
+                                            )
+                                            entry.directions?.let { Text("Directions: $it", color = SecondaryText) }
+                                            Text("Dispensed: ${entry.dispensedOn}", color = SecondaryText)
+                                            entry.pharmacy?.let { Text("Pharmacy: $it", color = SecondaryText) }
+                                            WhiteTextButton(onClick = { deletingMedicationId.value = entry.id }) { Text("Delete record") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if (settingsAvailable && selectedTab.intValue == settingsTab) {
                     Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
                         if (healthConnectStatus == HealthConnectStatus.Available) {
@@ -767,7 +825,14 @@ fun App(
                             if (widget.otherSources.isNotEmpty()) {
                                 Text("Possible overlap (±5 min): ${widget.otherSources.joinToString()}", color = SecondaryText)
                             }
-                            if (widget.history.isNotEmpty()) Text("History may include multiple sources", color = SecondaryText)
+                            if (widget.history.isNotEmpty() && widget.historySourcesAvailable) {
+                                Text("Source by interval (overlapping readings may combine):", color = SecondaryText)
+                                widget.history.filter { it.hasValue }.forEach { bar ->
+                                    Text("${bar.label ?: "Interval"}: ${bar.sourceSummary ?: "source unavailable"}", color = SecondaryText)
+                                }
+                            } else if (widget.history.isNotEmpty() && widget.historySourceAttributionRelevant) {
+                                Text("History may combine multiple sources; source attribution by interval is unavailable.", color = SecondaryText)
+                            }
                             widget.barItems.forEach { item ->
                                 if (widget.title == "Personal trends") {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -892,6 +957,20 @@ fun App(
                         }) { Text("Delete") }
                     },
                     dismissButton = { WhiteTextButton(onClick = { deletingActivityId.value = null }) { Text("Cancel") } },
+                )
+            }
+            medicationEntries.firstOrNull { it.id == deletingMedicationId.value }?.let { entry ->
+                AlertDialog(
+                    onDismissRequest = { deletingMedicationId.value = null },
+                    title = { Text("Delete imported record?") },
+                    text = { Text("This removes ${entry.name} from this device.") },
+                    confirmButton = {
+                        WhiteTextButton(onClick = {
+                            onDeleteMedicationEntry(entry.id)
+                            deletingMedicationId.value = null
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { WhiteTextButton(onClick = { deletingMedicationId.value = null }) { Text("Cancel") } },
                 )
             }
         }

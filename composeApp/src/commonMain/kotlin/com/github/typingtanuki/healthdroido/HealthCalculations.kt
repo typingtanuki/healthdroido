@@ -193,6 +193,15 @@ fun compareSleepWindows(
     }
 }
 
+fun summarizeHistorySources(sources: List<String?>): String? {
+    val known = sources.filterNotNull().map(String::trim).filter(String::isNotEmpty).distinct().sorted()
+    return when (known.size) {
+        0 -> null
+        1 -> known.single()
+        else -> "Mixed sources: ${known.joinToString()}"
+    }
+}
+
 data class WorkoutSessionWindow(val start: Instant, val end: Instant, val source: String)
 data class TimedWorkoutMetric(val start: Instant, val end: Instant, val source: String, val value: Double)
 

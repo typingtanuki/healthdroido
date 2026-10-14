@@ -51,6 +51,9 @@ import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -121,6 +124,8 @@ class MainActivity : ComponentActivity() {
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
+    private var medicationScanMessage by mutableStateOf<String?>(null)
+    private val pendingMedicationQrPayloads = mutableListOf<String>()
     private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
     private var historyAccessAvailable = false
@@ -288,6 +293,15 @@ class MainActivity : ComponentActivity() {
                 onRetryMetrics = { requestRefreshData(force = true) },
                 sleepDays = sleepDays,
                 detectedTabRequest = detectedTabRequest,
+                medicationNotebookAvailable = true,
+                medicationEntries = MedicationNotebookStore.entries(this),
+                medicationScanMessage = medicationScanMessage,
+                onScanMedicationNotebook = ::scanMedicationNotebook,
+                onDeleteMedicationEntry = { id ->
+                    medicationScanMessage = if (MedicationNotebookStore.delete(this, id)) null
+                    else "Saved medication data could not be read; nothing was deleted."
+                    showApp()
+                },
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
                     activity.copy(
                         startLabel = Instant.ofEpochMilli(activity.startMillis)
@@ -425,6 +439,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun scanMedicationNotebook() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { barcode ->
+                val payload = barcode.rawValue
+                if (payload == null) {
+                    pendingMedicationQrPayloads.clear()
+                    medicationScanMessage = "The QR code contained no readable text."
+                } else {
+                    when (val result = parseMedicationQrPayloads(pendingMedicationQrPayloads + payload)) {
+                        is MedicationQrParseResult.Complete -> {
+                            val added = MedicationNotebookStore.import(this, result.entries)
+                            pendingMedicationQrPayloads.clear()
+                            medicationScanMessage = when (added) {
+                                null -> "Saved medication data could not be read; the scan was not imported."
+                                0 -> "These medication records were already imported."
+                                else -> "Imported $added medication record${if (added == 1) "" else "s"}."
+                            }
+                        }
+                        is MedicationQrParseResult.NeedsMoreParts -> {
+                            pendingMedicationQrPayloads += payload
+                            medicationScanMessage = "Scanned ${result.received} of ${result.expected} data parts. Scan the remaining QR part(s) to import."
+                        }
+                        is MedicationQrParseResult.Invalid -> {
+                            pendingMedicationQrPayloads.clear()
+                            medicationScanMessage = result.message
+                        }
+                    }
+                }
+                showApp()
+            }
+            .addOnFailureListener { error ->
+                pendingMedicationQrPayloads.clear()
+                medicationScanMessage = "QR scanning failed: ${error.localizedMessage ?: "scanner unavailable"}"
+                showApp()
+            }
+    }
+
     private val activityEditTimeFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
         .withResolverStyle(ResolverStyle.STRICT)
 
@@ -489,6 +543,7 @@ class MainActivity : ComponentActivity() {
             timestamp: (T) -> Instant,
             history: (suspend () -> List<HistoryBar>)? = null,
             historyLabel: String? = null,
+            historySourcesAvailable: Boolean = false,
             value: (T) -> String,
         ): HealthWidget {
             val hasPermission = permission in granted
@@ -501,6 +556,8 @@ class MainActivity : ComponentActivity() {
                 hasPermission = hasPermission,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
                 historyLabel = historyLabel,
+                historySourcesAvailable = historySourcesAvailable,
+                historySourceAttributionRelevant = history != null,
                 source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
                 updatedAt = record?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
                 otherSources = record?.let { sourcesNearLatest(type, timestamp, it) }.orEmpty(),
@@ -564,6 +621,7 @@ class MainActivity : ComponentActivity() {
                     { it.time },
                     history = { dailyHrvHistory() },
                     historyLabel = "Daily average RMSSD · milliseconds",
+                    historySourcesAvailable = true,
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
@@ -583,10 +641,10 @@ class MainActivity : ComponentActivity() {
                 widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
-                widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation") {
+                widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation", historySourcesAvailable = true) {
                     "${"%.0f".format(it.percentage.value)}%"
                 },
-                widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min") {
+                widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min", historySourcesAvailable = true) {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },
                 widget("Body temperature", HealthPermission.getReadPermission(BodyTemperatureRecord::class), BodyTemperatureRecord::class, { it.time }) {
@@ -909,6 +967,7 @@ class MainActivity : ComponentActivity() {
             source = "Health Connect aggregate",
             goalText = "Vigorous activity counts twice toward intensity minutes; not a fitness prescription.",
             hasData = current != null || history.any { it.hasValue },
+            historySourceAttributionRelevant = true,
         )
     }
 
@@ -940,6 +999,7 @@ class MainActivity : ComponentActivity() {
                     ?: "Daily target: $target steps"
             },
             historyTarget = stepTarget?.toFloat(),
+            historySourceAttributionRelevant = true,
         )
     }
 
@@ -1192,6 +1252,7 @@ class MainActivity : ComponentActivity() {
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
             barItems = stageItems,
+            historySourceAttributionRelevant = true,
         )
     }
 
@@ -1306,7 +1367,13 @@ class MainActivity : ComponentActivity() {
             firstDay,
             historyDays,
             records.mapValues { (_, measurements) -> measurements.map { it.heartRateVariabilityMillis.toFloat() } },
-        ).mapIndexed { index, bar -> bar.copy(label = firstDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d"))) }
+        ).mapIndexed { index, bar ->
+            val day = firstDay.plusDays(index.toLong())
+            bar.copy(
+                label = day.format(DateTimeFormatter.ofPattern("M/d")),
+                sourceSummary = summarizeHistorySources(records[day].orEmpty().map { sourceLabelOrNull(it.metadata.dataOrigin.packageName) }),
+            )
+        }
     }
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
@@ -1322,11 +1389,18 @@ class MainActivity : ComponentActivity() {
         ).groupBy { it.time.atZone(zone).toLocalDate() }
         return (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
-            val measurements = records[day].orEmpty().map { it.percentage.value.toFloat() }
+            val dayRecords = records[day].orEmpty()
+            val measurements = dayRecords.map { it.percentage.value.toFloat() }
             if (measurements.isEmpty()) {
                 HistoryBar(0f, 0f, false, label = day.format(DateTimeFormatter.ofPattern("M/d")))
             } else {
-                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat(), label = day.format(DateTimeFormatter.ofPattern("M/d")))
+                HistoryBar(
+                    measurements.min(),
+                    measurements.max(),
+                    average = measurements.average().toFloat(),
+                    label = day.format(DateTimeFormatter.ofPattern("M/d")),
+                    sourceSummary = summarizeHistorySources(dayRecords.map { sourceLabelOrNull(it.metadata.dataOrigin.packageName) }),
+                )
             }
         }
     }
@@ -1342,11 +1416,18 @@ class MainActivity : ComponentActivity() {
         ).groupBy { Duration.between(start, it.time).toHours().toInt() }
         return (0..23).map { hour ->
             val label = start.plus(Duration.ofHours(hour.toLong())).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-            val measurements = records[hour].orEmpty().map { it.rate.toFloat() }
+            val hourRecords = records[hour].orEmpty()
+            val measurements = hourRecords.map { it.rate.toFloat() }
             if (measurements.isEmpty()) {
                 HistoryBar(0f, 0f, false, label = label)
             } else {
-                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat(), label = label)
+                HistoryBar(
+                    measurements.min(),
+                    measurements.max(),
+                    average = measurements.average().toFloat(),
+                    label = label,
+                    sourceSummary = summarizeHistorySources(hourRecords.map { sourceLabelOrNull(it.metadata.dataOrigin.packageName) }),
+                )
             }
         }
     }
@@ -1463,6 +1544,8 @@ class MainActivity : ComponentActivity() {
                 Duration.between(it.endTime, latest.endTime).abs() <= Duration.ofMinutes(5)
         }.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }.map(::sourceLabel)
     }
+
+    private fun sourceLabelOrNull(packageName: String) = packageName.takeIf(String::isNotBlank)?.let(::sourceLabel)
 
     private fun sourceLabel(packageName: String): String {
         val installedLabel = runCatching {

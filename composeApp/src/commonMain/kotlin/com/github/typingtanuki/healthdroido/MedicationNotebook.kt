@@ -1,0 +1,194 @@
+package com.github.typingtanuki.healthdroido
+
+import java.time.LocalDate
+
+const val JAHIS_26_VERSION = "JAHISTC08"
+
+data class MedicationEntry(
+    val id: String,
+    val name: String,
+    val amount: String?,
+    val unit: String?,
+    val directions: String?,
+    val dispensedOn: String,
+    val pharmacy: String?,
+)
+
+fun medicationEntriesNotAlreadySaved(
+    existing: List<MedicationEntry>,
+    imported: List<MedicationEntry>,
+): List<MedicationEntry> {
+    val knownIds = existing.mapTo(mutableSetOf()) { it.id }
+    return imported.distinctBy { it.id }.filter { knownIds.add(it.id) }
+}
+
+sealed interface MedicationQrParseResult {
+    data class Complete(val entries: List<MedicationEntry>) : MedicationQrParseResult
+    data class NeedsMoreParts(val expected: Int, val received: Int) : MedicationQrParseResult
+    data class Invalid(val message: String) : MedicationQrParseResult
+}
+
+fun parseMedicationQrPayloads(payloads: List<String>): MedicationQrParseResult = try {
+    if (payloads.isEmpty()) throw IllegalArgumentException("Scan a medication notebook QR code first.")
+    if (payloads.sumOf(String::length) > 1_000_000) throw IllegalArgumentException("The scanned data is too large.")
+
+    val parts = payloads.map { payload ->
+        val lines = payload.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+        val header = lines.firstOrNull()?.split(',', limit = Int.MAX_VALUE)
+            ?: throw IllegalArgumentException("The QR code is empty.")
+        if (header.firstOrNull() != JAHIS_26_VERSION) {
+            throw IllegalArgumentException("Unsupported medication notebook format. This version supports JAHIS 2.6 only.")
+        }
+        if (header.size != 2 || header[1] !in setOf("1", "2")) {
+            throw IllegalArgumentException("Invalid JAHIS output category.")
+        }
+        val category = header[1]
+        val rows = lines.drop(1).map { line -> line.split(',', limit = Int.MAX_VALUE).map(String::trim) }
+        val controls = rows.filter { it.firstOrNull() == "911" }
+        if (controls.size > 1) throw IllegalArgumentException("A QR part contains multiple split-control records.")
+        val control = controls.singleOrNull()?.let { row ->
+            if (row.size != 4) throw IllegalArgumentException("Invalid JAHIS split-control record.")
+            val count = row[2].toIntOrNull()
+            val sequence = row[3].toIntOrNull()
+            if (row[1].length != 14 || !row[1].all { it in '0'..'9' } || count == null || count !in 1..999 || sequence == null || sequence !in 1..count) {
+                throw IllegalArgumentException("Invalid JAHIS split-control values.")
+            }
+            SplitControl(row[1], count, sequence)
+        }
+        Part(rows.filterNot { it.firstOrNull() == "911" }, control, category)
+    }
+
+    val controls = parts.map { it.control }
+    val orderedRows = if (controls.all { it == null }) {
+        if (parts.size != 1) throw IllegalArgumentException("Import one complete QR dataset at a time.")
+        parts.single().rows
+    } else {
+        val present = controls.filterNotNull()
+        if (parts.map { it.category }.distinct().size != 1 || present.size != parts.size || present.map { it.id to it.count }.distinct().size != 1) {
+            throw IllegalArgumentException("Scanned QR parts do not belong to the same JAHIS dataset.")
+        }
+        val count = present.first().count
+        if (present.map { it.sequence }.distinct().size != present.size) {
+            throw IllegalArgumentException("This QR part was already scanned. Scan a different part.")
+        }
+        if (present.size != count) return MedicationQrParseResult.NeedsMoreParts(count, present.size)
+        parts.sortedBy { it.control!!.sequence }.flatMap { it.rows }
+    }
+
+    MedicationQrParseResult.Complete(parseMedicationRecords(orderedRows))
+} catch (error: IllegalArgumentException) {
+    MedicationQrParseResult.Invalid(error.message ?: "This medication notebook data is invalid.")
+}
+
+private data class SplitControl(val id: String, val count: Int, val sequence: Int)
+private data class Part(val rows: List<List<String>>, val control: SplitControl?, val category: String)
+private data class PendingMedication(
+    val rp: String,
+    val name: String,
+    val amount: String?,
+    val unit: String?,
+    val code: String?,
+    val dispensedOn: String,
+    val pharmacy: String?,
+    var directions: String? = null,
+)
+
+private fun parseMedicationRecords(rows: List<List<String>>): List<MedicationEntry> {
+    val entries = mutableListOf<PendingMedication>()
+    val directionsByRp = mutableMapOf<String, String>()
+    var date: String? = null
+    var pharmacy: String? = null
+
+    rows.forEach { row ->
+        when (row.firstOrNull()) {
+            "5" -> {
+                if (row.size < 3) throw IllegalArgumentException("A dispensing-date record is incomplete.")
+                date = parseJahisDate(row.getOrNull(1).orEmpty())
+                pharmacy = null
+                directionsByRp.clear()
+            }
+            "11" -> pharmacy = row.getOrNull(1)?.takeIf(String::isNotBlank)
+            "201" -> {
+                if (row.size < 8) throw IllegalArgumentException("A medicine record is incomplete.")
+                val rp = row.getOrNull(1).orEmpty()
+                val name = row.getOrNull(2).orEmpty()
+                val dispensedOn = date ?: throw IllegalArgumentException("A medicine record has no dispensing date.")
+                if (rp.isBlank() || name.isBlank()) throw IllegalArgumentException("A medicine record is missing its prescription number or name.")
+                entries += PendingMedication(
+                    rp,
+                    name,
+                    row.getOrNull(3)?.takeIf(String::isNotBlank),
+                    row.getOrNull(4)?.takeIf(String::isNotBlank),
+                    row.getOrNull(6)?.takeIf(String::isNotBlank),
+                    dispensedOn,
+                    pharmacy,
+                    directionsByRp[rp],
+                )
+            }
+            "301" -> {
+                if (row.size < 9) throw IllegalArgumentException("A medicine directions record is incomplete.")
+                val rp = row.getOrNull(1).orEmpty()
+                val directions = row.getOrNull(2)?.takeIf(String::isNotBlank)
+                if (rp.isNotBlank() && directions != null) {
+                    directionsByRp[rp] = directions
+                    entries.filter { it.rp == rp && it.dispensedOn == date }.forEach { it.directions = directions }
+                }
+            }
+        }
+    }
+
+    if (entries.isEmpty()) throw IllegalArgumentException("No supported medicine records were found in the QR data.")
+    val occurrences = mutableMapOf<String, Int>()
+    return entries.map { entry ->
+        val idParts = listOf(
+            entry.dispensedOn,
+            entry.pharmacy.orEmpty(),
+            entry.rp,
+            entry.name,
+            entry.amount.orEmpty(),
+            entry.unit.orEmpty(),
+            entry.code.orEmpty(),
+            entry.directions.orEmpty(),
+        )
+        val fingerprint = idParts.joinToString("") { "${it.length}:$it" }
+        val occurrence = occurrences.getOrDefault(fingerprint, 0)
+        occurrences[fingerprint] = occurrence + 1
+        MedicationEntry(
+            "$fingerprint|$occurrence",
+            entry.name,
+            entry.amount,
+            entry.unit,
+            entry.directions,
+            entry.dispensedOn,
+            entry.pharmacy,
+        )
+    }
+}
+
+private fun parseJahisDate(value: String): String = try {
+    when {
+        value.length == 8 && value.all { it in '0'..'9' } -> LocalDate.parse("${value.substring(0, 4)}-${value.substring(4, 6)}-${value.substring(6, 8)}").toString()
+        value.length == 7 -> {
+            val (eraStart, nextEraStart) = when (value[0]) {
+                'M' -> LocalDate.of(1868, 1, 25) to LocalDate.of(1912, 7, 30)
+                'T' -> LocalDate.of(1912, 7, 30) to LocalDate.of(1926, 12, 25)
+                'S' -> LocalDate.of(1926, 12, 25) to LocalDate.of(1989, 1, 8)
+                'H' -> LocalDate.of(1989, 1, 8) to LocalDate.of(2019, 5, 1)
+                'R' -> LocalDate.of(2019, 5, 1) to null
+                else -> throw IllegalArgumentException("Unsupported Japanese-era dispensing date.")
+            }
+            val date = LocalDate.of(
+                eraStart.year + value.substring(1, 3).toInt() - 1,
+                value.substring(3, 5).toInt(),
+                value.substring(5, 7).toInt(),
+            )
+            if (date < eraStart || (nextEraStart != null && date >= nextEraStart)) {
+                throw IllegalArgumentException("Invalid Japanese-era dispensing date.")
+            }
+            date.toString()
+        }
+        else -> throw IllegalArgumentException("Unsupported dispensing date format.")
+    }
+} catch (error: RuntimeException) {
+    throw IllegalArgumentException("Invalid dispensing date in JAHIS data.", error)
+}

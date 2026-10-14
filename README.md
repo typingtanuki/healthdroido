@@ -31,6 +31,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [How-to: Use Garmin Connect data](docs/how-to/use-garmin-connect.md)
 - [How-to: Use automatic activity tracking](docs/how-to/use-auto-activity-tracking.md)
 - [How-to: Use the Wellness tab](docs/how-to/use-wellness-tab.md)
+- [How-to: Use the medication notebook](docs/how-to/use-medication-notebook.md)
 - [How-to: Customize dashboard widgets](docs/how-to/customize-widgets.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)

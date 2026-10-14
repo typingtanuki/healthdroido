@@ -8,6 +8,13 @@ import kotlin.test.assertNull
 
 class HealthCalculationsTest {
     @Test
+    fun summarizesAllSourcesForAnIntervalAndLeavesMissingAttributionUnknown() {
+        assertEquals("App A", summarizeHistorySources(listOf("App A", "App A")))
+        assertEquals("Mixed sources: App A, App B", summarizeHistorySources(listOf("App B", "App A", "App A")))
+        assertNull(summarizeHistorySources(listOf(null, "", "  ")))
+    }
+
+    @Test
     fun calculatesAdultBmiAndReferenceWeightRange() {
         assertEquals(22.22, calculateBmi(72.0, 1.8)!!, 0.01)
         val range = calculateHealthyWeightRange(1.8)!!

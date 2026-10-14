@@ -23,6 +23,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.health.connect)
             implementation(libs.activity.compose)
+            implementation(libs.play.services.code.scanner)
         }
         commonMain.dependencies {
             implementation(compose.runtime)

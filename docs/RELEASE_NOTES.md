@@ -69,4 +69,6 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Dashboard widget titles can wrap to two lines while retaining the established two-column card grid.
 - Clarified widget labels for permission-needed, no-record, and unsupported states; retained contextual permission actions.
 - Reviewed dashboard card content and kept chart, summary, and provenance details where each adds distinct context.
+- History details now show known per-interval sources for record-based vitals and disclose when aggregate histories cannot attribute sources.
 - Grouped widget visibility switches by dashboard category in Settings.
+- Started the medication notebook with local JAHIS 2.6 QR prescription import, split-code assembly, and duplicate-scan protection.
