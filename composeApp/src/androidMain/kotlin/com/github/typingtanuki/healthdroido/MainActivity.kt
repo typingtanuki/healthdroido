@@ -475,6 +475,7 @@ class MainActivity : ComponentActivity() {
             HealthCategory.Activity to listOf(
                 stepsWidget(granted),
                 weeklyStepsWidget(granted),
+                weeklyActivityWidget(granted),
                 widget("Distance", HealthPermission.getReadPermission(DistanceRecord::class), DistanceRecord::class, { it.endTime }, history = {
                     daily(DistanceRecord.DISTANCE_TOTAL) { it?.inKilometers?.toFloat() ?: 0f }
                 }, historyLabel = "Kilometres per day") {
@@ -649,6 +650,61 @@ class MainActivity : ComponentActivity() {
             WorkoutSessionWindow(session.startTime, session.endTime, source),
             sessionWindows,
             records,
+        )
+    }
+
+    private suspend fun weeklyActivityWidget(granted: Set<String>): HealthWidget {
+        val title = "Activity · 7 days"
+        val stepPermission = HealthPermission.getReadPermission(StepsRecord::class)
+        val hasStepsAccess = stepPermission in granted
+        val hasIntensityAccess = activityIntensityFeatureAvailable && activityIntensityReadPermission in granted
+        if (!hasStepsAccess && !hasIntensityAccess) return HealthWidget(title, null, "Activity data permissions are needed.", false)
+        val client = healthClient ?: return HealthWidget(title, null, null, false)
+        val zone = ZoneId.systemDefault()
+        val firstDay = LocalDate.now(zone).minusDays(7)
+        val endDay = firstDay.plusDays(7)
+        val stepMetric = StepsRecord.COUNT_TOTAL
+        val intensityMetric = ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL
+        val metrics = buildSet {
+            if (hasStepsAccess) add(stepMetric)
+            if (hasIntensityAccess) add(intensityMetric)
+        }
+        val groups = client.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                metrics,
+                TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), endDay.atStartOfDay(zone).toInstant()),
+                Period.ofDays(1),
+            ),
+        )
+        val stepsByDay = groups.mapNotNull { group -> group.result[stepMetric]?.let { group.startTime.toLocalDate() to it } }.toMap()
+        val intensityByDay = groups.mapNotNull { group -> group.result[intensityMetric]?.let { group.startTime.toLocalDate() to it } }.toMap()
+        val days = weeklyActivityDays(firstDay, stepsByDay, intensityByDay)
+        val target = stepTarget?.toFloat()
+        val fallbackScale = days.mapNotNull { it.steps?.toFloat() }.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+        val items = days.map { day ->
+            WellnessBarItem(
+                day.date.format(DateTimeFormatter.ofPattern("EEE M/d")),
+                "${day.steps?.toString() ?: "—"} steps · ${day.intensityMinutes?.toString() ?: "—"} intensity min",
+                ((day.steps?.toFloat() ?: 0f) / (target ?: fallbackScale)).coerceIn(0f, 1f),
+            )
+        }
+        val stepsCoverage = days.count { it.steps != null }
+        val intensityCoverage = days.count { it.intensityMinutes != null }
+        val intensityStatus = when {
+            !activityIntensityFeatureAvailable -> "unsupported"
+            !hasIntensityAccess -> "permission needed"
+            else -> "$intensityCoverage/7 days recorded"
+        }
+        return HealthWidget(
+            title,
+            "Steps + intensity",
+            "Last 7 complete local days · steps $stepsCoverage/7 days · intensity $intensityStatus",
+            hasStepsAccess || hasIntensityAccess,
+            source = "Health Connect aggregate",
+            goalText = target?.let { "Bars show steps against your $stepTarget-step daily target; intensity minutes are separate." }
+                ?: "Bars compare steps across days; intensity minutes are separate.",
+            barItems = items,
+            hasData = stepsCoverage > 0 || intensityCoverage > 0,
         )
     }
 

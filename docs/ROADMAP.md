@@ -14,7 +14,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
-- [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): combine steps and Health Connect intensity minutes with target and coverage.
 - [Activity-to-sleep context](tasks/activity-sleep-context.md): show recorded exercise duration alongside subsequent sleep without implying causation.
 - [At-a-glance insights](tasks/at-a-glance-insights.md): highlight a few notable existing personal comparisons without a composite score.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): explore weather alongside sleep/activity with cautious association language and coverage rules.
@@ -29,6 +28,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 
 ## Completed
 
+- [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): seven-day completed local view combines daily steps and separate optional intensity totals with coverage.
 - [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
 - [Detected tab organization](tasks/detected-tab-organization.md): tracking controls, weather, privacy/data information, and activities are grouped under headings.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): dashboard cards open a larger view with value, source/time details, and full-size history.

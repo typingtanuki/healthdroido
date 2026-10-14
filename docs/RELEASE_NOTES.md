@@ -49,6 +49,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 ## 2026-10-14
 
+- Added a seven-day activity overview aligning daily steps and optional Health Connect intensity minutes with separate coverage.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.

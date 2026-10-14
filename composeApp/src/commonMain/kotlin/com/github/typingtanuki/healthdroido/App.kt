@@ -585,10 +585,13 @@ fun App(
                         }
                     }
                     displayedWidgets.forEach { widget ->
-                        item {
+                        item(span = { if (widget.title == "Activity · 7 days") GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
+                            val cardModifier = if (widget.title == "Activity · 7 days") {
+                                Modifier.fillMaxWidth().height(280.dp)
+                            } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable { expandedWidgetId.value = widgetId },
+                                modifier = cardModifier.clickable { expandedWidgetId.value = widgetId },
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
                                 border = BorderStroke(1.dp, Gold),
                             ) {
@@ -812,7 +815,7 @@ fun App(
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Activity intensity",
+        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Activity intensity", "Activity · 7 days",
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
     HealthCategory.Vitals -> listOf(

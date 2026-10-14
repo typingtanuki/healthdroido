@@ -44,6 +44,15 @@ fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<Lo
             ?: HistoryBar(0f, 0f, hasValue = false)
     }
 
+fun weeklyActivityDays(
+    firstDay: LocalDate,
+    stepsByDay: Map<LocalDate, Long>,
+    intensityByDay: Map<LocalDate, Long>,
+): List<WeeklyActivityDay> = (0 until 7).map { offset ->
+    val day = firstDay.plusDays(offset.toLong())
+    WeeklyActivityDay(day, stepsByDay[day], intensityByDay[day])
+}
+
 enum class BaselineUnavailableReason { PermissionDenied, CurrentMissing, InsufficientBaseline, MissingSleepWindow }
 
 data class PersonalBaselineComparison(val current: Double, val median: Double, val baselineDays: Int)
@@ -52,6 +61,8 @@ data class PersonalBaselineResult(
     val baselineDays: Int,
     val unavailableReason: BaselineUnavailableReason?,
 )
+data class WeeklyActivityDay(val date: LocalDate, val steps: Long?, val intensityMinutes: Long?)
+
 data class SleepWindowMean(val averageHours: Double, val recordedNights: Int)
 data class SleepBaselineResult(
     val recent: SleepWindowMean?,

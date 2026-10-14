@@ -40,6 +40,23 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun weeklyActivityKeepsMissingValuesDistinctFromRecordedZero() {
+        val firstDay = java.time.LocalDate.of(2026, 1, 5)
+        val days = weeklyActivityDays(
+            firstDay,
+            mapOf(firstDay to 0L, firstDay.plusDays(2) to 1200L),
+            mapOf(firstDay.plusDays(2) to 15L),
+        )
+
+        assertEquals(7, days.size)
+        assertEquals(0L, days[0].steps)
+        assertNull(days[0].intensityMinutes)
+        assertNull(days[1].steps)
+        assertEquals(1200L, days[2].steps)
+        assertEquals(15L, days[2].intensityMinutes)
+    }
+
+    @Test
     fun classifiesAdultBmiAndCalculatesPulsePressure() {
         assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
         assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))
