@@ -53,3 +53,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.
 - Standardized widget detail presentation around the existing title, value, supporting context, and history order.
+- Dashboard widget grids adapt to screen width; widget titles can wrap to two lines.

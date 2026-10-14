@@ -519,7 +519,7 @@ fun App(
                         }
                     }
                 } else LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = 240.dp),
                     modifier = Modifier.fillMaxSize().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -592,6 +592,8 @@ fun App(
                                                 widget.title,
                                                 color = PrimaryText,
                                                 style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
                                             )
                                             if ((metricsLoading && category != HealthCategory.Weather) || widget.isLoading) {
