@@ -14,7 +14,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
-- [Nutrition and hydration source evaluation](tasks/nutrition-hydration-source-evaluation.md): assess whether Health Connect nutrition/hydration data merits support and define quality safeguards before implementation.
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
