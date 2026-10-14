@@ -107,6 +107,31 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun activitySleepContextUsesLocalStartDatesAndKeepsMissingDistinct() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        fun instant(value: String) = Instant.parse(value)
+        val context = activitySleepContext(
+            java.time.LocalDate.of(2026, 1, 8),
+            2,
+            listOf(
+                instant("2026-01-08T21:00:00Z") to instant("2026-01-09T05:00:00Z"),
+                instant("2026-01-09T21:00:00Z") to instant("2026-01-09T21:00:00Z"),
+            ),
+            listOf(
+                instant("2026-01-07T22:30:00Z") to instant("2026-01-08T00:30:00Z"),
+                instant("2026-01-07T22:30:00Z") to instant("2026-01-08T00:30:00Z"),
+                instant("2026-01-07T23:00:00Z") to instant("2026-01-08T01:00:00Z"),
+            ),
+            zone,
+        )
+
+        assertEquals(480L, context[0].sleepMinutes)
+        assertEquals(120L, context[0].priorWorkoutMinutes)
+        assertEquals(0L, context[1].sleepMinutes)
+        assertEquals(120L, context[1].priorWorkoutMinutes)
+    }
+
+    @Test
     fun classifiesAdultBmiAndCalculatesPulsePressure() {
         assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
         assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))

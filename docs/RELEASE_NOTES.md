@@ -52,6 +52,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added a seven-day activity overview aligning daily steps and optional Health Connect intensity minutes with separate coverage.
 - Added sleep timing consistency using local bedtime/wake-time variation across recorded nights.
 - Added weekly Health Connect workout counts and overlap-safe duration totals, separate from detected activities.
+- Added an exercise-and-next-sleep view using local session-start dates, without causal interpretation.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.

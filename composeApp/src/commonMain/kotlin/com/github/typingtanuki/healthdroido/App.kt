@@ -585,9 +585,9 @@ fun App(
                         }
                     }
                     displayedWidgets.forEach { widget ->
-                        item(span = { if (widget.title == "Activity · 7 days") GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title == "Activity · 7 days") {
+                            val cardModifier = if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -718,6 +718,7 @@ fun App(
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
+                            widget.barItems.forEach { item -> Text("${item.label} · ${item.detail}", color = SecondaryText) }
                             if (widget.history.isNotEmpty()) {
                                 Text(widget.historyLabel.orEmpty(), color = SecondaryText)
                                 Histogram(widget.history, Modifier.fillMaxWidth().height(180.dp), widget.historyTarget, widget.scaleHistoryToDataRange)
@@ -817,7 +818,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
         "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Activity · 7 days",
     )
-    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency")
+    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep")
     HealthCategory.Vitals -> listOf(
         "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature",

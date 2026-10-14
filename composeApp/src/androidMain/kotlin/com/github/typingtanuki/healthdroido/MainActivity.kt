@@ -517,6 +517,7 @@ class MainActivity : ComponentActivity() {
                 averageSleepWidget(granted, historyDays),
                 sleepBaselineWidget(granted, zone),
                 sleepTimingWidget(granted, zone),
+                activitySleepContextWidget(granted, zone),
             ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
@@ -900,6 +901,48 @@ class MainActivity : ComponentActivity() {
             source = "Health Connect",
         )
     }
+
+    private suspend fun activitySleepContextWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Exercise + next sleep"
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        if (sleepPermission !in granted || exercisePermission !in granted) {
+            return HealthWidget(title, null, "Requires Sleep and Exercise session access.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val today = LocalDate.now(zone)
+        val firstNight = today.minusDays(7)
+        val workoutStart = firstNight.minusDays(1).atStartOfDay(zone).toInstant()
+        val periodEnd = today.atStartOfDay(zone).toInstant()
+        val sleepSessions = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstNight.atStartOfDay(zone).toInstant(), periodEnd),
+        ).map { it.startTime to it.endTime }
+        val workouts = readAllRecords(
+            client,
+            ExerciseSessionRecord::class,
+            TimeRangeFilter.between(workoutStart, periodEnd),
+        ).map { it.startTime to it.endTime }
+        val days = activitySleepContext(firstNight, 7, sleepSessions, workouts, zone)
+        val rows = days.map { day ->
+            val sleep = day.sleepMinutes?.let(::formatDurationMinutes) ?: "no sleep record"
+            val workout = day.priorWorkoutMinutes?.let(::formatDurationMinutes) ?: "no exercise record"
+            WellnessBarItem(day.sleepDate.format(DateTimeFormatter.ofPattern("M/d")), "$sleep sleep · $workout exercise previous day", 0f)
+        }
+        return HealthWidget(
+            title,
+            "Recorded sessions",
+            "Sleep is assigned to local session start date; exercise is from the prior date. Descriptive context only, not cause and effect.",
+            true,
+            source = "Health Connect records (sources may combine)",
+            barItems = rows,
+            hasData = days.any { it.sleepMinutes != null || it.priorWorkoutMinutes != null },
+        )
+    }
+
+    private fun formatDurationMinutes(minutes: Long): String =
+        if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
 
     private suspend fun sleepTimingWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
         val title = "Sleep timing consistency"

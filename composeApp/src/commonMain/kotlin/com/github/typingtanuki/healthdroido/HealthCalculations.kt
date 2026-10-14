@@ -69,6 +69,24 @@ fun sleepTimingVariability(sessions: List<SleepTimingSession>, firstDay: LocalDa
     return SleepTimingVariability(nights.size, mad(nights.map { it.first }, true), mad(nights.map { it.second }, false))
 }
 
+fun activitySleepContext(
+    firstNight: LocalDate,
+    nights: Int,
+    sleepSessions: List<Pair<Instant, Instant>>,
+    workoutSessions: List<Pair<Instant, Instant>>,
+    zone: java.time.ZoneId,
+): List<ActivitySleepDay> {
+    val sleepByDate = sleepSessions.groupBy { it.first.atZone(zone).toLocalDate() }
+    val workoutsByDate = workoutSessions.groupBy { it.first.atZone(zone).toLocalDate() }
+    fun minutes(intervals: List<Pair<Instant, Instant>>?): Long? = intervals?.let { values ->
+        sumNonOverlappingDurations(values.distinct()).toMinutes()
+    }
+    return (0 until nights.coerceAtLeast(0)).map { offset ->
+        val sleepDate = firstNight.plusDays(offset.toLong())
+        ActivitySleepDay(sleepDate, minutes(sleepByDate[sleepDate]), minutes(workoutsByDate[sleepDate.minusDays(1)]))
+    }
+}
+
 fun summarizeWeeklyWorkouts(
     sessions: List<Pair<Instant, Instant>>,
     weekStart: Instant,
@@ -106,6 +124,7 @@ data class WeeklyActivityDay(val date: LocalDate, val steps: Long?, val intensit
 data class SleepTimingSession(val start: java.time.LocalDateTime, val end: java.time.LocalDateTime)
 data class SleepTimingVariability(val recordedNights: Int, val bedtimeMadMinutes: Double?, val wakeMadMinutes: Double?)
 data class WeeklyWorkoutSummary(val sessionCount: Int, val activeDays: Int, val durationMinutes: Long)
+data class ActivitySleepDay(val sleepDate: LocalDate, val sleepMinutes: Long?, val priorWorkoutMinutes: Long?)
 
 data class SleepWindowMean(val averageHours: Double, val recordedNights: Int)
 data class SleepBaselineResult(
