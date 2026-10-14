@@ -16,10 +16,10 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
-- [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
 
 ## Completed
 
+- [Workout weather context](tasks/workout-weather-context.md): detected activities and recent Health Connect workouts show only opt-in environmental samples within their exact activity intervals, retaining temperature/pressure units and source labels.
 - [Longer-window weight trend](tasks/longer-window-weight-trend.md): plots 90 days of actual weight measurements at their timestamps without interpolation, with source context and explicit sparse-data states.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): compares temperature groups with recorded sleep using opt-in, timestamp-matched samples and strict paired-night coverage; suppresses sparse comparisons and makes no causal claims.
 - [At-a-glance insights](tasks/at-a-glance-insights.md): a full-width Vitals summary shows four independent existing comparisons with per-row windows and coverage; it remains informative when records or permissions are missing and introduces no combined score.

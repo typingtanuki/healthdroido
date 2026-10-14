@@ -771,8 +771,13 @@ class MainActivity : ComponentActivity() {
                 sessionMetricValue(session, sessions, calorieMetrics)
                     ?.let { " · ${it.roundToInt()} kcal" }
             } else null
+            val weather = WeatherContextStore.summary(
+                this,
+                session.startTime.toEpochMilli(),
+                session.endTime.toEpochMilli(),
+            )?.let { " · $it" }.orEmpty()
             "${session.endTime.atZone(zone).format(timeFormat)} · $label · ${duration}m" +
-                "${distance.orEmpty()}${energy.orEmpty()} · ${sourceLabel(source)}"
+                "${distance.orEmpty()}${energy.orEmpty()} · ${sourceLabel(source)}$weather"
         }
         return HealthWidget(
             title,

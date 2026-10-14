@@ -60,6 +60,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Expanded the Personal trends card into a full-width summary with independent values and coverage for HRV, resting heart rate, sleep, and workouts.
 - Added an opt-in exploratory weather-and-sleep comparison with timestamp matching and minimum coverage safeguards.
 - Added a 90-day weight trend using actual measurement timestamps, source details, and blank gaps for unmeasured dates.
+- Added timestamp-matched weather and pressure details to recent Health Connect workouts when samples fall within the workout interval.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.
