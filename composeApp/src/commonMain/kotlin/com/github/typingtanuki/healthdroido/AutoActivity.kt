@@ -21,6 +21,7 @@ data class AutoActivityDraft(
     val startLocalTime: String,
     val endLocalTime: String,
     val distanceKm: String,
+    val contextNote: String,
 )
 
 data class AutoActivity(
@@ -36,10 +37,14 @@ data class AutoActivity(
     val endEditText: String = "",
     val status: AutoActivityStatus = AutoActivityStatus.Pending,
     val isManual: Boolean = false,
+    val contextNote: String = "",
 )
 
 const val PASSIVE_LOCATION_INTERVAL_MILLIS = 5 * 60_000L
 const val WORKOUT_LOCATION_INTERVAL_MILLIS = 30_000L
+const val MAX_ACTIVITY_CONTEXT_NOTE_LENGTH = 500
+
+fun limitActivityContextNote(note: String) = note.take(MAX_ACTIVITY_CONTEXT_NOTE_LENGTH)
 
 fun locationIntervalMillis(workoutActive: Boolean) =
     if (workoutActive) WORKOUT_LOCATION_INTERVAL_MILLIS else PASSIVE_LOCATION_INTERVAL_MILLIS

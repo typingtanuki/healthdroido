@@ -9,6 +9,12 @@ import kotlin.test.assertTrue
 
 class AutoActivityValidationTest {
     @Test
+    fun limitsOptionalActivityNotesToFiveHundredCharacters() {
+        assertEquals("note", limitActivityContextNote("note"))
+        assertEquals(500, limitActivityContextNote("n".repeat(501)).length)
+    }
+
+    @Test
     fun validatesDailyStepTargets() {
         assertNull(validateStepTarget(1L))
         assertNull(validateStepTarget(100_000L))

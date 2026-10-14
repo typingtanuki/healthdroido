@@ -2,16 +2,15 @@
 
 ## Goal
 
-Evaluate optional notes or perceived-exertion entries linked to an activity, so users can add context absent from recorded metrics.
+Let users add optional notes to locally detected or manually entered activities.
 
-## Implementation tasks
+## Implementation decisions
 
-- Define the smallest useful input and how it links to detected, manual, or Health Connect activities.
-- Specify local storage, edit/delete behavior, backup implications, and clear-data behavior before implementation.
-- Keep entries optional and avoid treating subjective ratings as clinical measurements.
-- Add tests for activity deletion and data clearing if implemented.
+- Use one free-text note, up to 500 characters; do not add a subjective score or medical interpretation.
+- Keep notes in the existing on-device activity record. Editing clears or changes the note; deleting an activity or clearing tracking data removes it with the record.
+- Do not link notes to Health Connect workouts, where association would be ambiguous.
+- Exclude the existing location/activity preferences file from cloud backup and device transfer.
 
-## Acceptance criteria
+## Status: completed
 
-- Data remains on-device unless explicit consent and a clear need justify otherwise.
-- Users can understand and remove stored context.
+The Detected tab displays notes and the existing activity editor supports adding, changing, or clearing them. A boundary test verifies the note-length limit; existing delete and clear flows remove the containing activity records.

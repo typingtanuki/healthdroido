@@ -217,6 +217,7 @@ fun App(
             val editorStart = rememberSaveable { mutableStateOf("") }
             val editorEnd = rememberSaveable { mutableStateOf("") }
             val editorDistance = rememberSaveable { mutableStateOf("") }
+            val editorContextNote = rememberSaveable { mutableStateOf("") }
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
@@ -231,6 +232,7 @@ fun App(
                 editorStart.value = activity?.startEditText.orEmpty()
                 editorEnd.value = activity?.endEditText.orEmpty()
                 editorDistance.value = activity?.distanceMeters?.let { "${it / 1000.0}" }.orEmpty()
+                editorContextNote.value = activity?.contextNote.orEmpty()
                 editorError.value = null
             }
             val activityTab = tabCategories.size
@@ -421,6 +423,9 @@ fun App(
                                             Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
                                             Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
                                             Text(activity.elevationGainMeters?.let { "Estimated ascent: ${it.roundToInt()} m" } ?: "Elevation unavailable", color = SecondaryText)
+                                            activity.contextNote.takeIf { it.isNotBlank() }?.let {
+                                                Text("Note: $it", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                            }
                                             weatherSummaries[activity.id]?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                             Row {
                                                 when (activity.status) {
@@ -834,6 +839,12 @@ fun App(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                             )
+                            OutlinedTextField(
+                                value = editorContextNote.value,
+                                onValueChange = { editorContextNote.value = limitActivityContextNote(it) },
+                                label = { Text("Optional note · 500 characters max") },
+                                maxLines = 4,
+                            )
                             editorError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     },
@@ -846,6 +857,7 @@ fun App(
                                     editorStart.value,
                                     editorEnd.value,
                                     editorDistance.value,
+                                    editorContextNote.value,
                                 ),
                             )
                             if (error == null) editingActivityId.value = null else editorError.value = error

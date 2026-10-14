@@ -61,6 +61,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added an opt-in exploratory weather-and-sleep comparison with timestamp matching and minimum coverage safeguards.
 - Added a 90-day weight trend using actual measurement timestamps, source details, and blank gaps for unmeasured dates.
 - Added timestamp-matched weather and pressure details to recent Health Connect workouts when samples fall within the workout interval.
+- Added optional editable notes to local detected and manual activities, excluded from Android backup and device transfer.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.

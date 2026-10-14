@@ -44,7 +44,7 @@ private fun serializeActivities(activities: List<AutoActivity>) = JSONArray().ap
         put(JSONObject().put("id", activity.id).put("type", activity.type)
             .put("start", activity.startMillis).put("end", activity.endMillis)
             .put("distance", activity.distanceMeters).put("status", activity.status.name)
-            .put("manual", activity.isManual)
+            .put("manual", activity.isManual).put("contextNote", activity.contextNote)
             .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
     }
 }.toString()
@@ -89,6 +89,7 @@ object LocationTrackingStore {
                 status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
                     .getOrDefault(AutoActivityStatus.Pending),
                 isManual = item.optBoolean("manual", false),
+                contextNote = item.optString("contextNote", ""),
             )
         }
     }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }

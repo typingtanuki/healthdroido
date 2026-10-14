@@ -15,10 +15,10 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
-- [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 
 ## Completed
 
+- [User-entered activity context](tasks/user-entered-activity-context.md): optional notes are editable on detected and manually entered activities, remain local, and are excluded from Android backup/transfer.
 - [Workout weather context](tasks/workout-weather-context.md): detected activities and recent Health Connect workouts show only opt-in environmental samples within their exact activity intervals, retaining temperature/pressure units and source labels.
 - [Longer-window weight trend](tasks/longer-window-weight-trend.md): plots 90 days of actual weight measurements at their timestamps without interpolation, with source context and explicit sparse-data states.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): compares temperature groups with recorded sleep using opt-in, timestamp-matched samples and strict paired-night coverage; suppresses sparse comparisons and makes no causal claims.

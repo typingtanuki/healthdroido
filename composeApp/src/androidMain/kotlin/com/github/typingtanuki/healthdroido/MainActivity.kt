@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
             }?.elevationGainMeters,
             status = existing?.status ?: AutoActivityStatus.Confirmed,
             isManual = existing?.isManual ?: true,
+            contextNote = draft.contextNote,
         )
         if (existing == null) LocationTrackingStore.addActivity(this, activity)
         else LocationTrackingStore.updateActivity(this, activity)
