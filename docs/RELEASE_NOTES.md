@@ -55,3 +55,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Standardized widget detail presentation around the existing title, value, supporting context, and history order.
 - Dashboard widget grids adapt to screen width; widget titles can wrap to two lines.
 - Clarified widget labels for permission-needed, no-record, and unsupported states; retained contextual permission actions.
+- Reviewed dashboard card content and kept chart, summary, and provenance details where each adds distinct context.
