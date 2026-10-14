@@ -927,6 +927,7 @@ class MainActivity : ComponentActivity() {
             },
             true,
             source = "Health Connect",
+            hasData = daily[today] != null,
         )
     }
 
@@ -1076,12 +1077,12 @@ class MainActivity : ComponentActivity() {
         }
         val latest = sessions.maxByOrNull { it.endTime }
         val duration = latest?.let { Duration.between(it.startTime, it.endTime) }
-        val stageSummary = latest?.let(::sleepStageSummary)
+        val stageItems = latest?.let(::sleepStageItems).orEmpty()
         return HealthWidget(
             "Last sleep",
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
             latest?.let {
-                listOfNotNull(it.startTime.atZone(zone).format(timeFormat), stageSummary).joinToString(" · ")
+                listOf(it.startTime.atZone(zone).format(timeFormat), "Tap for sleep-stage breakdown").joinToString(" · ")
             } ?: if (hasPermission) noRecordHint("the selected sleep range") else null,
             true,
             sleepDays.map { HistoryBar(0f, it.hours, hasValue = it.hasRecord) },
@@ -1089,13 +1090,14 @@ class MainActivity : ComponentActivity() {
             source = latest?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
+            barItems = stageItems,
         )
     }
 
     private fun sleepDuration(sessions: List<SleepSessionRecord>): Duration =
         sumNonOverlappingDurations(sessions.map { it.startTime to it.endTime })
 
-    private fun sleepStageSummary(session: SleepSessionRecord): String {
+    private fun sleepStageItems(session: SleepSessionRecord): List<WellnessBarItem> {
         val totals = summarizeSleepStages(
             session.startTime,
             session.endTime,
@@ -1112,16 +1114,15 @@ class MainActivity : ComponentActivity() {
                 SleepStageInterval(label, stage.startTime, stage.endTime)
             },
         )
-        if (totals.isEmpty()) return "Sleep stages not provided"
-        val byStage = totals.associate { it.stage to it.duration }
-        val knownStages = listOf("Awake", "Light", "Deep", "REM")
-        val summary = knownStages.map { stage ->
-            byStage[stage]?.let { "$stage ${formatStageDuration(it)}" } ?: "$stage n/a"
+        if (totals.isEmpty()) return listOf(WellnessBarItem("Stages", "Not provided", 0f))
+        val totalSeconds = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(1)
+        return totals.map { total ->
+            WellnessBarItem(
+                total.stage,
+                formatStageDuration(total.duration),
+                (total.duration.seconds.toFloat() / totalSeconds).coerceIn(0f, 1f),
+            )
         }
-        val otherStages = totals.filterNot { it.stage in knownStages }.map { (stage, duration) ->
-            "$stage ${formatStageDuration(duration)}"
-        }
-        return (summary + otherStages).joinToString(" · ")
     }
 
     private fun formatStageDuration(duration: Duration): String {

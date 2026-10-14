@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,10 +37,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -57,14 +56,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-private val Gold = Color(0xFFF2B544)
-private val Green = Color(0xFF4CAF50)
+private val Gold = Color(0xFFFFC107)
+private val MutedGold = Color(0xFFA67C1E)
 private val BrightGold = Color(0xFFFFD166)
 private val BlackGold = Color(0xFF04120C)
-private val CardGold = Color.Black
-private val ButtonGold = Color(0xFF8C6500)
-private val PrimaryText = Color.White
-private val SecondaryText = Color.White
+private val CardGold = Color(0xFF121212)
+private val ButtonGold = Color(0xFFE5A93C)
+private val PrimaryText = Color(0xFFE0E0E0)
+private val SecondaryText = Color(0xFFB8B8B8)
 
 enum class HealthConnectStatus { Available, Unavailable, UpdateRequired, AndroidOnly }
 
@@ -182,9 +181,9 @@ fun App(
             surfaceVariant = CardGold,
             onSurfaceVariant = SecondaryText,
             primaryContainer = ButtonGold,
-            onPrimaryContainer = Color.White,
-            outline = Gold,
-            outlineVariant = Gold,
+            onPrimaryContainer = BlackGold,
+            outline = MutedGold,
+            outlineVariant = MutedGold.copy(alpha = 0.55f),
             error = Color.White,
         ),
     ) {
@@ -195,20 +194,6 @@ fun App(
                 HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = PrimaryText)
                 HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = PrimaryText)
                 HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = PrimaryText)
-            }
-            if (healthConnectStatus == HealthConnectStatus.Available && !metricsLoading && metricsLoadError == null) {
-                Text(
-                    when {
-                        historyAccessGranted -> "Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
-                        historyAccessAvailable -> "Health Connect may limit access to records older than 30 days before first permission was granted; no-data states can reflect that limit."
-                        else -> "This Health Connect version cannot grant older-history access; records outside its standard history window may be unavailable."
-                    },
-                    color = SecondaryText,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-                if (historyAccessAvailable && !historyAccessGranted) {
-                    WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
-                }
             }
             metricsLoadError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,6 +214,7 @@ fun App(
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
+            val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
             val stepTargetError = rememberSaveable { mutableStateOf<String?>(null) }
             val manualActivityId = "__manual_activity__"
@@ -241,25 +227,29 @@ fun App(
                 editorError.value = null
             }
             val activityTab = tabCategories.size
+            val settingsAvailable = stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable || historyAccessAvailable || historyAccessGranted
             val settingsTab = activityTab + 1
-            PrimaryScrollableTabRow(selectedTabIndex = selectedTab.intValue) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 tabCategories.forEachIndexed { index, category ->
-                    Tab(
+                    FilterChip(
                         selected = selectedTab.intValue == index,
                         onClick = { selectedTab.intValue = index },
-                        text = { Text(category.title, color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(category.title, maxLines = 1, softWrap = false) },
                     )
                 }
-                Tab(
+                FilterChip(
                     selected = selectedTab.intValue == activityTab,
                     onClick = { selectedTab.intValue = activityTab },
-                    text = { Text("Detected", color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    label = { Text("Detected", maxLines = 1, softWrap = false) },
                 )
-                if (stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable) {
-                    Tab(
+                if (settingsAvailable) {
+                    FilterChip(
                         selected = selectedTab.intValue == settingsTab,
                         onClick = { selectedTab.intValue = settingsTab },
-                        text = { Text("Settings", color = PrimaryText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Settings", maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -276,6 +266,10 @@ fun App(
             val displayedWidgets = categoryWidgets.filterNot { widget ->
                 category?.let { widgetVisibilityKey(it, widget) in hiddenWidgetIds } == true
             }
+            val unrecordedVitals = displayedWidgets.filter { it.hasPermission && !it.hasData && !it.isLoading }
+            val visibleWidgets = if (category == HealthCategory.Vitals && !showUnrecordedVitals.value) {
+                displayedWidgets.filterNot { it.hasPermission && !it.hasData && !it.isLoading }
+            } else displayedWidgets
             val allWidgets = widgets.flatMap { (widgetCategory, entries) -> entries.map { widgetCategory to it } }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather
@@ -304,7 +298,7 @@ fun App(
                 Button(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                 ) {
                     Text("Allow all ${category.title.lowercase()} permissions")
                 }
@@ -314,20 +308,20 @@ fun App(
                     Button(
                         onClick = onRequestUsageAccess,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                     ) { Text("Allow usage access") }
                 }
                 if (!wellnessNotificationAccessGranted) {
                     Button(
                         onClick = onRequestNotificationAccess,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                     ) { Text("Allow notification access") }
                 }
             }
             SwipeableTabPage(
                 selectedTabIndex = selectedTab.intValue,
-                lastTabIndex = settingsTab.takeIf { stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable } ?: activityTab,
+                lastTabIndex = settingsTab.takeIf { settingsAvailable } ?: activityTab,
                 onSelectedTabChange = { selectedTab.intValue = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -337,7 +331,7 @@ fun App(
                         Button(
                             onClick = if (workoutActive) onEndWorkout else onStartWorkout,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                         ) {
                             Text(if (workoutActive) "End workout recording" else "Start workout recording")
                         }
@@ -350,7 +344,7 @@ fun App(
                         Button(
                             onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                         ) {
                             Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
                         }
@@ -386,7 +380,7 @@ fun App(
                         Button(
                             onClick = onOpenBatterySettings,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                         ) {
                             Text("App and battery settings")
                         }
@@ -397,7 +391,7 @@ fun App(
                         Button(
                             onClick = { openActivityEditor(null) },
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                         ) {
                             Text("Add activity manually")
                         }
@@ -441,8 +435,23 @@ fun App(
                             }
                     }
                 }
-                } else if ((stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable) && selectedTab.intValue == settingsTab) {
+                } else if (settingsAvailable && selectedTab.intValue == settingsTab) {
                     Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
+                        if (healthConnectStatus == HealthConnectStatus.Available) {
+                            Text("Health data access", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                when {
+                                    historyAccessGranted -> "Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
+                                    historyAccessAvailable -> "Health Connect may limit access to older records; empty states can reflect that limit."
+                                    else -> "This Health Connect version cannot grant older-history access; older records may be unavailable."
+                                },
+                                color = SecondaryText,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                            if (historyAccessAvailable && !historyAccessGranted) {
+                                WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                            }
+                        }
                         if (stepTargetSettingsAvailable) {
                             Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                             Text(
@@ -477,7 +486,7 @@ fun App(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = PrimaryText),
+                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                             ) { Text("Save target") }
                             WhiteTextButton(onClick = {
                                 onStepTargetChanged(null)
@@ -536,6 +545,15 @@ fun App(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                    if (category == HealthCategory.Vitals && unrecordedVitals.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            FilterChip(
+                                selected = showUnrecordedVitals.value,
+                                onClick = { showUnrecordedVitals.value = !showUnrecordedVitals.value },
+                                label = { Text("Unrecorded vitals · ${unrecordedVitals.size}") },
+                            )
+                        }
+                    }
                     if (currentWidgets.isNotEmpty() && displayedWidgets.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("No widgets are visible. Change widget visibility in Settings.", color = SecondaryText)
@@ -546,7 +564,7 @@ fun App(
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f),
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
-                                border = BorderStroke(1.dp, Gold),
+                                border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.55f)),
                             ) {
                                 Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
@@ -556,29 +574,37 @@ fun App(
                                             strokeWidth = 3.dp,
                                         )
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        sleepDays.forEach { day ->
-                                            Column(
-                                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                                                    contentAlignment = Alignment.BottomCenter,
+                                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            listOf(4f, 8f).forEach { hours ->
+                                                val y = size.height * (1f - hours / 12f)
+                                                drawLine(MutedGold.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxSize(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            sleepDays.forEach { day ->
+                                                Column(
+                                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
                                                 ) {
-                                                    if (day.hasRecord) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .width(7.dp)
-                                                                .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
-                                                                .background(Gold, MaterialTheme.shapes.small),
-                                                        )
+                                                    Box(
+                                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                                        contentAlignment = Alignment.BottomCenter,
+                                                    ) {
+                                                        if (day.hasRecord) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .width(7.dp)
+                                                                    .fillMaxHeight((day.hours / 12f).coerceIn(0f, 1f))
+                                                                    .background(MutedGold, MaterialTheme.shapes.small),
+                                                            )
+                                                        }
                                                     }
+                                                    Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                                 }
-                                                Text(day.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -586,7 +612,7 @@ fun App(
                             }
                         }
                     }
-                    displayedWidgets.forEach { widget ->
+                    visibleWidgets.forEach { widget ->
                         item(span = { if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
                             val cardModifier = if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") {
@@ -595,7 +621,7 @@ fun App(
                             Card(
                                 modifier = cardModifier.clickable { expandedWidgetId.value = widgetId },
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
-                                border = BorderStroke(1.dp, Gold),
+                                border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.55f)),
                             ) {
                                 Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Column(
@@ -625,11 +651,12 @@ fun App(
                                         } else {
                                             Text(
                                                 widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
+                                                color = Gold,
                                                 style = MaterialTheme.typography.headlineSmall,
                                                 modifier = Modifier.padding(top = 4.dp),
                                             )
                                             widget.supportingText?.let {
-                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                             if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
                                                 !activityIntensityPermissionGranted
@@ -639,51 +666,33 @@ fun App(
                                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                                     colors = ButtonDefaults.buttonColors(
                                                         containerColor = ButtonGold,
-                                                        contentColor = PrimaryText,
+                                                        contentColor = BlackGold,
                                                     ),
                                                 ) { Text("Grant permission") }
                                             }
-                                            widget.barItems.forEach { item ->
-                                                Box(
-                                                    modifier = Modifier.fillMaxWidth().height(20.dp),
-                                                    contentAlignment = Alignment.CenterStart,
+                                            if (widget.title != "Last sleep") widget.barItems.take(3).forEach { item ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().height(24.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
+                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
                                                     Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth(item.fraction.coerceIn(0f, 1f))
-                                                            .height(20.dp)
-                                                            .background(Gold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
-                                                    )
-                                                    Text(
-                                                        "${item.label} · ${item.detail}",
-                                                        color = PrimaryText,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.padding(horizontal = 4.dp),
-                                                    )
+                                                        Modifier.weight(0.72f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small),
+                                                        contentAlignment = Alignment.CenterStart,
+                                                    ) {
+                                                        Box(
+                                                            Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
+                                                                .background(MutedGold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
+                                                        )
+                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                                                    }
                                                 }
                                             }
+                                            if (widget.barItems.size > 3) {
+                                                Text("+ ${widget.barItems.size - 3} more · tap for details", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+                                            }
                                             widget.goalText?.let {
-                                                Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
-                                            }
-                                            widget.source?.let {
-                                                Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (widget.otherSources.isNotEmpty()) {
-                                                Text(
-                                                    "Possible overlap (±5 min): ${widget.otherSources.joinToString()}",
-                                                    color = SecondaryText,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            if (widget.history.isNotEmpty()) {
-                                                Text("History may include multiple sources", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                                            }
-                                            widget.updatedAt?.let {
-                                                Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -697,7 +706,7 @@ fun App(
                                         widget.historyLabel?.let {
                                             Text(
                                                 if (widget.historyTarget == null) "$it · avg"
-                                                else "$it · avg · gold to ${widget.historyTarget.roundToInt()} target, green above",
+                                                else "$it · avg · muted gold below ${widget.historyTarget.roundToInt()} target, bright gold above",
                                                 color = SecondaryText,
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
@@ -719,11 +728,27 @@ fun App(
                             Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", style = MaterialTheme.typography.headlineSmall)
+                            Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", color = Gold, style = MaterialTheme.typography.headlineSmall)
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
+                            widget.goalText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
-                            widget.barItems.forEach { item -> Text("${item.label} · ${item.detail}", color = SecondaryText) }
+                            if (widget.otherSources.isNotEmpty()) {
+                                Text("Possible overlap (±5 min): ${widget.otherSources.joinToString()}", color = SecondaryText)
+                            }
+                            if (widget.history.isNotEmpty()) Text("History may include multiple sources", color = SecondaryText)
+                            widget.barItems.forEach { item ->
+                                Row(
+                                    Modifier.fillMaxWidth().height(28.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(item.label, color = SecondaryText, modifier = Modifier.weight(0.3f))
+                                    Box(Modifier.weight(0.7f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small)) {
+                                        Box(Modifier.fillMaxWidth(item.fraction).fillMaxHeight().background(MutedGold.copy(alpha = 0.4f), MaterialTheme.shapes.small))
+                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
+                                    }
+                                }
+                            }
                             if (widget.history.isNotEmpty()) {
                                 Text(widget.historyLabel.orEmpty(), color = SecondaryText)
                                 Histogram(widget.history, Modifier.fillMaxWidth().height(180.dp), widget.historyTarget, widget.scaleHistoryToDataRange)
@@ -875,14 +900,14 @@ private fun Histogram(
                         val goldHeight = segments.gold * scale
                         val greenHeight = segments.green * scale
                         val splitAtTarget = greenHeight > 0f && goldHeight > 0f
-                        val greenShape = if (splitAtTarget) RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp) else MaterialTheme.shapes.small
-                        val goldShape = if (splitAtTarget) RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp) else MaterialTheme.shapes.small
+                        val aboveTargetShape = if (splitAtTarget) RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp) else MaterialTheme.shapes.small
+                        val belowTargetShape = if (splitAtTarget) RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp) else MaterialTheme.shapes.small
                         if (greenHeight > 0f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(greenHeight.coerceAtLeast(0.001f))
-                                    .background(Green, greenShape),
+                                    .background(BrightGold, aboveTargetShape),
                             )
                         }
                         if (goldHeight > 0f || bar.max == bar.min) {
@@ -890,7 +915,7 @@ private fun Histogram(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(goldHeight.coerceAtLeast(if (bar.max == bar.min) visualHeight else 0.001f))
-                                    .background(Gold, goldShape),
+                                    .background(MutedGold, belowTargetShape),
                             )
                         }
                         Spacer(modifier = Modifier.weight((bar.min - minimum).coerceAtLeast(0.001f)))
@@ -899,9 +924,13 @@ private fun Histogram(
             }
         }
         Canvas(Modifier.fillMaxSize()) {
+            (1..3).forEach { line ->
+                val y = size.height * line / 4f
+                drawLine(MutedGold.copy(alpha = 0.16f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            }
             val baseline = size.height - 1.dp.toPx()
             drawLine(
-                color = Gold.copy(alpha = 0.65f),
+                color = MutedGold.copy(alpha = 0.45f),
                 start = Offset(0f, baseline),
                 end = Offset(size.width, baseline),
                 strokeWidth = 1.dp.toPx(),
@@ -909,7 +938,7 @@ private fun Histogram(
             if (measured.isNotEmpty()) {
                 val averageY = size.height * (1f - ((average - minimum) / (maximum - minimum)).coerceIn(0f, 1f))
                 drawLine(
-                    color = Gold,
+                    color = MutedGold,
                     start = Offset(0f, averageY),
                     end = Offset(size.width, averageY),
                     strokeWidth = 1.dp.toPx(),
@@ -923,7 +952,7 @@ private fun Histogram(
                     if (segments.gold > 0f && segments.green > 0f) {
                         val y = size.height * (1f - ((target - minimum) / (maximum - minimum)).coerceIn(0f, 1f))
                         val x = index * (barWidth + spacing)
-                        drawLine(CardGold, Offset(x, y), Offset(x + barWidth, y), strokeWidth = 1.dp.toPx())
+                        drawLine(Gold, Offset(x, y), Offset(x + barWidth, y), strokeWidth = 1.dp.toPx())
                     }
                 }
             }
