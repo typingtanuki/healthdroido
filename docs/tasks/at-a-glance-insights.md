@@ -14,3 +14,7 @@ Help users spot a small number of notable comparisons already available in the d
 
 - Insights are understandable without implying diagnosis, causation, or readiness.
 - Insufficient data is reported rather than guessed.
+
+## Status: completed
+
+The Vitals tab now shows HRV, resting-heart-rate, sleep, and workout comparisons together in a full-width summary. Each row reuses its existing calculation and reports the comparison and coverage independently. Missing measurements or permissions remain explicit; no combined score or new thresholds were added.

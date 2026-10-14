@@ -102,8 +102,8 @@ data class HealthWidget(
     val hasData: Boolean = value != null,
     val historyTarget: Float? = null,
     val scaleHistoryToDataRange: Boolean = false,
+    val atAGlanceText: String? = null,
 )
-
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
 fun widgetKeysWithoutData(
@@ -615,9 +615,9 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title == "Activity · 7 days" || widget.title == "Exercise + next sleep") {
+                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends")) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -681,7 +681,14 @@ fun App(
                                                     ),
                                                 ) { Text("Grant permission") }
                                             }
-                                            if (widget.title != "Last sleep") widget.barItems.take(3).forEach { item ->
+                                            if (widget.title == "Personal trends") {
+                                                widget.barItems.forEach { item ->
+                                                    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
+                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                }
+                                            } else if (widget.title != "Last sleep") widget.barItems.take(3).forEach { item ->
                                                 Row(
                                                     Modifier.fillMaxWidth().height(24.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -699,7 +706,7 @@ fun App(
                                                     }
                                                 }
                                             }
-                                            if (widget.barItems.size > 3) {
+                                            if (widget.title != "Personal trends" && widget.barItems.size > 3) {
                                                 Text("+ ${widget.barItems.size - 3} more · tap for details", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                             }
                                             widget.goalText?.let {
@@ -750,14 +757,21 @@ fun App(
                             }
                             if (widget.history.isNotEmpty()) Text("History may include multiple sources", color = SecondaryText)
                             widget.barItems.forEach { item ->
-                                Row(
-                                    Modifier.fillMaxWidth().height(28.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(item.label, color = SecondaryText, modifier = Modifier.weight(0.3f))
-                                    Box(Modifier.weight(0.7f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small)) {
-                                        Box(Modifier.fillMaxWidth(item.fraction).fillMaxHeight().background(MutedGold.copy(alpha = 0.4f), MaterialTheme.shapes.small))
-                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
+                                if (widget.title == "Personal trends") {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item.label, color = SecondaryText, modifier = Modifier.weight(0.3f))
+                                        Text(item.detail, color = PrimaryText, modifier = Modifier.weight(0.7f))
+                                    }
+                                } else {
+                                    Row(
+                                        Modifier.fillMaxWidth().height(28.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(item.label, color = SecondaryText, modifier = Modifier.weight(0.3f))
+                                        Box(Modifier.weight(0.7f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small)) {
+                                            Box(Modifier.fillMaxWidth(item.fraction).fillMaxHeight().background(MutedGold.copy(alpha = 0.4f), MaterialTheme.shapes.small))
+                                            Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
+                                        }
                                     }
                                 }
                             }

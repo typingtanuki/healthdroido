@@ -598,18 +598,17 @@ class MainActivity : ComponentActivity() {
             "Workouts · week" to allWidgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Workouts this week" },
         )
         val rows = summaries.map { (label, widget) ->
-            val detail = widget?.takeIf { it.value != null }?.let { "${it.value} · ${it.supportingText.orEmpty()}" }
-                ?: "Unavailable · ${widget?.supportingText ?: "permission or records needed"}"
+            val detail = widget?.atAGlanceText ?: "Unavailable · ${widget?.supportingText ?: "permission or records needed"}"
             WellnessBarItem(label, detail, 0f)
         }
         return HealthWidget(
             "Personal trends",
-            "Independent comparisons",
-            "HRV and resting heart rate use personal baselines; sleep and workouts have separate windows. No combined score.",
+            "Four separate comparisons",
+            "Health Connect (sources may combine). HRV/RHR: today vs previous 30 complete days; sleep: latest vs previous 7 nights; workouts: current local week. Coverage per row; no combined score.",
             true,
             source = "Existing Health Connect summaries",
             barItems = rows,
-            hasData = summaries.any { it.second?.value != null },
+            hasData = true,
         )
     }
 
@@ -638,6 +637,8 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect sessions",
             hasData = summary.sessionCount > 0,
+            atAGlanceText = if (summary.sessionCount == 0) "No Health Connect workouts recorded this week"
+            else "${summary.sessionCount} sessions · ${summary.activeDays} active days · ${summary.durationMinutes / 60}h ${summary.durationMinutes % 60}m",
         )
     }
 
@@ -928,6 +929,11 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect",
             hasData = daily[today] != null,
+            atAGlanceText = comparison?.let {
+                "Today ${"%.1f".format(it.current)} $unit vs median ${"%.1f".format(it.median)} $unit · ${it.baselineDays}/30 days"
+            } ?: daily[today]?.let {
+                "Today ${"%.1f".format(it)} $unit · need 7 baseline days; ${result.baselineDays}/30 measured"
+            } ?: "No valid reading today · ${result.baselineDays}/30 baseline days",
         )
     }
 
@@ -1044,6 +1050,11 @@ class MainActivity : ComponentActivity() {
             },
             true,
             source = "Health Connect",
+            atAGlanceText = if (recent != null && previous != null) {
+                "${"%.1f".format(recent.averageHours)} vs ${"%.1f".format(previous.averageHours)} h/night · ${recent.recordedNights}/7 + ${previous.recordedNights}/7 nights"
+            } else {
+                "Insufficient records · ${recent?.recordedNights ?: 0}/7 recent, ${previous?.recordedNights ?: 0}/7 previous nights"
+            },
         )
     }
 

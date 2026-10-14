@@ -57,6 +57,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added a Personal trends card reusing the existing personal baseline, sleep, and weekly workout comparisons without a composite score.
 - Fixed Health Connect widget loading by using a local-date range for daily period aggregation; refresh failures now include diagnostic logs.
 - Refined dashboard surfaces, gold contrast, scrollable pill navigation, chart guides, widget details, empty-vitals grouping, and action-button colors.
+- Expanded the Personal trends card into a full-width summary with independent values and coverage for HRV, resting heart rate, sleep, and workouts.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.
