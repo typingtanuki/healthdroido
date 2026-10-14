@@ -13,7 +13,7 @@ Prefer a small set of observed metrics and transparent comparisons over one comb
 
 These calculations describe personal variation, not whether a person is medically well or ready to train. Do not add fixed population cutoffs, diagnoses, red/green health judgments, or a single composite score. Show the date range, sample coverage, units, and source wherever the app presents a comparison. If there is insufficient history or a permission is absent, explain that rather than estimating a value.
 
-Weather and pressure could later be compared with sleep or HRV as exploratory associations. Those comparisons must describe correlation only, control for missing samples where practical, and never imply that weather caused a health change.
+The optional Weather tab comparison pairs local sleep duration with modeled temperatures sampled in the 24 hours before each date's longest sleep session. It uses median-split temperature groups only with minimum paired-night and coverage requirements. This remains an exploratory descriptive association: it does not establish correlation, causation, or a health effect, and it does not combine unlike measures into a score.
 
 ## Current implementation
 

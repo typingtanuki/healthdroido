@@ -111,6 +111,13 @@ class MainActivity : ComponentActivity() {
     }
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
     private var wellnessWidgets = emptyList<HealthWidget>()
+    private var weatherSleepWidget = HealthWidget(
+        "Weather + sleep · exploratory",
+        null,
+        "Enable hourly weather context to compare local temperature samples with recorded sleep.",
+        true,
+        hasData = false,
+    )
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
@@ -274,7 +281,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             App(
                 widgets = widgets + (HealthCategory.Wellness to wellnessWidgets) +
-                    (HealthCategory.Weather to WeatherContextStore.widgets(this)),
+                    (HealthCategory.Weather to (WeatherContextStore.widgets(this) + weatherSleepWidget)),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
                 metricsLoadError = metricsLoadError,
@@ -308,16 +315,40 @@ class MainActivity : ComponentActivity() {
                 weatherContextEnabled = WeatherContextStore.enabled(this),
                 onWeatherContextChanged = { enabled ->
                     WeatherContextStore.setEnabled(this, enabled)
+                    weatherSleepWidget = if (enabled) {
+                        HealthWidget(
+                            "Weather + sleep · exploratory",
+                            null,
+                            "Collect matched temperature samples before sleep; at least 14 paired nights are required.",
+                            true,
+                            hasData = false,
+                        )
+                    } else {
+                        HealthWidget(
+                            "Weather + sleep · exploratory",
+                            null,
+                            "Enable hourly weather context to compare local temperature samples with recorded sleep.",
+                            true,
+                            hasData = false,
+                        )
+                    }
                     if (LocationTrackingStore.enabled(this)) {
                         LocationTrackingStore.start(this, LocationTrackingStore.workoutActive(this))
                     }
-                    showApp()
+                    if (healthClient == null) showApp() else requestRefreshData(force = true)
                 },
                 weatherSummaries = LocationTrackingStore.activities(this).filterNot { it.isManual }.mapNotNull { activity ->
                     WeatherContextStore.summary(this, activity.startMillis, activity.endMillis)?.let { activity.id to it }
                 }.toMap(),
                 onClearTrackingData = {
                     LocationTrackingStore.clearData(this)
+                    weatherSleepWidget = HealthWidget(
+                        "Weather + sleep · exploratory",
+                        null,
+                        "Enable hourly weather context to compare local temperature samples with recorded sleep.",
+                        true,
+                        hasData = false,
+                    )
                     showApp()
                 },
                 healthConnectStatus = healthConnectStatus,
@@ -585,8 +616,61 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+        weatherSleepWidget = weatherSleepAssociationWidget(granted, zone)
         widgets = loadedWidgets + (
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
+        )
+    }
+
+    private suspend fun weatherSleepAssociationWidget(
+        granted: Set<String>,
+        zone: ZoneId,
+    ): HealthWidget {
+        val title = "Weather + sleep · exploratory"
+        if (!WeatherContextStore.enabled(this)) {
+            return HealthWidget(title, null, "Enable hourly weather context to compare local temperature samples with recorded sleep.", true, hasData = false)
+        }
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (sleepPermission !in granted) {
+            return HealthWidget(title, null, "Requires Health Connect Sleep read access.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(30)
+        val records = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+        ).distinctBy { it.startTime to it.endTime }
+        val recordedNights = records.groupBy { it.startTime.atZone(zone).toLocalDate() }
+            .filterKeys { it >= firstDay && it < today }
+            .mapNotNull { (date, nights) ->
+                val minutes = sleepDuration(nights).toMinutes()
+                val mainSleep = nights.maxByOrNull { Duration.between(it.startTime, it.endTime) }
+                if (minutes <= 0 || mainSleep == null) null else Triple(date, minutes / 60.0, mainSleep.startTime.toEpochMilli())
+            }
+        val weatherSamples = WeatherContextStore.read(this).mapNotNull { sample ->
+            if (!sample.weatherAvailable) null
+            else sample.temperatureC?.let { TimedTemperatureSample(sample.timeMillis, it) }
+        }
+        val observations = recordedNights.mapNotNull { (date, hours, sleepStart) ->
+            meanTemperatureBeforeSleep(sleepStart, weatherSamples)?.let { temperature ->
+                WeatherSleepObservation(date, temperature, hours)
+            }
+        }
+        val association = summarizeWeatherSleepAssociation(observations, recordedNights.size)
+        val supportingText = if (association == null) {
+            "No comparison shown: ${observations.size}/${recordedNights.size} recorded nights had at least 3 modeled temperature samples in the 24 h before sleep. Need 14 paired nights, at least 50% coverage, and 5 nights in each temperature group; last 30 complete local nights."
+        } else {
+            "Lower-temp mean ${"%.1f".format(association.cooler.meanTemperatureC)} °C (n=${association.cooler.nights}): ${"%.1f".format(association.cooler.meanSleepHours)} h/night; higher-temp mean ${"%.1f".format(association.warmer.meanTemperatureC)} °C (n=${association.warmer.nights}): ${"%.1f".format(association.warmer.meanSleepHours)} h/night. ${association.pairedNights}/${association.recordedNights} recorded nights matched; 3+ modeled temperature samples in the 24 h before the longest session, last 30 complete local nights. Exploratory association only; no cause inferred."
+        }
+        return HealthWidget(
+            title,
+            if (association == null) "Insufficient matched data" else "Exploratory association",
+            supportingText,
+            true,
+            source = "Open-Meteo modeled temperature + Health Connect sleep",
+            hasData = association != null,
         )
     }
 

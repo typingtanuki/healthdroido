@@ -894,7 +894,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
         "Noisiest apps today", "Noisiest apps this week",
     )
-    HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h")
+    HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
 }
 
 private val AutoActivityStatus.label: String
