@@ -473,7 +473,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        widgets = mapOf(
+        val loadedWidgets = mapOf(
             HealthCategory.Activity to listOf(
                 stepsWidget(granted),
                 weeklyStepsWidget(granted),
@@ -583,6 +583,32 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+        widgets = loadedWidgets + (
+            HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
+        )
+    }
+
+    private fun personalTrendSummaryWidget(allWidgets: Map<HealthCategory, List<HealthWidget>>): HealthWidget {
+        val summaries = listOf(
+            "HRV · 30d" to allWidgets[HealthCategory.Vitals].orEmpty().firstOrNull { it.title == "HRV baseline" },
+            "Resting HR · 30d" to allWidgets[HealthCategory.Vitals].orEmpty().firstOrNull { it.title == "Resting heart-rate baseline" },
+            "Sleep · 7d" to allWidgets[HealthCategory.Sleep].orEmpty().firstOrNull { it.title == "Sleep baseline" },
+            "Workouts · week" to allWidgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Workouts this week" },
+        )
+        val rows = summaries.map { (label, widget) ->
+            val detail = widget?.takeIf { it.value != null }?.let { "${it.value} · ${it.supportingText.orEmpty()}" }
+                ?: "Unavailable · ${widget?.supportingText ?: "permission or records needed"}"
+            WellnessBarItem(label, detail, 0f)
+        }
+        return HealthWidget(
+            "Personal trends",
+            "Independent comparisons",
+            "HRV and resting heart rate use personal baselines; sleep and workouts have separate windows. No combined score.",
+            true,
+            source = "Existing Health Connect summaries",
+            barItems = rows,
+            hasData = summaries.any { it.second?.value != null },
+        )
     }
 
     private suspend fun weeklyWorkoutsWidget(granted: Set<String>, zone: ZoneId): HealthWidget {

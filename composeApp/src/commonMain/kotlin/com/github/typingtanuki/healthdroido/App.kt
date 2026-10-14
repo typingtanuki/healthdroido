@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -713,7 +715,10 @@ fun App(
                     onDismissRequest = { expandedWidgetId.value = null },
                     title = { Text(widget.title, color = PrimaryText) },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", style = MaterialTheme.typography.headlineSmall)
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
@@ -820,7 +825,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep")
     HealthCategory.Vitals -> listOf(
-        "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
+        "Personal trends", "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature",
     )
     HealthCategory.Body -> listOf(

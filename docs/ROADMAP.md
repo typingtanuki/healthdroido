@@ -18,7 +18,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): explore weather alongside sleep/activity with cautious association language and coverage rules.
 - [Longer-window weight trend](tasks/longer-window-weight-trend.md): plot actual sparse measurements over a longer interval without filling missing dates.
 - [Nutrition and hydration source evaluation](tasks/nutrition-hydration-source-evaluation.md): assess whether Health Connect nutrition/hydration data merits support and define quality safeguards before implementation.
-- [Personal trend summary](tasks/personal-trend-summary.md): bring existing HRV, resting-heart-rate, sleep, and exercise comparisons into a transparent weekly summary, without a composite score.
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
@@ -27,6 +26,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 
 - [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): seven-day completed local view combines daily steps and separate optional intensity totals with coverage.
 - [Activity-to-sleep context](tasks/activity-sleep-context.md): each sleep start date shows that night's duration and the prior local date's exercise duration as descriptive context.
+- [Personal trend summary](tasks/personal-trend-summary.md): Vitals summary surfaces existing HRV, resting-heart-rate, sleep, and workout summaries independently, with no composite score.
 - [Sleep timing regularity](tasks/sleep-timing-regularity.md): reports bedtime and wake-time median absolute deviations for at least three of the last seven completed nights.
 - [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): counts Health Connect sessions Monday–Sunday locally, with overlap-unioned duration and no detected-activity mixing.
 - [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
