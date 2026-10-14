@@ -329,6 +329,7 @@ fun App(
             ) {
                 if (selectedTab.intValue == activityTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("Tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                         Button(
                             onClick = if (workoutActive) onEndWorkout else onStartWorkout,
                             modifier = Modifier.fillMaxWidth(),
@@ -358,6 +359,7 @@ fun App(
                             color = PrimaryText,
                         )
                         Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                        Text("Weather", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
                             Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
@@ -367,6 +369,7 @@ fun App(
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        Text("Privacy and data", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                         Text(
                             "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
                             color = SecondaryText,
@@ -386,6 +389,7 @@ fun App(
                         WhiteTextButton(onClick = { clearTrackingDataRequested.value = true }) {
                             Text("Clear saved location and activity data")
                         }
+                        Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                         Button(
                             onClick = { openActivityEditor(null) },
                             modifier = Modifier.fillMaxWidth(),

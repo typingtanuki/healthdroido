@@ -17,7 +17,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): combine steps and Health Connect intensity minutes with target and coverage.
 - [Activity-to-sleep context](tasks/activity-sleep-context.md): show recorded exercise duration alongside subsequent sleep without implying causation.
 - [At-a-glance insights](tasks/at-a-glance-insights.md): highlight a few notable existing personal comparisons without a composite score.
-- [Detected tab organization](tasks/detected-tab-organization.md): group tracking controls, weather, privacy/data actions, and activities for easier scanning.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): keep dashboard cards concise and provide a larger view for charts and source details.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): explore weather alongside sleep/activity with cautious association language and coverage rules.
 - [Longer-window weight trend](tasks/longer-window-weight-trend.md): plot actual sparse measurements over a longer interval without filling missing dates.
@@ -37,6 +36,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 ## Completed
 
 - [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
+- [Detected tab organization](tasks/detected-tab-organization.md): tracking controls, weather, privacy/data information, and activities are grouped under headings.
 
 ## Product guardrails
 

@@ -50,3 +50,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-14
 
 - History charts show date endpoints and identify missing readings.
+- Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
