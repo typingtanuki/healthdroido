@@ -33,7 +33,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Detected tab organization](tasks/detected-tab-organization.md): tracking controls, weather, privacy/data information, and activities are grouped under headings.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): dashboard cards open a larger view with value, source/time details, and full-size history.
 - [Widget consistency and context](tasks/widget-consistency-and-context.md): cards use a consistent title/value/support/chart order; personal comparisons state their time window and coverage.
-- [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): dashboard grids adapt to available width and titles wrap across up to two lines.
+- [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): the previous two-column grid is retained and widget titles wrap across up to two lines.
 - [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): permission-needed, no-data, and unsupported states have distinct labels and relevant permission actions.
 - [Widget redundancy review](tasks/widget-redundancy-review.md): reviewed current cards; retained charts, summaries, and source/coverage caveats that provide distinct or safety-relevant information.
 - [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): widget toggles are grouped under dashboard category headings; bulk visibility actions remain available.
