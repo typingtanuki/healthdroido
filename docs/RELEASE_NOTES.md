@@ -51,3 +51,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
+- Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.

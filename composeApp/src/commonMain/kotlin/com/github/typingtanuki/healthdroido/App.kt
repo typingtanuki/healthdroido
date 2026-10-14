@@ -3,6 +3,7 @@ package com.github.typingtanuki.healthdroido
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -225,6 +226,7 @@ fun App(
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
+            val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
             val stepTargetError = rememberSaveable { mutableStateOf<String?>(null) }
             val manualActivityId = "__manual_activity__"
@@ -574,8 +576,9 @@ fun App(
                     }
                     displayedWidgets.forEach { widget ->
                         item {
+                            val widgetId = "${category?.name}:${widget.title}"
                             Card(
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable { expandedWidgetId.value = widgetId },
                                 colors = CardDefaults.cardColors(containerColor = CardGold),
                                 border = BorderStroke(1.dp, Gold),
                             ) {
@@ -688,6 +691,26 @@ fun App(
                         }
                     }
                 }
+            }
+            val expandedWidget = categoryWidgets.firstOrNull { "${category?.name}:${it.title}" == expandedWidgetId.value }
+            expandedWidget?.let { widget ->
+                AlertDialog(
+                    onDismissRequest = { expandedWidgetId.value = null },
+                    title = { Text(widget.title, color = PrimaryText) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", style = MaterialTheme.typography.headlineSmall)
+                            widget.supportingText?.let { Text(it, color = SecondaryText) }
+                            widget.source?.let { Text("Source: $it", color = SecondaryText) }
+                            widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
+                            if (widget.history.isNotEmpty()) {
+                                Text(widget.historyLabel.orEmpty(), color = SecondaryText)
+                                Histogram(widget.history, Modifier.fillMaxWidth().height(180.dp), widget.historyTarget, widget.scaleHistoryToDataRange)
+                            }
+                        }
+                    },
+                    confirmButton = { WhiteTextButton(onClick = { expandedWidgetId.value = null }) { Text("Close") } },
+                )
             }
             val editingActivity = autoActivities.firstOrNull { it.id == editingActivityId.value }
             if (editingActivityId.value == manualActivityId || editingActivity != null) {
