@@ -79,6 +79,7 @@ data class HistoryBar(
     val max: Float,
     val hasValue: Boolean = true,
     val average: Float = max,
+    val label: String? = null,
 )
 data class WellnessBarItem(val label: String, val detail: String, val fraction: Float)
 data class HealthWidget(
@@ -809,8 +810,9 @@ private fun Histogram(
     val minimum = range.minimum
     val maximum = range.maximum
     val average = measured.map { it.average }.average().toFloat()
-    Box(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             values.forEach { bar ->
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (bar.hasValue) {
@@ -877,6 +879,12 @@ private fun Histogram(
                     }
                 }
             }
+        }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(values.firstOrNull()?.label.orEmpty(), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+            Text("· no reading", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+            Text(values.lastOrNull()?.label.orEmpty(), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
         }
     }
 }

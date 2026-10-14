@@ -17,7 +17,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): combine steps and Health Connect intensity minutes with target and coverage.
 - [Activity-to-sleep context](tasks/activity-sleep-context.md): show recorded exercise duration alongside subsequent sleep without implying causation.
 - [At-a-glance insights](tasks/at-a-glance-insights.md): highlight a few notable existing personal comparisons without a composite score.
-- [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): improve date labels, chart keys, and the distinction between missing and zero values.
 - [Detected tab organization](tasks/detected-tab-organization.md): group tracking controls, weather, privacy/data actions, and activities for easier scanning.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): keep dashboard cards concise and provide a larger view for charts and source details.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): explore weather alongside sleep/activity with cautious association language and coverage rules.
@@ -34,6 +33,10 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Widget redundancy review](tasks/widget-redundancy-review.md): simplify repeated summaries and charts where they duplicate information.
 - [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): group visibility controls by category while keeping bulk actions clear.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
+
+## Completed
+
+- [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
 
 ## Product guardrails
 

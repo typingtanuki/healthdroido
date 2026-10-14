@@ -46,3 +46,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Sleep totals and averages now count overlapping Health Connect session time only once.
 - Pending weather requests can no longer restore samples after weather data is cleared.
 - Weather trends now scale to observed values, including below-zero temperatures and small pressure changes.
+
+## 2026-10-14
+
+- History charts show date endpoints and identify missing readings.

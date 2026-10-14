@@ -681,7 +681,9 @@ class MainActivity : ComponentActivity() {
         val valuesByDay = groups.mapNotNull { group ->
             group.result[metric]?.let { group.startTime.toLocalDate() to it }
         }.toMap()
-        val history = activityIntensityHistory(firstDay, historyDays, valuesByDay)
+        val history = activityIntensityHistory(firstDay, historyDays, valuesByDay).mapIndexed { index, bar ->
+            bar.copy(label = firstDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d")))
+        }
         val recordedWeek = history.takeLast(7).filter { it.hasValue }
         val weeklySummary = recordedWeek.takeIf { it.isNotEmpty() }?.let { bars ->
             "Recorded 7-day total: ${bars.sumOf { it.max.toLong() }} intensity min across ${bars.size} days with data"
@@ -969,7 +971,7 @@ class MainActivity : ComponentActivity() {
         }
         return (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
-            values[day]?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, hasValue = false)
+            values[day]?.let { HistoryBar(0f, it, label = day.format(DateTimeFormatter.ofPattern("M/d"))) } ?: HistoryBar(0f, 0f, hasValue = false, label = day.format(DateTimeFormatter.ofPattern("M/d")))
         }
     }
 
@@ -989,7 +991,8 @@ class MainActivity : ComponentActivity() {
             Duration.between(start, it.startTime).toHours().toInt() to it.result[metric]?.toFloat()
         }
         return (0..23).map { hour ->
-            values[hour]?.let { HistoryBar(0f, it) } ?: HistoryBar(0f, 0f, false)
+            val label = start.plus(Duration.ofHours(hour.toLong())).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+            values[hour]?.let { HistoryBar(0f, it, label = label) } ?: HistoryBar(0f, 0f, false, label = label)
         }
     }
 
@@ -1007,7 +1010,7 @@ class MainActivity : ComponentActivity() {
             firstDay,
             historyDays,
             records.mapValues { (_, measurements) -> measurements.map { it.heartRateVariabilityMillis.toFloat() } },
-        )
+        ).mapIndexed { index, bar -> bar.copy(label = firstDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d"))) }
     }
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
@@ -1022,11 +1025,12 @@ class MainActivity : ComponentActivity() {
             TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
         ).groupBy { it.time.atZone(zone).toLocalDate() }
         return (0 until days).map { offset ->
-            val measurements = records[firstDay.plusDays(offset.toLong())].orEmpty().map { it.percentage.value.toFloat() }
+            val day = firstDay.plusDays(offset.toLong())
+            val measurements = records[day].orEmpty().map { it.percentage.value.toFloat() }
             if (measurements.isEmpty()) {
-                HistoryBar(0f, 0f, false)
+                HistoryBar(0f, 0f, false, label = day.format(DateTimeFormatter.ofPattern("M/d")))
             } else {
-                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat())
+                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat(), label = day.format(DateTimeFormatter.ofPattern("M/d")))
             }
         }
     }
@@ -1041,11 +1045,12 @@ class MainActivity : ComponentActivity() {
             TimeRangeFilter.between(start, end),
         ).groupBy { Duration.between(start, it.time).toHours().toInt() }
         return (0..23).map { hour ->
+            val label = start.plus(Duration.ofHours(hour.toLong())).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
             val measurements = records[hour].orEmpty().map { it.rate.toFloat() }
             if (measurements.isEmpty()) {
-                HistoryBar(0f, 0f, false)
+                HistoryBar(0f, 0f, false, label = label)
             } else {
-                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat())
+                HistoryBar(measurements.min(), measurements.max(), average = measurements.average().toFloat(), label = label)
             }
         }
     }
