@@ -513,6 +513,7 @@ class MainActivity : ComponentActivity() {
                 sleepWidget(granted, zone, timeFormat, historyDays),
                 averageSleepWidget(granted, historyDays),
                 sleepBaselineWidget(granted, zone),
+                sleepTimingWidget(granted, zone),
             ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
@@ -867,6 +868,41 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect",
         )
+    }
+
+    private suspend fun sleepTimingWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Sleep timing consistency"
+        val permission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (permission !in granted) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(7)
+        val sessions = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+        ).distinctBy { it.startTime to it.endTime }.map {
+            SleepTimingSession(it.startTime.atZone(zone).toLocalDateTime(), it.endTime.atZone(zone).toLocalDateTime())
+        }
+        val variation = sleepTimingVariability(sessions, firstDay, 7)
+        val bedtime = variation.bedtimeMadMinutes
+        val wake = variation.wakeMadMinutes
+        return HealthWidget(
+            title,
+            if (bedtime != null && wake != null) "Bedtime ${formatVariation(bedtime)} · wake ${formatVariation(wake)}" else null,
+            if (bedtime != null && wake != null) {
+                "Typical variation from each median · ${variation.recordedNights}/7 recorded nights · last 7 complete local nights"
+            } else {
+                "Need 3 recorded nights in the last 7 complete local nights; found ${variation.recordedNights}/7"
+            },
+            true,
+            source = "Health Connect records; sources may combine",
+        )
+    }
+
+    private fun formatVariation(minutes: Double): String {
+        val roundedMinutes = minutes.roundToInt()
+        return if (roundedMinutes < 60) "±${roundedMinutes}m" else "±${roundedMinutes / 60}h ${roundedMinutes % 60}m"
     }
 
     private suspend fun sleepBaselineWidget(granted: Set<String>, zone: ZoneId): HealthWidget {

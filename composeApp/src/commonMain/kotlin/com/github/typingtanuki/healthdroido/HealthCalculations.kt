@@ -44,6 +44,31 @@ fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<Lo
             ?: HistoryBar(0f, 0f, hasValue = false)
     }
 
+fun sleepTimingVariability(sessions: List<SleepTimingSession>, firstDay: LocalDate, days: Int): SleepTimingVariability {
+    val endDay = firstDay.plusDays(days.toLong())
+    val nights = sessions.filter { it.end.isAfter(it.start) && !it.start.toLocalDate().isBefore(firstDay) && it.start.toLocalDate().isBefore(endDay) }
+        .groupBy { it.start.toLocalDate() }
+        .map { (_, night) -> night.minOf { it.start }.toLocalTime() to night.maxOf { it.end }.toLocalTime() }
+    if (nights.size < 3) return SleepTimingVariability(nights.size, null, null)
+
+    fun mad(values: List<java.time.LocalTime>, noonAnchored: Boolean): Double {
+        val minutes = values.map { time ->
+            val minuteOfDay = time.hour * 60 + time.minute
+            if (noonAnchored) ((minuteOfDay - 720 + 1440) % 1440).toDouble() else minuteOfDay.toDouble()
+        }
+        val median = minutes.sorted().let { sorted ->
+            if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+            else sorted[sorted.size / 2]
+        }
+        val deviations = minutes.map { kotlin.math.abs(it - median) }.sorted()
+        return deviations.let { sorted ->
+            if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+            else sorted[sorted.size / 2]
+        }
+    }
+    return SleepTimingVariability(nights.size, mad(nights.map { it.first }, true), mad(nights.map { it.second }, false))
+}
+
 fun weeklyActivityDays(
     firstDay: LocalDate,
     stepsByDay: Map<LocalDate, Long>,
@@ -62,6 +87,8 @@ data class PersonalBaselineResult(
     val unavailableReason: BaselineUnavailableReason?,
 )
 data class WeeklyActivityDay(val date: LocalDate, val steps: Long?, val intensityMinutes: Long?)
+data class SleepTimingSession(val start: java.time.LocalDateTime, val end: java.time.LocalDateTime)
+data class SleepTimingVariability(val recordedNights: Int, val bedtimeMadMinutes: Double?, val wakeMadMinutes: Double?)
 
 data class SleepWindowMean(val averageHours: Double, val recordedNights: Int)
 data class SleepBaselineResult(

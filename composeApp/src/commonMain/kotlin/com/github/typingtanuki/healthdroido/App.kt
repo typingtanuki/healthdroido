@@ -817,7 +817,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
         "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Activity intensity", "Activity · 7 days",
     )
-    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average")
+    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency")
     HealthCategory.Vitals -> listOf(
         "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature",

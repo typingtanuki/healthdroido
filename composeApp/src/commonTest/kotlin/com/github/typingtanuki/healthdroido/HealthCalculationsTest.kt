@@ -57,6 +57,34 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun sleepTimingUsesLocalStartDateAndHandlesMidnightAndMultipleSessions() {
+        val day = java.time.LocalDate.of(2026, 2, 1)
+        fun time(date: java.time.LocalDate, hour: Int, minute: Int = 0) = java.time.LocalDateTime.of(date, java.time.LocalTime.of(hour, minute))
+        val variability = sleepTimingVariability(
+            listOf(
+                SleepTimingSession(time(day, 23, 30), time(day.plusDays(1), 2)),
+                SleepTimingSession(time(day.plusDays(1), 2, 30), time(day.plusDays(1), 6)),
+                SleepTimingSession(time(day.plusDays(1), 0, 30), time(day.plusDays(1), 7)),
+                SleepTimingSession(time(day.plusDays(2), 23, 45), time(day.plusDays(3), 6, 30)),
+                SleepTimingSession(time(day.plusDays(9), 23), time(day.plusDays(10), 6)),
+            ),
+            day,
+            7,
+        )
+
+        assertEquals(3, variability.recordedNights)
+        assertEquals(15.0, variability.bedtimeMadMinutes!!)
+        assertEquals(30.0, variability.wakeMadMinutes!!)
+        val sparse = sleepTimingVariability(
+            listOf(SleepTimingSession(time(day, 23), time(day.plusDays(1), 6))),
+            day,
+            7,
+        )
+        assertEquals(1, sparse.recordedNights)
+        assertNull(sparse.bedtimeMadMinutes)
+    }
+
+    @Test
     fun classifiesAdultBmiAndCalculatesPulsePressure() {
         assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
         assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))
