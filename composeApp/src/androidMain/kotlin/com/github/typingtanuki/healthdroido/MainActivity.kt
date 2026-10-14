@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -255,7 +256,8 @@ class MainActivity : ComponentActivity() {
                         metricsLoadError = null
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        Log.e("HealthDashboard", "Failed to refresh Health Connect widgets", error)
                         metricsLoadError = "Couldn't load health data. Check Health Connect permissions and retry."
                     }
                 } while (refreshAgain)
@@ -731,7 +733,7 @@ class MainActivity : ComponentActivity() {
         val groups = client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(
                 metrics,
-                TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), endDay.atStartOfDay(zone).toInstant()),
+                TimeRangeFilter.between(firstDay.atStartOfDay(), endDay.atStartOfDay()),
                 Period.ofDays(1),
             ),
         )

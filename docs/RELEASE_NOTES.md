@@ -54,6 +54,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added weekly Health Connect workout counts and overlap-safe duration totals, separate from detected activities.
 - Added an exercise-and-next-sleep view using local session-start dates, without causal interpretation.
 - Added a Personal trends card reusing the existing personal baseline, sleep, and weekly workout comparisons without a composite score.
+- Fixed Health Connect widget loading by using a local-date range for daily period aggregation; refresh failures now include diagnostic logs.
 - History charts show date endpoints and identify missing readings.
 - Grouped Detected tab content under Tracking, Weather, Privacy and data, and Activities headings.
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.
