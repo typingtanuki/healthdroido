@@ -25,7 +25,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
 - [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): summarize Health Connect workout sessions while avoiding double counting detected activities.
-- [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): distinguish permission, no-data, and unsupported states and provide relevant actions.
 - [Widget redundancy review](tasks/widget-redundancy-review.md): simplify repeated summaries and charts where they duplicate information.
 - [Widget visibility settings navigation](tasks/widget-visibility-settings-navigation.md): group visibility controls by category while keeping bulk actions clear.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
@@ -37,6 +36,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Expandable widget detail](tasks/expandable-widget-detail.md): dashboard cards open a larger view with value, source/time details, and full-size history.
 - [Widget consistency and context](tasks/widget-consistency-and-context.md): cards use a consistent title/value/support/chart order; personal comparisons state their time window and coverage.
 - [Widget layout and visual hierarchy](tasks/widget-layout-and-visual-hierarchy.md): dashboard grids adapt to available width and titles wrap across up to two lines.
+- [Widget permission and empty states](tasks/widget-permission-and-empty-states.md): permission-needed, no-data, and unsupported states have distinct labels and relevant permission actions.
 
 ## Product guardrails
 

@@ -54,3 +54,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Dashboard widgets open a detail dialog with supporting context and an enlarged history chart.
 - Standardized widget detail presentation around the existing title, value, supporting context, and history order.
 - Dashboard widget grids adapt to screen width; widget titles can wrap to two lines.
+- Clarified widget labels for permission-needed, no-record, and unsupported states; retained contextual permission actions.
