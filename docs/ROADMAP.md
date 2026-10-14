@@ -22,13 +22,13 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Personal trend summary](tasks/personal-trend-summary.md): bring existing HRV, resting-heart-rate, sleep, and exercise comparisons into a transparent weekly summary, without a composite score.
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
-- [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): summarize Health Connect workout sessions while avoiding double counting detected activities.
 - [Workout weather context](tasks/workout-weather-context.md): pair recent activities with available timestamp-matched environmental context.
 
 ## Completed
 
 - [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): seven-day completed local view combines daily steps and separate optional intensity totals with coverage.
 - [Sleep timing regularity](tasks/sleep-timing-regularity.md): reports bedtime and wake-time median absolute deviations for at least three of the last seven completed nights.
+- [Weekly workout frequency and duration](tasks/weekly-workout-frequency-duration.md): counts Health Connect sessions Monday–Sunday locally, with overlap-unioned duration and no detected-activity mixing.
 - [Chart context and missing-data clarity](tasks/chart-context-and-missing-data.md): history charts now show date endpoints and identify missing readings.
 - [Detected tab organization](tasks/detected-tab-organization.md): tracking controls, weather, privacy/data information, and activities are grouped under headings.
 - [Expandable widget detail](tasks/expandable-widget-detail.md): dashboard cards open a larger view with value, source/time details, and full-size history.

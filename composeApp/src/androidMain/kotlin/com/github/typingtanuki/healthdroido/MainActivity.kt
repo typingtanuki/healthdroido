@@ -50,6 +50,7 @@ import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -58,6 +59,7 @@ import java.time.Period
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.reflect.KClass
 import kotlinx.coroutines.CancellationException
@@ -507,6 +509,7 @@ class MainActivity : ComponentActivity() {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
                 recentWorkoutsWidget(granted, zone, timeFormat),
+                weeklyWorkoutsWidget(granted, zone),
                 activityIntensityWidget(granted),
             ),
             HealthCategory.Sleep to listOf(
@@ -579,6 +582,34 @@ class MainActivity : ComponentActivity() {
                 },
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+    }
+
+    private suspend fun weeklyWorkoutsWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Workouts this week"
+        val permission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        if (permission !in granted) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val today = LocalDate.now(zone)
+        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekEnd = weekStart.plusDays(7)
+        val start = weekStart.atStartOfDay(zone).toInstant()
+        val end = weekEnd.atStartOfDay(zone).toInstant()
+        val sessions = readAllRecords(
+            client,
+            ExerciseSessionRecord::class,
+            TimeRangeFilter.between(start, end),
+        ).map { it.startTime to it.endTime }
+        val summary = summarizeWeeklyWorkouts(sessions, start, end, zone)
+        val weekLabel = "${weekStart.format(DateTimeFormatter.ofPattern("M/d"))}–${weekEnd.minusDays(1).format(DateTimeFormatter.ofPattern("M/d"))}"
+        return HealthWidget(
+            title,
+            if (summary.sessionCount == 0) "No workouts" else "${summary.sessionCount} workouts",
+            if (summary.sessionCount == 0) "$weekLabel · no Health Connect workout sessions recorded"
+            else "$weekLabel · ${summary.activeDays} active days · ${summary.durationMinutes / 60}h ${summary.durationMinutes % 60}m total · Health Connect sessions only",
+            true,
+            source = "Health Connect sessions",
+            hasData = summary.sessionCount > 0,
+        )
     }
 
     private suspend fun recentWorkoutsWidget(

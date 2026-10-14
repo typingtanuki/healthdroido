@@ -69,6 +69,22 @@ fun sleepTimingVariability(sessions: List<SleepTimingSession>, firstDay: LocalDa
     return SleepTimingVariability(nights.size, mad(nights.map { it.first }, true), mad(nights.map { it.second }, false))
 }
 
+fun summarizeWeeklyWorkouts(
+    sessions: List<Pair<Instant, Instant>>,
+    weekStart: Instant,
+    weekEnd: Instant,
+    zone: java.time.ZoneId,
+): WeeklyWorkoutSummary {
+    val intervals = sessions.filter { (start, end) -> !start.isBefore(weekStart) && start.isBefore(weekEnd) && end.isAfter(start) }
+        .distinct()
+        .map { (start, end) -> start to minOf(end, weekEnd) }
+    return WeeklyWorkoutSummary(
+        sessionCount = intervals.size,
+        activeDays = intervals.map { it.first.atZone(zone).toLocalDate() }.distinct().size,
+        durationMinutes = sumNonOverlappingDurations(intervals).toMinutes(),
+    )
+}
+
 fun weeklyActivityDays(
     firstDay: LocalDate,
     stepsByDay: Map<LocalDate, Long>,
@@ -89,6 +105,7 @@ data class PersonalBaselineResult(
 data class WeeklyActivityDay(val date: LocalDate, val steps: Long?, val intensityMinutes: Long?)
 data class SleepTimingSession(val start: java.time.LocalDateTime, val end: java.time.LocalDateTime)
 data class SleepTimingVariability(val recordedNights: Int, val bedtimeMadMinutes: Double?, val wakeMadMinutes: Double?)
+data class WeeklyWorkoutSummary(val sessionCount: Int, val activeDays: Int, val durationMinutes: Long)
 
 data class SleepWindowMean(val averageHours: Double, val recordedNights: Int)
 data class SleepBaselineResult(

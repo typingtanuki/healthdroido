@@ -85,6 +85,28 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun weeklyWorkoutSummaryDeduplicatesAndUnionsOverlappingSessionsAtWeekBoundary() {
+        val start = Instant.parse("2026-03-02T00:00:00Z")
+        fun at(minutes: Long) = start.plusSeconds(minutes * 60)
+        val summary = summarizeWeeklyWorkouts(
+            listOf(
+                at(9 * 60L) to at(10 * 60L),
+                at(9 * 60L) to at(10 * 60L),
+                at(9 * 60L + 30) to at(10 * 60L + 30),
+                at(7 * 24 * 60L - 30) to at(7 * 24 * 60L + 30),
+                at(7 * 24 * 60L) to at(7 * 24 * 60L + 60),
+            ),
+            start,
+            at(7 * 24 * 60L),
+            java.time.ZoneOffset.UTC,
+        )
+
+        assertEquals(3, summary.sessionCount)
+        assertEquals(2, summary.activeDays)
+        assertEquals(120L, summary.durationMinutes)
+    }
+
+    @Test
     fun classifiesAdultBmiAndCalculatesPulsePressure() {
         assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
         assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))
