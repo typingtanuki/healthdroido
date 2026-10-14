@@ -506,10 +506,10 @@ class MainActivity : ComponentActivity() {
             .build()
         GmsBarcodeScanning.getClient(this, options).startScan()
             .addOnSuccessListener { barcode ->
-                val payload = barcode.rawValue
+                val payload = decodeJahisQrPayload(barcode.rawValue, barcode.rawBytes)
                 if (payload == null) {
                     pendingMedicationQrPayloads.clear()
-                    medicationScanMessage = "The QR code contained no readable text."
+                    medicationScanMessage = "The QR code text could not be decoded."
                 } else {
                     when (val result = parseMedicationQrPayloads(pendingMedicationQrPayloads + payload)) {
                         is MedicationQrParseResult.Complete -> {
