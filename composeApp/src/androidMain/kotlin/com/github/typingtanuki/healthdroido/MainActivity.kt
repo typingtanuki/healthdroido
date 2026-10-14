@@ -1374,29 +1374,43 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun weightChangeWidget(granted: Set<String>): HealthWidget {
+        val title = "Weight change · 90d"
         val hasPermission = HealthPermission.getReadPermission(WeightRecord::class) in granted
-        if (!hasPermission) return HealthWidget("Weight change · 30d", null, null, false)
-        val client = healthClient ?: return HealthWidget("Weight change · 30d", null, null, true)
+        if (!hasPermission) return HealthWidget(title, null, null, false)
+        val client = healthClient ?: return HealthWidget(title, null, null, true)
         val now = Instant.now()
+        val start = now.minus(Duration.ofDays(90))
         val records = readAllRecords(
             client,
             WeightRecord::class,
-            TimeRangeFilter.between(now.minus(Duration.ofDays(30)), now),
+            TimeRangeFilter.between(start, now),
         ).sortedBy { it.time }
-        val first = records.firstOrNull()
-        val last = records.lastOrNull()
-        if (first == null || last == null || !last.time.isAfter(first.time)) {
-            return HealthWidget("Weight change · 30d", null, "Needs two readings over time. ${noRecordHint("the last 30 days")}", true)
+        val points = records.map { record ->
+            WeightTrendPoint(
+                record.time.toEpochMilli(),
+                record.weight.inKilograms,
+                sourceLabel(record.metadata.dataOrigin.packageName),
+            )
         }
-        val change = last.weight.inKilograms - first.weight.inKilograms
-        val sign = if (change > 0) "+" else ""
-        val days = Duration.between(first.time, last.time).toDays()
-        val interval = if (days == 0L) "under 1 day" else "$days days"
+        val change = weightTrendChange(points)
+        val sources = points.mapNotNull { it.source }.distinct()
+        val source = if (sources.isEmpty()) "Health Connect weight records; source unavailable"
+        else "Health Connect weight sources: ${sources.joinToString()}"
+        val sign = change?.kilograms?.let { if (it > 0.0) "+" else "" }.orEmpty()
         return HealthWidget(
-            "Weight change · 30d",
-            "$sign${"%.1f".format(change)} kg",
-            "$interval between readings",
+            title,
+            change?.let { "$sign${"%.1f".format(it.kilograms)} kg" },
+            change?.let {
+                val days = Duration.ofMillis(it.last.timeMillis - it.first.timeMillis).toDays()
+                val interval = if (days == 0L) "under 1 day" else "$days days"
+                "$interval between readings · ${it.measurementCount} readings in 90 days · actual timestamps shown; gaps are not filled"
+            } ?: "Need at least two readings at distinct timestamps in the last 90 days; found ${points.map { it.timeMillis }.distinct().size}. ${noRecordHint("the last 90 days")}",
             true,
+            source = source,
+            hasData = points.isNotEmpty(),
+            weightTrend = points.takeIf { it.isNotEmpty() }?.let {
+                WeightTrend(start.toEpochMilli(), now.toEpochMilli(), it)
+            },
         )
     }
 

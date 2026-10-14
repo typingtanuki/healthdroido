@@ -14,7 +14,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
-- [Longer-window weight trend](tasks/longer-window-weight-trend.md): plot actual sparse measurements over a longer interval without filling missing dates.
 - [Nutrition and hydration source evaluation](tasks/nutrition-hydration-source-evaluation.md): assess whether Health Connect nutrition/hydration data merits support and define quality safeguards before implementation.
 - [Source-aware history charts](tasks/source-aware-history-charts.md): investigate source attribution for history points and present mixed-source data clearly.
 - [User-entered activity context](tasks/user-entered-activity-context.md): explore optional on-device notes or perceived exertion linked to activities.
@@ -22,6 +21,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 
 ## Completed
 
+- [Longer-window weight trend](tasks/longer-window-weight-trend.md): plots 90 days of actual weight measurements at their timestamps without interpolation, with source context and explicit sparse-data states.
 - [Exploratory weather associations](tasks/exploratory-weather-associations.md): compares temperature groups with recorded sleep using opt-in, timestamp-matched samples and strict paired-night coverage; suppresses sparse comparisons and makes no causal claims.
 - [At-a-glance insights](tasks/at-a-glance-insights.md): a full-width Vitals summary shows four independent existing comparisons with per-row windows and coverage; it remains informative when records or permissions are missing and introduces no combined score.
 - [Activity and intensity weekly overview](tasks/activity-intensity-weekly-overview.md): seven-day completed local view combines daily steps and separate optional intensity totals with coverage.

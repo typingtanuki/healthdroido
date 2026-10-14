@@ -56,6 +56,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val Gold = Color(0xFFFFC107)
@@ -103,6 +107,7 @@ data class HealthWidget(
     val historyTarget: Float? = null,
     val scaleHistoryToDataRange: Boolean = false,
     val atAGlanceText: String? = null,
+    val weightTrend: WeightTrend? = null,
 )
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
@@ -714,7 +719,9 @@ fun App(
                                             }
                                         }
                                     }
-                                    if (widget.history.isNotEmpty()) {
+                                    if (widget.weightTrend != null) {
+                                        WeightTrendChart(widget.weightTrend, Modifier.fillMaxWidth().weight(1f))
+                                    } else if (widget.history.isNotEmpty()) {
                                         Histogram(
                                             widget.history,
                                             Modifier.fillMaxWidth().weight(1f),
@@ -773,6 +780,16 @@ fun App(
                                             Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 4.dp))
                                         }
                                     }
+                                }
+                            }
+                            widget.weightTrend?.let { trend ->
+                                Text("Recorded measurements only · no values are interpolated", color = SecondaryText)
+                                WeightTrendChart(trend, Modifier.fillMaxWidth().height(180.dp))
+                                trend.points.forEach { point ->
+                                    Text(
+                                        "${weightTrendTimestamp(point.timeMillis)} · ${"%.1f".format(point.kilograms)} kg · ${point.source ?: "source unavailable"}",
+                                        color = SecondaryText,
+                                    )
                                 }
                             }
                             if (widget.history.isNotEmpty()) {
@@ -888,13 +905,45 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Body -> listOf(
         "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
-        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 30d",
+        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 90d",
     )
     HealthCategory.Wellness -> listOf(
         "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
         "Noisiest apps today", "Noisiest apps this week",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
+}
+
+private fun weightTrendTimestamp(timeMillis: Long): String =
+    Instant.ofEpochMilli(timeMillis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+
+@Composable
+private fun WeightTrendChart(trend: WeightTrend, modifier: Modifier) {
+    val points = trend.points.filter { it.kilograms.isFinite() && it.kilograms > 0.0 }
+    if (points.isEmpty()) return
+    val minimum = points.minOf { it.kilograms }
+    val maximum = points.maxOf { it.kilograms }
+    val padding = if (maximum > minimum) (maximum - minimum) * 0.1 else maxOf(abs(minimum) * 0.02, 0.1)
+    val bottom = minimum - padding
+    val valueRange = maximum - minimum + padding * 2
+    Column(modifier) {
+        Canvas(Modifier.fillMaxWidth().weight(1f)) {
+            for (index in 1..3) {
+                val y = size.height * index / 4f
+                drawLine(MutedGold.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            }
+            points.forEach { point ->
+                val x = ((point.timeMillis - trend.startMillis).toDouble() / (trend.endMillis - trend.startMillis).coerceAtLeast(1L))
+                    .toFloat().coerceIn(0f, 1f) * size.width
+                val y = (1f - ((point.kilograms - bottom) / valueRange).toFloat()) * size.height
+                drawCircle(BrightGold, 4.dp.toPx(), Offset(x, y))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(weightTrendTimestamp(trend.startMillis).substringBefore(' '), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+            Text(weightTrendTimestamp(trend.endMillis).substringBefore(' '), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 private val AutoActivityStatus.label: String
