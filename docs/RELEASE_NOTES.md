@@ -74,3 +74,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added local JAHIS 2.6 prescription and OTC QR import with an on-device CameraX/ZXing scanner that captures multiple visible parts, supports Shift-JIS, and avoids automatic zoom.
 - Added explicit current/past medication status and opt-in reminders from user-entered dates and times, with pause/edit/stop controls and lock-screen-private notifications.
 - Added JAHISTC07 import with printed-order reassembly for QR fragments split inside CSV records.
+- Added opt-in read-only loading of Health Connect medication requests and statements, with source and FHIR status kept separate from local use status.

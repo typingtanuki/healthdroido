@@ -27,6 +27,15 @@ data class MedicationEntry(
 enum class MedicationUseStatus { Unknown, Current, Past }
 enum class MedicationRecordType { Prescription, OverTheCounter }
 
+data class HealthConnectMedicationSummary(
+    val id: String,
+    val name: String,
+    val resourceType: String,
+    val status: String?,
+    val date: String?,
+    val source: String,
+)
+
 data class MedicationReminderPlan(val startDate: String, val endDate: String, val times: List<String>)
 
 fun createMedicationReminderPlan(startDate: String, endDate: String, times: String): MedicationReminderPlan {

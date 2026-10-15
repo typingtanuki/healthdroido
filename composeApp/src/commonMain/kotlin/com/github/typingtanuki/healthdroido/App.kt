@@ -157,6 +157,10 @@ fun App(
     medicationEntries: List<MedicationEntry> = emptyList(),
     medicationScanMessage: String? = null,
     medicationQrPartsPending: Int = 0,
+    healthConnectMedicationRecords: List<HealthConnectMedicationSummary> = emptyList(),
+    healthConnectMedicationMessage: String? = null,
+    healthConnectMedicationLoading: Boolean = false,
+    onLoadHealthConnectMedicationRecords: () -> Unit = {},
     onScanMedicationNotebook: () -> Unit = {},
     onDeleteMedicationEntry: (String) -> Unit = {},
     onUpdateMedicationEntry: (MedicationEntry) -> Unit = {},
@@ -510,11 +514,38 @@ fun App(
                             Text("Scan remaining QR symbols in printed order; some JAHIS data splits mid-record.", color = SecondaryText)
                         }
                         medicationScanMessage?.let { Text(it, color = SecondaryText) }
-                        if (medicationEntries.isEmpty()) {
-                            Text("No medication records imported", color = SecondaryText)
+                        Text("Health Connect records", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Read-only loading. Health Connect status does not confirm current use; records are not copied to the local notebook or uploaded.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        when (healthConnectStatus) {
+                            HealthConnectStatus.Available -> Button(
+                                onClick = onLoadHealthConnectMedicationRecords,
+                                enabled = !healthConnectMedicationLoading,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                            ) {
+                                Text(if (healthConnectMedicationLoading) "Loading Health Connect records…" else "Load existing records")
+                            }
+                            HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to load medical records.", color = SecondaryText)
+                            HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable on this device.", color = SecondaryText)
+                            HealthConnectStatus.AndroidOnly -> Unit
+                        }
+                        healthConnectMedicationMessage?.let { Text(it, color = SecondaryText) }
+                        if (medicationEntries.isEmpty() && healthConnectMedicationRecords.isEmpty()) {
+                            Text("No medication records loaded", color = SecondaryText)
                         } else {
                             LazyColumn(Modifier.weight(1f)) {
-                                items(medicationEntries, key = { it.id }) { entry ->
+                                if (medicationEntries.isEmpty()) {
+                                    item { Text("No local medication records imported", color = SecondaryText) }
+                                } else {
+                                    item(key = "local-medication-header") {
+                                        Text("Local notebook", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
+                                items(medicationEntries, key = { "local-${it.id}" }) { entry ->
                                     Card(
                                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         colors = CardDefaults.cardColors(containerColor = CardGold),
@@ -604,6 +635,30 @@ fun App(
                                                 }
                                             }
                                             WhiteTextButton(onClick = { deletingMedicationId.value = entry.id }) { Text("Delete record") }
+                                        }
+                                    }
+                                }
+                                if (healthConnectMedicationRecords.isNotEmpty()) {
+                                    item(key = "health-connect-medication-header") {
+                                        Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    items(healthConnectMedicationRecords, key = { "health-${it.id}" }) { record ->
+                                        Card(
+                                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Column(Modifier.padding(12.dp)) {
+                                                Text(record.name, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                                Text(record.resourceType, color = SecondaryText)
+                                                Text("Source: ${record.source}", color = SecondaryText)
+                                                record.date?.let { Text("Date recorded: $it", color = SecondaryText) }
+                                                record.status?.let { Text("FHIR status: $it", color = SecondaryText) }
+                                                Text(
+                                                    "Source status does not confirm current use. No reminders are created from this record.",
+                                                    color = SecondaryText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                            }
                                         }
                                     }
                                 }

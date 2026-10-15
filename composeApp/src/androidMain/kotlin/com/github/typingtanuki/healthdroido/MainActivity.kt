@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
+import androidx.health.connect.client.feature.ExperimentalPersonalHealthRecordApi
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -70,6 +71,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalPersonalHealthRecordApi::class)
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_DETECTED_TAB = "open_detected_tab"
@@ -123,6 +125,9 @@ class MainActivity : ComponentActivity() {
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
     private var medicationScanMessage by mutableStateOf<String?>(null)
+    private var healthConnectMedicationLoading by mutableStateOf(false)
+    private var healthConnectMedicationMessage by mutableStateOf<String?>(null)
+    private var healthConnectMedicationRecords by mutableStateOf(emptyList<HealthConnectMedicationSummary>())
     private val pendingMedicationQrPayloads = mutableListOf<String>()
     private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
@@ -153,6 +158,16 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         medicationNotificationPermissionDenied = !granted
         showApp()
+    }
+    private val healthConnectMedicationPermissionRequest = registerForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        if (HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS in granted) {
+            loadHealthConnectMedicationRecords()
+        } else {
+            healthConnectMedicationMessage = "Health Connect medication permission was not granted."
+            showApp()
+        }
     }
     private val medicationQrScannerRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -332,6 +347,10 @@ class MainActivity : ComponentActivity() {
                 medicationEntries = MedicationNotebookStore.entries(this),
                 medicationScanMessage = medicationScanMessage,
                 medicationQrPartsPending = pendingMedicationQrPayloads.size,
+                healthConnectMedicationRecords = healthConnectMedicationRecords,
+                healthConnectMedicationMessage = healthConnectMedicationMessage,
+                healthConnectMedicationLoading = healthConnectMedicationLoading,
+                onLoadHealthConnectMedicationRecords = ::loadHealthConnectMedicationRecords,
                 onScanMedicationNotebook = ::scanMedicationNotebook,
                 onDeleteMedicationEntry = { id ->
                     val entry = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
@@ -503,6 +522,51 @@ class MainActivity : ComponentActivity() {
                     }
                 },
             )
+        }
+    }
+
+    private fun loadHealthConnectMedicationRecords() {
+        val client = healthClient
+        if (client == null) {
+            healthConnectMedicationMessage = "Health Connect is unavailable."
+            showApp()
+            return
+        }
+        if (healthConnectMedicationLoading) return
+        healthConnectMedicationLoading = true
+        healthConnectMedicationMessage = null
+        healthConnectMedicationRecords = emptyList()
+        showApp()
+        lifecycleScope.launch {
+            try {
+                if (client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PERSONAL_HEALTH_RECORD) !=
+                    HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+                ) {
+                    healthConnectMedicationMessage = "Medical Records are not supported by this Health Connect version."
+                    return@launch
+                }
+                val permission = HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS
+                if (permission !in client.permissionController.getGrantedPermissions()) {
+                    healthConnectMedicationPermissionRequest.launch(setOf(permission))
+                    return@launch
+                }
+                healthConnectMedicationRecords = client.readMedicationSummaries()
+                healthConnectMedicationMessage = if (healthConnectMedicationRecords.isEmpty()) {
+                    "No medication requests or statements were found in Health Connect."
+                } else {
+                    "Loaded ${healthConnectMedicationRecords.size} Health Connect medication record(s)."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e("HealthConnectMedication", "Failed to read medical medication records", error)
+                healthConnectMedicationMessage = "Couldn't load Health Connect medication records. Check permission and retry."
+            } finally {
+                if (!isFinishing && !isDestroyed) {
+                    healthConnectMedicationLoading = false
+                    showApp()
+                }
+            }
         }
     }
 

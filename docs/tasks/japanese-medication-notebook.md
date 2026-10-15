@@ -22,9 +22,11 @@ The Android app imports JAHIS `JAHISTC07` and `JAHISTC08` prescription (`201`) a
 
 Unit tests cover representative prescription and OTC rows, Japanese text, optional dates, malformed OTC dates/creator codes, duplicate records, C08 split assembly, C07 fragments split inside a CSV record, Shift-JIS decoding, and reminder validation/eligibility. JAHIS permits ASCII or Shift-JIS text; the decoder uses Shift-JIS as its default byte-mode character set and sorts multiple QR symbols by their printed position. The supplied QR photo was decoded offline; no photo fixture or personal data is kept in the repository. The live camera remains unverified on device hardware.
 
-### Health Connect interoperability decision
+### Health Connect interoperability
 
-Defer Health Connect integration for now. Current Health Connect Medical Records uses FHIR resources (`Medication`, `MedicationRequest`, and `MedicationStatement`) rather than a simple medication record. It requires separate medical-data permissions and feature-availability checks; writing additionally requires a `MedicalDataSource` and valid FHIR resources. The official Android guide describes these APIs as experimental and notes that Play policy requirements are still developing. Mapping the JAHIS dispensing and OTC fields to FHIR would require decisions about provenance, patient/resource identity, and medication status that the QR data does not establish. The notebook therefore remains local and does not request medical-data permissions or export inferred medication status. Reconsider if there is a concrete interoperability use case and a validated mapping.
+The notebook has an opt-in, read-only loader for Health Connect `MedicationRequest` and `MedicationStatement` resources. It requests the separate medication-read permission, checks Medical Records feature availability, pages through FHIR resources, and displays source/status separately from local use status. Linked `Medication` resources are used for names but are not shown as treatment events. Loaded summaries stay in memory and are not copied to the local notebook or uploaded.
+
+Writing JAHIS records to Health Connect remains deferred. Medical Records uses FHIR resources and separate permissions; writing also requires a `MedicalDataSource` and valid FHIR resources. The official Android guide notes feature availability and evolving Play policy requirements. A dispensing record alone does not establish a `MedicationRequest` or confirmed use, so automatic write-back and reminder creation remain out of scope until there is a validated mapping and explicit user need.
 
 Sources:
 
@@ -35,7 +37,8 @@ Sources:
 
 ## Remaining work
 
-- Verify representative payloads from multiple pharmacy apps and scanner behavior on actual devices; assess alternative import paths only if scanner coverage proves inadequate.
+- Verify read-only Medical Records loading with Health Connect test data on a device, including permission revocation, paging, and unsupported-feature states.
+- Verify representative JAHIS payloads from multiple pharmacy apps and scanner behavior on actual devices; assess alternative import paths only if scanner coverage proves inadequate.
 - Validate optional fields and encoding behavior against additional real-world payloads from pharmacy apps.
 - Exercise Android reminder behavior under reboot, time-zone changes, notification denial, Doze, and app force-stop on device hardware.
 

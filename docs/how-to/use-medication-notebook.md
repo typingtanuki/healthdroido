@@ -4,6 +4,12 @@ On Android, open **お薬手帳** and choose **Scan JAHIS medication QR**. Hold 
 
 The app currently supports JAHIS format markers `JAHISTC07` (Ver. 2.4) and `JAHISTC08` (Ver. 2.5/2.6) for prescription records (`201`) and over-the-counter medicine records (`3`), including OTC-only payloads. Prescription entries retain medicine names, recorded amounts, directions, dispensing dates, and pharmacy names. OTC entries retain names, optional recorded use dates, creator type, and product code; those use dates are not presented as pharmacy dispensing dates. Memo-only payloads are not imported. You can delete individual imported records. Medication data is excluded from Android cloud backup and device transfer.
 
+## Load existing Health Connect records
+
+Choose **Load existing records** in the medication notebook. The app checks Health Connect Medical Records availability and requests the separate medication-read permission only when needed. It reads FHIR `MedicationRequest` and `MedicationStatement` resources, using linked `Medication` resources for names where available. Results show their Health Connect source, FHIR type, status, and date when present; they are read-only, held in memory only, and are not copied into the local notebook or uploaded. Tap **Load existing records** again to refresh. If permission is later revoked, loading prompts for it again.
+
+A Health Connect FHIR status is source metadata, not confirmation that you currently take the medicine. These records do not create local current-use status or reminders. Medical Records availability depends on the Health Connect version and its feature support; no accessible records is shown separately from unavailable support.
+
 ## Mark current or past use
 
 A dispensing record does not establish whether you still take the medicine. Each imported record starts as **Current use: unconfirmed**. Use **Mark current** or **Mark past** only after checking your situation with your pharmacist or clinician; **Clear status** returns it to unconfirmed. The app does not infer use from dispensing dates or free-text directions.
