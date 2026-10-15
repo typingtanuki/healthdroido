@@ -55,7 +55,7 @@ object WellnessData {
             value = if (musicEnabled) formatUsageDuration(musicTotals.totalMillis) else null,
             supportingText = when {
                 !notificationAccess -> "Allow notification access to monitor active media sessions"
-                !musicEnabled -> "Turn on optional music listening tracking in Wellness"
+                !musicEnabled -> "Turn on media session tracking in Settings → Permissions"
                 musicTotals.totalMillis == 0L -> "No active playback time tracked today"
                 else -> "Active media-session time; missing creator metadata is not attributed"
             },
@@ -67,7 +67,7 @@ object WellnessData {
             value = "Top ${minOf(musicTotals.creators.size, 5)}",
             supportingText = when {
                 !notificationAccess -> "Allow notification access to monitor active media sessions"
-                !musicEnabled -> "Turn on optional music listening tracking in Wellness"
+                !musicEnabled -> "Turn on media session tracking in Settings → Permissions"
                 musicTotals.creators.isEmpty() -> "No creator metadata available for tracked playback"
                 else -> "Share of time with creator metadata; playback is not a wellness score"
             },

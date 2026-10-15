@@ -9,7 +9,7 @@ The Android **Wellness** tab shows today's total screen time and non-silent noti
 3. Choose **Allow notification access** and enable healthdroido in Notification access settings to count non-silent notification posts.
 4. Return to the app; it refreshes the widgets when resumed.
 
-Both grants are optional and can be revoked in Android settings. App usage is read from Android's daily usage statistics. Notification counts begin only after notification access is enabled; earlier notifications are not available. Media tracking is off by default and also requires notification access. Turn on **Track active media sessions** in Wellness to start collecting playback durations; disabling it ends the active interval.
+Both grants are optional and can be revoked in Android settings. App usage is read from Android's daily usage statistics. Notification counts begin only after notification access is enabled; earlier notifications are not available. Media tracking is off by default and also requires notification access. Turn on **Track active media sessions** in **Settings → Permissions** to start collecting playback durations; disabling it ends the active interval. Clear listening history from Wellness.
 
 ## Privacy and limits
 

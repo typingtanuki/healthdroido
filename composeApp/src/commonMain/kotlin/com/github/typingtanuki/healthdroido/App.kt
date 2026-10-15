@@ -396,19 +396,7 @@ fun App(
                 }
             }
             if (category == HealthCategory.Wellness) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = musicListeningEnabled,
-                        enabled = wellnessNotificationAccessGranted || musicListeningEnabled,
-                        onCheckedChange = onMusicListeningEnabledChanged,
-                    )
-                }
-                Text(
-                    "Optional, on-device tracking of active music, podcast, and other media-player sessions. Uses playback state and creator metadata only; no audio is collected. Concurrent sessions may be counted as one. Creator percentages are shares of attributed listening time, not a wellness score.",
-                    color = SecondaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text("Manage media tracking in Settings → Permissions.", color = SecondaryText)
                 WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = true }) { Text("Clear listening history") }
                 if (!wellnessUsageAccessGranted || !wellnessNotificationAccessGranted) {
                     Text("Manage optional Wellness access in Settings → Permissions.", color = SecondaryText)
@@ -746,6 +734,20 @@ fun App(
                                 if (!wellnessNotificationAccessGranted) {
                                     WhiteTextButton(onClick = onRequestNotificationAccess) { Text("Allow notification access") }
                                 }
+                                Text("Media session tracking", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = musicListeningEnabled,
+                                        enabled = wellnessNotificationAccessGranted || musicListeningEnabled,
+                                        onCheckedChange = onMusicListeningEnabledChanged,
+                                    )
+                                }
+                                Text(
+                                    "Optional and on-device. Uses playback state and creator metadata only; no audio is collected. Requires notification access; concurrent sessions may count as one.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 Text("App notifications: ${if (notificationsEnabled) "enabled" else "disabled"}", color = SecondaryText)
                                 if (!notificationsEnabled) {
                                     Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
