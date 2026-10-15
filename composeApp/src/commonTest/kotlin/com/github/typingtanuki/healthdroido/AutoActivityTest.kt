@@ -18,6 +18,17 @@ class AutoActivityTest {
     }
 
     @Test
+    fun overlappingActivityIntervalsMarkPointsWithoutQuadraticSearch() {
+        val points = (0..100).map { TrackPoint(0.0, 0.0, it.toLong()) }
+        val activities = listOf(
+            AutoActivity("outer", "Walk", 10L, 90L, 1.0),
+            AutoActivity("inner", "Walk", 20L, 30L, 1.0),
+        )
+
+        assertEquals((0..100).map { it in 10..90 }, markTrackPointsHandled(points, activities).map { it.handled })
+    }
+
+    @Test
     fun detectsMovingSegmentOnlyAfterThirtyMinuteStop() {
         val points = (0..11).map { index ->
             TrackPoint(index * 0.0003, 0.0, index * 5 * 60_000L, index * 4.0)

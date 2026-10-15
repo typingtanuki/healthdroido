@@ -98,6 +98,35 @@ class MedicationNotebookTest {
     }
 
     @Test
+    fun lateReminderIsAllowedForUpToOneDayButNeverBeforeDue() {
+        val trigger = 1_000_000L
+        assertFalse(medicationReminderWasNotifiedInTime(trigger - 1, trigger))
+        assertTrue(medicationReminderWasNotifiedInTime(trigger + 24 * 60 * 60_000L, trigger))
+        assertFalse(medicationReminderWasNotifiedInTime(trigger + 24 * 60 * 60_000L + 1, trigger))
+    }
+
+    @Test
+    fun findsOnlyDueMedicationRemindersWithinTheLateWindow() {
+        val zone = java.time.ZoneId.of("UTC")
+        val now = java.time.LocalDateTime.parse("2026-10-15T09:00:00").atZone(zone).toInstant().toEpochMilli()
+        val plan = createMedicationReminderPlan("2026-10-14", "2026-10-15", "09:30")
+        val entry = MedicationEntry(
+            "id", "薬", null, null, null, null, null,
+            useStatus = MedicationUseStatus.Current,
+            reminderPlan = plan,
+        )
+
+        assertEquals(
+            listOf(LocalDate.parse("2026-10-14") to "09:30"),
+            missedMedicationReminderOccurrences(entry, now, zone),
+        )
+        assertTrue(missedMedicationReminderOccurrences(entry.copy(remindersPaused = true), now, zone).isEmpty())
+        assertTrue(
+            missedMedicationReminderOccurrences(entry.copy(reminderPlan = createMedicationReminderPlan("2026-10-10", "2026-10-13", "09:30")), now, zone).isEmpty(),
+        )
+    }
+
+    @Test
     fun remindersOnlyRunForUserConfirmedCurrentUnpausedCoursesWithinDates() {
         val plan = createMedicationReminderPlan("2026-10-14", "2026-10-20", "08:00")
         val entry = MedicationEntry("id", "薬", null, null, null, "2026-10-14", null, reminderPlan = plan)

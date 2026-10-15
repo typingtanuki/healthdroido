@@ -82,3 +82,12 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Activity detection now rechecks the location buffer on every accepted fix instead of throttling analysis to hourly.
 - Moved the optional active-media tracking switch to Settings → Permissions.
 - Added a conditional Review tab for substantial, well-covered personal sleep and HRV changes, with links to their supporting widgets.
+
+## 2026-10-15
+
+- Made tracking status reflect successful service startup and recovery.
+- Reduced repeated activity-detection work and made detection/point matching scans more efficient.
+- Preserved valid local activity and weather records when stored JSON contains malformed entries.
+- Medication reminders can now be delivered up to 24 hours late when still within the configured course dates.
+- Reboot and time-change recovery now delivers eligible missed medication reminders once before restoring future alarms.
+- Excluded local Wellness notification history from Android cloud backup and device transfer.

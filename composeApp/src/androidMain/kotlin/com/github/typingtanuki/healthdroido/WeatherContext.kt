@@ -45,6 +45,8 @@ object WeatherContextStore {
 
     internal fun save(context: Context, sample: WeatherSample) {
         val prefs = LocationTrackingStore.prefs(context)
+        val stored = prefs.getString(WEATHER_SAMPLES_KEY, "[]")
+        if (!runCatching { JSONArray(stored) }.isSuccess) return
         val samples = (read(context).filter { sample.timeMillis - it.timeMillis in 0..WEATHER_RETENTION_MILLIS } + sample)
             .sortedBy { it.timeMillis }
         val json = JSONArray().apply {
@@ -63,7 +65,7 @@ object WeatherContextStore {
 
     internal fun read(context: Context): List<WeatherSample> = runCatching {
         val array = JSONArray(LocationTrackingStore.prefs(context).getString(WEATHER_SAMPLES_KEY, "[]"))
-        (0 until array.length()).map { index ->
+        (0 until array.length()).mapNotNull { index -> runCatching {
             val item = array.getJSONObject(index)
             WeatherSample(
                 item.getLong("time"), item.getDouble("lat"), item.getDouble("lon"),
@@ -72,7 +74,7 @@ object WeatherContextStore {
                 item.optBoolean("devicePressure"), item.optInt("code", -1).takeIf { it >= 0 },
                 item.optBoolean("weatherAvailable"),
             )
-        }
+        }.getOrNull() }
     }.getOrDefault(emptyList())
 
     fun summary(context: Context, startMillis: Long, endMillis: Long): String? {

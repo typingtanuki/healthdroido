@@ -61,7 +61,29 @@ object MedicationReminderScheduler {
     }
 
     fun rescheduleAll(context: Context) {
-        MedicationNotebookStore.entries(context).forEach { sync(context, it, it) }
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val prefs = context.getSharedPreferences("medication_notebook", Context.MODE_PRIVATE)
+        prefs.edit().also { editor ->
+            prefs.all.keys.filter { key ->
+                key.startsWith("reminder_delivered|") &&
+                    runCatching { LocalDate.parse(key.split('|')[2]).isBefore(LocalDate.now(zone).minusDays(1)) }
+                        .getOrDefault(true)
+            }.forEach(editor::remove)
+        }.apply()
+        MedicationNotebookStore.entries(context).forEach { entry ->
+            missedMedicationReminderOccurrences(entry, now, zone).forEach { (date, time) ->
+                val id = token(entry.id)
+                val key = deliveredKey(id, date, time)
+                synchronized(this) {
+                    if (prefs.getBoolean(key, false) || !notificationsEnabled(context)) return@synchronized
+                    ensureChannel(context)
+                    postNotification(context, entry, id, time)
+                    prefs.edit().putBoolean(key, true).apply()
+                }
+            }
+            sync(context, entry, entry)
+        }
     }
 
     internal fun deliver(context: Context, intent: Intent) {
@@ -74,8 +96,15 @@ object MedicationReminderScheduler {
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
         if (time !in plan.times || !medicationReminderEligible(entry, date)) return
 
-        if (date == LocalDate.now() && System.currentTimeMillis() >= triggerAt && notificationsEnabled(context)) {
-            postNotification(context, entry, idToken, time)
+        if (medicationReminderWasNotifiedInTime(System.currentTimeMillis(), triggerAt) && notificationsEnabled(context)) {
+            val prefs = context.getSharedPreferences("medication_notebook", Context.MODE_PRIVATE)
+            val key = deliveredKey(idToken, date, time)
+            synchronized(this) {
+                if (!prefs.getBoolean(key, false)) {
+                    postNotification(context, entry, idToken, time)
+                    prefs.edit().putBoolean(key, true).apply()
+                }
+            }
         }
         sync(context, entry, entry)
     }
@@ -115,6 +144,8 @@ object MedicationReminderScheduler {
             .putExtra(EXTRA_TIME, time)
 
     private fun token(id: String): String = UUID.nameUUIDFromBytes(id.toByteArray(Charsets.UTF_8)).toString()
+
+    private fun deliveredKey(id: String, date: LocalDate, time: String) = "reminder_delivered|$id|$date|$time"
 
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

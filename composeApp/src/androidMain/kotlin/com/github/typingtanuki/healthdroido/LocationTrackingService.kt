@@ -66,33 +66,27 @@ object LocationTrackingStore {
         WeatherContextStore.clear(context)
     }
 
-    internal fun points(context: Context): List<TrackPoint> = runCatching {
-        val array = JSONArray(prefs(context).getString(POINTS_KEY, "[]"))
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            TrackPoint(
-                item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
-                item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
-                item.optBoolean("handled", false),
-            )
-        }
-    }.getOrDefault(emptyList())
+    internal fun validPoints(context: Context) = validArray(prefs(context).getString(POINTS_KEY, "[]"))
 
-    fun activities(context: Context): List<AutoActivity> = runCatching {
-        val array = JSONArray(prefs(context).getString(ACTIVITIES_KEY, "[]"))
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            AutoActivity(
-                item.getString("id"), item.getString("type"), item.getLong("start"),
-                item.getLong("end"), item.getDouble("distance"),
-                elevationGainMeters = item.optDouble("elevation", Double.NaN).takeIf { it.isFinite() },
-                status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
-                    .getOrDefault(AutoActivityStatus.Pending),
-                isManual = item.optBoolean("manual", false),
-                contextNote = item.optString("contextNote", ""),
-            )
-        }
-    }.getOrDefault(emptyList()).sortedByDescending { it.startMillis }
+    internal fun points(context: Context): List<TrackPoint> = decodeArray(prefs(context).getString(POINTS_KEY, "[]")) { item ->
+        TrackPoint(
+            item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
+            item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
+            item.optBoolean("handled", false),
+        )
+    }.orEmpty()
+
+    fun activities(context: Context): List<AutoActivity> = decodeArray(prefs(context).getString(ACTIVITIES_KEY, "[]")) { item ->
+        AutoActivity(
+            item.getString("id"), item.getString("type"), item.getLong("start"),
+            item.getLong("end"), item.getDouble("distance"),
+            elevationGainMeters = item.optDouble("elevation", Double.NaN).takeIf { it.isFinite() },
+            status = runCatching { AutoActivityStatus.valueOf(item.optString("status")) }
+                .getOrDefault(AutoActivityStatus.Pending),
+            isManual = item.optBoolean("manual", false),
+            contextNote = item.optString("contextNote", ""),
+        )
+    }.orEmpty().sortedByDescending { it.startMillis }
 
     fun addActivity(context: Context, activity: AutoActivity) {
         saveActivities(context, activities(context) + activity, listOf(activity))
@@ -118,6 +112,9 @@ object LocationTrackingStore {
         pointsForActivities: List<AutoActivity>,
     ) {
         val prefs = prefs(context)
+        if (!validArray(prefs.getString(ACTIVITIES_KEY, "[]")) ||
+            (pointsForActivities.isNotEmpty() && !validArray(prefs.getString(POINTS_KEY, "[]")))
+        ) return
         val editor = prefs.edit()
             .putString(ACTIVITIES_KEY, serializeActivities(activities))
         if (pointsForActivities.isNotEmpty()) {
@@ -127,9 +124,13 @@ object LocationTrackingStore {
     }
 
     fun start(context: Context, workout: Boolean = false) {
-        prefs(context).edit().putBoolean("enabled", true).putBoolean("running", true)
+        prefs(context).edit().putBoolean("enabled", true).putBoolean("running", false)
             .putBoolean("workout_active", workout).apply()
-        context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
+        try {
+            context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
+        } catch (_: RuntimeException) {
+            prefs(context).edit().putBoolean("enabled", false).putBoolean("workout_active", false).apply()
+        }
     }
 
     fun endWorkout(context: Context) {
@@ -146,6 +147,13 @@ object LocationTrackingStore {
     }
 
     internal fun prefs(context: Context) = context.getSharedPreferences(TRACKING_PREFS, Context.MODE_PRIVATE)
+
+    private fun validArray(json: String?) = runCatching { JSONArray(json ?: "[]") }.isSuccess
+
+    private inline fun <T> decodeArray(json: String?, decode: (JSONObject) -> T): List<T>? = runCatching {
+        val array = JSONArray(json ?: "[]")
+        (0 until array.length()).mapNotNull { index -> runCatching { decode(array.getJSONObject(index)) }.getOrNull() }
+    }.getOrNull()
 }
 
 class LocationTrackingService : Service(), LocationListener {
@@ -165,7 +173,9 @@ class LocationTrackingService : Service(), LocationListener {
     private val handler = Handler(Looper.getMainLooper())
     private val hourlyCheck = object : Runnable {
         override fun run() {
-            analyzeBuffer(System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            LocationTrackingStore.prefs(this@LocationTrackingService).edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+            analyzeBuffer(now)
             handler.postDelayed(this, 60 * 60_000L)
         }
     }
@@ -183,17 +193,20 @@ class LocationTrackingService : Service(), LocationListener {
             return START_NOT_STICKY
         }
         val workoutActive = LocationTrackingStore.workoutActive(this)
-        startAsForeground(workoutActive)
-        LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
-        updateBarometerRegistration()
-        handler.removeCallbacks(hourlyCheck)
-        handler.postDelayed(hourlyCheck, 60 * 60_000L)
         try {
+            startAsForeground(workoutActive)
+            updateBarometerRegistration()
             locationManager.removeUpdates(this)
             locationManager.getProviders(true).forEach { provider ->
                 locationManager.requestLocationUpdates(provider, locationIntervalMillis(workoutActive), 0f, this)
             }
+            LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
+            handler.removeCallbacks(hourlyCheck)
+            handler.postDelayed(hourlyCheck, 60 * 60_000L)
         } catch (_: SecurityException) {
+            LocationTrackingStore.prefs(this).edit().putBoolean("enabled", false).apply()
+            stopTracking()
+        } catch (_: RuntimeException) {
             LocationTrackingStore.prefs(this).edit().putBoolean("enabled", false).apply()
             stopTracking()
         }
@@ -204,6 +217,7 @@ class LocationTrackingService : Service(), LocationListener {
         if (!location.hasAccuracy() || location.accuracy > 50f) return
         val prefs = LocationTrackingStore.prefs(this)
         val now = System.currentTimeMillis()
+        if (!LocationTrackingStore.validPoints(this)) return
         val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
             TrackPoint(location.latitude, location.longitude, location.time, location.altitude.takeIf { location.hasAltitude() })
         val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
@@ -211,7 +225,10 @@ class LocationTrackingService : Service(), LocationListener {
             .putLong("last_location_time", location.time)
             .putFloat("last_location_accuracy", location.accuracy).apply()
 
-        analyzeBuffer(now, bounded)
+        if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) >= 5 * 60_000L) {
+            prefs.edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+            analyzeBuffer(now, bounded)
+        }
         if (WeatherContextStore.enabled(this)) {
             val prefs = LocationTrackingStore.prefs(this)
             if (now - prefs.getLong("weather_last_sample_time", 0L) >= 3_600_000L) {
@@ -233,8 +250,9 @@ class LocationTrackingService : Service(), LocationListener {
         val points = (bufferedPoints ?: LocationTrackingStore.points(this))
             .filter { now - it.timeMillis in 0..86_400_000 }
             .sortedBy { it.timeMillis }
-        val detections = detectFinishedActivities(points, now)
+        if (!LocationTrackingStore.validPoints(this) || !runCatching { JSONArray(prefs.getString(ACTIVITIES_KEY, "[]")) }.isSuccess) return
         val existing = LocationTrackingStore.activities(this)
+        val detections = detectFinishedActivities(points, now)
         val known = existing.mapTo(mutableSetOf()) { it.id }
         val additions = detections.filterNot { it.id in known }
         if (detections.isNotEmpty()) {

@@ -60,12 +60,31 @@ fun validateAutoActivity(startMillis: Long?, endMillis: Long?, distanceMeters: D
     else -> null
 }
 
-fun markTrackPointsHandled(points: List<TrackPoint>, activities: List<AutoActivity>): List<TrackPoint> =
-    points.map { point ->
-        if (!point.handled && activities.any { point.timeMillis in it.startMillis..it.endMillis }) {
-            point.copy(handled = true)
-        } else point
+fun markTrackPointsHandled(points: List<TrackPoint>, activities: List<AutoActivity>): List<TrackPoint> {
+    val intervals = activities.map { it.startMillis..it.endMillis }.sortedBy { it.first }
+        .fold(mutableListOf<LongRange>()) { merged, range ->
+            val previous = merged.lastOrNull()
+            if (previous != null && range.first <= previous.last) {
+                merged[merged.lastIndex] = previous.first..maxOf(previous.last, range.last)
+            } else merged += range
+            merged
+        }
+    return points.map { point ->
+        var low = 0
+        var high = intervals.lastIndex
+        var covered = false
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val interval = intervals[mid]
+            when {
+                point.timeMillis < interval.first -> high = mid - 1
+                point.timeMillis > interval.last -> low = mid + 1
+                else -> { covered = true; break }
+            }
+        }
+        if (!point.handled && covered) point.copy(handled = true) else point
     }
+}
 
 fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {
     val recent = points.filter { nowMillis - it.timeMillis in 0..86_400_000 }
@@ -74,11 +93,15 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
             distanceMeters(recent[index - 1], recent[index]) >= 25.0
     }
     val groups = mutableListOf<MutableList<Int>>()
+    val handledPrefix = IntArray(recent.size + 1)
+    recent.indices.forEach { index ->
+        handledPrefix[index + 1] = handledPrefix[index] + if (recent[index].handled) 1 else 0
+    }
     movingPairs.forEach { index ->
         val group = groups.lastOrNull()
-        val crossesHandledPoint = group?.let { last ->
-            (last.last() + 1 until index).any { recent[it].handled }
-        } == true
+        val previousIndex = group?.last() ?: index
+        val crossesHandledPoint = group != null &&
+            handledPrefix[index] - handledPrefix[previousIndex + 1] > 0
         if (group == null || crossesHandledPoint || recent[index].timeMillis - recent[group.last()].timeMillis > 15 * 60_000) {
             groups += mutableListOf(index - 1, index)
         } else if (group.last() != index) {

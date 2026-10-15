@@ -58,6 +58,27 @@ fun createMedicationReminderPlan(startDate: String, endDate: String, times: Stri
     return MedicationReminderPlan(startDate, endDate, uniqueTimes.sorted())
 }
 
+fun medicationReminderWasNotifiedInTime(nowMillis: Long, triggerMillis: Long): Boolean =
+    nowMillis >= triggerMillis && nowMillis - triggerMillis <= 24 * 60 * 60_000L
+
+fun missedMedicationReminderOccurrences(
+    entry: MedicationEntry,
+    nowMillis: Long,
+    zone: java.time.ZoneId,
+): List<Pair<LocalDate, String>> {
+    val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    val plan = entry.reminderPlan ?: return emptyList()
+    return listOf(today.minusDays(1), today).flatMap { date ->
+        plan.times.filter { time ->
+            medicationReminderEligible(entry, date) &&
+                medicationReminderWasNotifiedInTime(
+                    nowMillis,
+                    date.atTime(LocalTime.parse(time)).atZone(zone).toInstant().toEpochMilli(),
+                )
+        }.map { date to it }
+    }
+}
+
 fun medicationReminderEligible(entry: MedicationEntry, date: LocalDate): Boolean {
     val plan = entry.reminderPlan ?: return false
     if (entry.useStatus != MedicationUseStatus.Current || entry.remindersPaused) return false
