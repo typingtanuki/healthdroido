@@ -77,6 +77,18 @@ class MedicationNotebookTest {
     }
 
     @Test
+    fun joinsJahis24QrFragmentsSplitInsideCsvRecords() {
+        val first = "JAHISTC07,1\r\n5,20261013,1\r\n11,ひまわり薬局,,,,,,,1\r\n51"
+        val second = ",すぎのこクリニック,14,1,5211040,1\r\n55,担当者,,1\r\n201,1,テスト薬,10,g,4,12345,1\r\n301,1,1日1回,1,調剤,5,1,,1\r\n"
+
+        assertEquals(MedicationQrParseResult.NeedsMoreParts(null, 1), parseMedicationQrPayloads(listOf(first)))
+        val entry = assertIs<MedicationQrParseResult.Complete>(parseMedicationQrPayloads(listOf(first, second))).entries.single()
+        assertEquals("テスト薬", entry.name)
+        assertEquals("ひまわり薬局", entry.pharmacy)
+        assertEquals("1日1回", entry.directions)
+    }
+
+    @Test
     fun reminderSchedulesRequireExplicitValidDatesAndTimes() {
         val plan = createMedicationReminderPlan("2026-10-14", "2026-10-20", "20:30, 08:00")
         assertEquals(listOf("08:00", "20:30"), plan.times)

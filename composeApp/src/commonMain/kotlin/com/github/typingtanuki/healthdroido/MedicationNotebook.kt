@@ -3,7 +3,8 @@ package com.github.typingtanuki.healthdroido
 import java.time.LocalDate
 import java.time.LocalTime
 
-const val JAHIS_26_VERSION = "JAHISTC08"
+const val JAHIS_C07_VERSION = "JAHISTC07"
+const val JAHIS_C08_VERSION = "JAHISTC08"
 
 data class MedicationEntry(
     val id: String,
@@ -64,7 +65,7 @@ fun medicationEntriesNotAlreadySaved(
 
 sealed interface MedicationQrParseResult {
     data class Complete(val entries: List<MedicationEntry>) : MedicationQrParseResult
-    data class NeedsMoreParts(val expected: Int, val received: Int) : MedicationQrParseResult
+    data class NeedsMoreParts(val expected: Int?, val received: Int) : MedicationQrParseResult
     data class Invalid(val message: String) : MedicationQrParseResult
 }
 
@@ -72,12 +73,21 @@ fun parseMedicationQrPayloads(payloads: List<String>): MedicationQrParseResult =
     if (payloads.isEmpty()) throw IllegalArgumentException("Scan a medication notebook QR code first.")
     if (payloads.sumOf(String::length) > 1_000_000) throw IllegalArgumentException("The scanned data is too large.")
 
-    val parts = payloads.map { payload ->
+    val firstLine = payloads.first().lineSequence().firstOrNull()?.trim()
+    val version = firstLine?.substringBefore(',')
+    val orderedPayloads = if (version == JAHIS_C07_VERSION) {
+        val joined = payloads.joinToString("")
+        if (!joined.endsWith('\n')) return MedicationQrParseResult.NeedsMoreParts(null, payloads.size)
+        listOf(joined)
+    } else {
+        payloads
+    }
+    val parts = orderedPayloads.map { payload ->
         val lines = payload.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
         val header = lines.firstOrNull()?.split(',', limit = Int.MAX_VALUE)
             ?: throw IllegalArgumentException("The QR code is empty.")
-        if (header.firstOrNull() != JAHIS_26_VERSION) {
-            throw IllegalArgumentException("Unsupported medication notebook format. This version supports JAHIS 2.6 only.")
+        if (header.firstOrNull() !in setOf(JAHIS_C07_VERSION, JAHIS_C08_VERSION)) {
+            throw IllegalArgumentException("Unsupported medication notebook format. This version supports JAHISTC07 and JAHISTC08.")
         }
         if (header.size != 2 || header[1] !in setOf("1", "2")) {
             throw IllegalArgumentException("Invalid JAHIS output category.")

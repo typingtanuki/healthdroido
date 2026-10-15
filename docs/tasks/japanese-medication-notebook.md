@@ -6,20 +6,21 @@ Import Japan's electronic medication notebook data, maintain a local history tha
 
 ## Research
 
-Japan's electronic お薬手帳 ecosystem supports pharmacy-issued QR codes. The JAHIS Electronic Medication Notebook Data Format Ver. 2.6 (September 2024) includes prescription medicine records (`201`), OTC medicine records (`3`), tagged CSV-style data, and split QR payloads. This is a data interchange format, not a QR capacity standard. JAHIS allows optional fields, so imported records must preserve distinctions between dispensing dates and OTC use dates and tolerate unavailable fields. Individual pharmacy/app support can vary.
+Japan's electronic お薬手帳 ecosystem supports pharmacy-issued QR codes. JAHIS Ver. 2.4 (`JAHISTC07`) and Ver. 2.5/2.6 (`JAHISTC08`) use tagged CSV-style data, including prescription records (`201`) and OTC medicine records (`3`). This is a data interchange format, not a QR capacity standard. JAHIS allows optional fields, so imported records must preserve distinctions between dispensing dates and OTC use dates and tolerate unavailable fields. Individual pharmacy/app support can vary.
 
 Sources:
 
 - [JAHIS standard listing](https://www.jahis.jp/standard/id=88)
+- [JAHIS Electronic Medication Notebook Data Format Ver. 2.4 (PDF)](https://www.jahis.jp/files/user/04_JAHIS%20standard/19-105_JAHIS%E9%9B%BB%E5%AD%90%E7%89%88%E3%81%8A%E8%96%AC%E6%89%8B%E5%B8%B3%E3%83%87%E3%83%BC%E3%82%BF%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88%E4%BB%95%E6%A7%98%E6%9B%B8Ver2.4.pdf)
 - [JAHIS Electronic Medication Notebook Data Format Ver. 2.6 (PDF)](https://www.jahis.jp/files/user/04_JAHIS%20standard/24-104_JAHIS%20電子版お薬手帳データフォーマット仕様書Ver.2.6.pdf)
 - [Japan Ministry of Health: electronic medication notebooks](https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/e-okusuritecho.html)
 - [Japan Pharmaceutical Association eお薬手帳](https://www.nichiyaku.or.jp/e-okusuri3/)
 
 ## Implementation progress
 
-The Android app imports JAHIS 2.6 prescription (`201`) and OTC (`3`) records, including OTC-only datasets, through a custom CameraX preview and on-device ZXing QR decoder. It can collect multiple visible symbols in one session, assembles split parts in any order, rejects unsupported/incomplete data, and suppresses duplicate rescans. Records are stored locally and excluded from Android backup/device transfer. Use status begins unconfirmed and can be explicitly marked current or past. Optional daily reminders require user-entered start/end dates and times; they can be edited, paused, resumed, or stopped. Reminders use inexact Android alarms, are restored on reboot/time change, hide medicine names on the lock screen, and do not track doses or issue catch-up alerts. Imported directions are never used to create a schedule.
+The Android app imports JAHIS `JAHISTC07` and `JAHISTC08` prescription (`201`) and OTC (`3`) records, including OTC-only datasets, through a custom CameraX preview and on-device ZXing QR decoder. It sorts visible symbols in reading order. C08 parts use their split-control records and can arrive in any order; C07 QR fragments are concatenated in printed order because splits can occur within a CSV record. Incomplete data is held for another scan; unsupported data is rejected, and duplicate rescans are suppressed. Records are stored locally and excluded from Android backup/device transfer. Use status begins unconfirmed and can be explicitly marked current or past. Optional daily reminders require user-entered start/end dates and times; they can be edited, paused, resumed, or stopped. Reminders use inexact Android alarms, are restored on reboot/time change, hide medicine names on the lock screen, and do not track doses or issue catch-up alerts. Imported directions are never used to create a schedule.
 
-Unit tests cover representative prescription and OTC rows, Japanese text, optional dates, malformed OTC dates/creator codes, duplicate records, split assembly, Shift-JIS decoding, and reminder validation/eligibility. JAHIS permits ASCII or Shift-JIS text; the decoder uses Shift-JIS as its default byte-mode character set and captures several QR symbols from a frame. The camera scanner has not yet been verified against the user's pharmacy QR codes or on device hardware.
+Unit tests cover representative prescription and OTC rows, Japanese text, optional dates, malformed OTC dates/creator codes, duplicate records, C08 split assembly, C07 fragments split inside a CSV record, Shift-JIS decoding, and reminder validation/eligibility. JAHIS permits ASCII or Shift-JIS text; the decoder uses Shift-JIS as its default byte-mode character set and sorts multiple QR symbols by their printed position. The supplied QR photo was decoded offline; no photo fixture or personal data is kept in the repository. The live camera remains unverified on device hardware.
 
 ### Health Connect interoperability decision
 

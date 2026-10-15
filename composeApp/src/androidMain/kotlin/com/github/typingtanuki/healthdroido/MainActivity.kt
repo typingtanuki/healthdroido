@@ -507,7 +507,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMedicationNotebook() {
-        medicationQrScannerRequest.launch(Intent(this, MedicationQrScannerActivity::class.java))
+        medicationQrScannerRequest.launch(
+            Intent(this, MedicationQrScannerActivity::class.java)
+                .putExtra(MedicationQrScannerActivity.EXTRA_ALLOW_CONTINUATION, pendingMedicationQrPayloads.isNotEmpty()),
+        )
     }
 
     private fun handleMedicationQrPayloads(scanned: List<String>) {
@@ -525,7 +528,9 @@ class MainActivity : ComponentActivity() {
             is MedicationQrParseResult.NeedsMoreParts -> {
                 pendingMedicationQrPayloads.clear()
                 pendingMedicationQrPayloads.addAll(combined)
-                medicationScanMessage = "Captured ${result.received} of ${result.expected} QR parts. Scan the remaining part(s) to import."
+                medicationScanMessage = result.expected?.let {
+                    "Captured ${result.received} of $it QR parts. Scan the remaining part(s) to import."
+                } ?: "Captured ${result.received} QR fragment(s); scan the remaining symbols in printed order."
             }
             is MedicationQrParseResult.Invalid -> {
                 pendingMedicationQrPayloads.clear()

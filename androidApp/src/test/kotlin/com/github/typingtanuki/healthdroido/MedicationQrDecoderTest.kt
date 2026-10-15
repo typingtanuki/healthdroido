@@ -15,10 +15,27 @@ class MedicationQrDecoderTest {
     }
 
     @Test
-    fun capturesMultipleQrSymbolsFromOneImage() {
-        val first = "JAHISTC08,1\n911,12345678901234,2,1"
-        val second = "JAHISTC08,1\n911,12345678901234,2,2"
-        assertEquals(setOf(first, second), decodeMedicationQrCodes(source(listOf(first, second))).toSet())
+    fun capturesMultipleQrSymbolsInPrintedOrderIncludingRotatedFrames() {
+        val first = "JAHISTC07,1\r\n5,20261013,1\r\n51"
+        val second = ",すぎのこクリニック,14,1,5211040,1\r\n201,1,テスト薬,10,g,4,12345,1\r\n"
+        val source = source(listOf(first, second))
+        assertEquals(listOf(first, second), decodeMedicationQrCodes(source))
+        assertEquals(listOf(first, second), decodeMedicationQrCodes(rotateCounterClockwise(source), 90))
+    }
+
+    private fun rotateCounterClockwise(source: PlanarYUVLuminanceSource): PlanarYUVLuminanceSource {
+        val rotatedWidth = source.height
+        val rotatedHeight = source.width
+        val original = source.matrix
+        val rotated = ByteArray(original.size)
+        for (y in 0 until source.height) {
+            for (x in 0 until source.width) {
+                val newX = y
+                val newY = source.width - 1 - x
+                rotated[newY * rotatedWidth + newX] = original[y * source.width + x]
+            }
+        }
+        return PlanarYUVLuminanceSource(rotated, rotatedWidth, rotatedHeight, 0, 0, rotatedWidth, rotatedHeight, false)
     }
 
     private fun source(payloads: List<String>): PlanarYUVLuminanceSource {

@@ -507,7 +507,7 @@ fun App(
                             colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
                         ) { Text(if (medicationQrPartsPending > 0) "Scan next QR part" else "Scan JAHIS medication QR") }
                         if (medicationQrPartsPending > 0) {
-                            Text("Scan any remaining QR symbols; split data is combined when complete.", color = SecondaryText)
+                            Text("Scan remaining QR symbols in printed order; some JAHIS data splits mid-record.", color = SecondaryText)
                         }
                         medicationScanMessage?.let { Text(it, color = SecondaryText) }
                         if (medicationEntries.isEmpty()) {

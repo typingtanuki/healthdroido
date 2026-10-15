@@ -48,6 +48,7 @@ import java.util.concurrent.Executors
 class MedicationQrScannerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PAYLOADS = "medication_qr_payloads"
+        const val EXTRA_ALLOW_CONTINUATION = "allow_jahis_qr_continuation"
     }
 
     private val cameraPermissionRequest = registerForActivityResult(
@@ -64,9 +65,11 @@ class MedicationQrScannerActivity : ComponentActivity() {
     private var cameraMessage by mutableStateOf("Requesting camera permission…")
     private var sawOtherQr by mutableStateOf(false)
     private var lastAnalyzedAt = 0L
+    private var allowContinuation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        allowContinuation = intent.getBooleanExtra(EXTRA_ALLOW_CONTINUATION, false)
         previewView = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -94,11 +97,11 @@ class MedicationQrScannerActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Scan medication QR codes", style = MaterialTheme.typography.titleLarge)
-                        Text("Hold one or more JAHIS QR symbols in view. Each distinct part is captured once; no zoom is applied.")
+                        Text("Start with the JAHIS header symbol. Hold split symbols in view or scan them in printed order; no zoom is applied.")
                         Text(
                             when {
                                 scannedPayloads.isNotEmpty() -> "${scannedPayloads.size} distinct QR part(s) captured."
-                                sawOtherQr -> "QR detected; no JAHIS medication data found yet."
+                                sawOtherQr -> "No JAHIS header found. Start with the first printed symbol."
                                 else -> cameraMessage
                             },
                             color = gold,
@@ -177,8 +180,10 @@ class MedicationQrScannerActivity : ComponentActivity() {
         lastAnalyzedAt = now
         try {
             val source = imageProxy.yPlaneSource() ?: return
-            val decoded = decodeMedicationQrCodes(source)
-            val found = decoded.filter { it.startsWith("JAHISTC") }
+            val decoded = decodeMedicationQrCodes(source, imageProxy.imageInfo.rotationDegrees)
+            val hasJahisHeader = decoded.any { it.startsWith("JAHISTC") }
+            val hasStartedDataset = synchronized(capturedLock) { capturedPayloads.isNotEmpty() }
+            val found = if (hasJahisHeader || hasStartedDataset || allowContinuation) decoded else emptyList()
             val allPayloads = synchronized(capturedLock) {
                 capturedPayloads.addAll(found)
                 capturedPayloads.toList()
@@ -186,7 +191,7 @@ class MedicationQrScannerActivity : ComponentActivity() {
             runOnUiThread {
                 if (!isFinishing) {
                     scannedPayloads = allPayloads
-                    if (decoded.any { !it.startsWith("JAHISTC") }) sawOtherQr = true
+                    if (decoded.isNotEmpty() && found.isEmpty()) sawOtherQr = true
                 }
             }
         } catch (error: Exception) {
