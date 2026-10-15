@@ -10,6 +10,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Android-only Wellness tab shows screen time and notification summaries with optional system access; opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
 - Android Settings separates Permissions, Targets, Widgets, Tracking, and Weather controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
+- The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
 - Android's お薬手帳 tab imports local JAHIS 2.6 prescription and OTC history, lets users explicitly mark records current or past, and supports opt-in reminders from user-entered schedules; memo-only payloads and real-world scanner compatibility remain under evaluation.
 
 ## Prioritized improvements

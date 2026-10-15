@@ -157,6 +157,7 @@ fun App(
     onRetryMetrics: () -> Unit = {},
     onRequestPermissions: (HealthCategory) -> Unit,
     autoActivities: List<AutoActivity> = emptyList(),
+    healthConnectWorkouts: List<HealthConnectWorkoutSummary> = emptyList(),
     detectedTabRequest: Int = 0,
     medicationTabRequest: Int = 0,
     locationTrackingEnabled: Boolean = false,
@@ -327,7 +328,7 @@ fun App(
                 FilterChip(
                     selected = selectedTab.intValue == activityTab,
                     onClick = { selectedTab.intValue = activityTab },
-                    label = { Text("Detected", maxLines = 1, softWrap = false) },
+                    label = { Text("Movement", maxLines = 1, softWrap = false) },
                 )
                 if (medicationNotebookAvailable) {
                     FilterChip(
@@ -431,11 +432,22 @@ fun App(
                         ) {
                             Text("Add activity manually")
                         }
-                        if (autoActivities.isEmpty()) {
-                            Text("No activities detected yet", color = SecondaryText)
+                        if (autoActivities.isEmpty() && healthConnectWorkouts.isEmpty()) {
+                            Text(
+                                if (widgets[HealthCategory.Activity].orEmpty().any { it.title == "Recent workouts" && it.hasPermission }) "No local activities or Health Connect workouts in this range."
+                                else "No local activities yet. Allow Health Connect activity access in Settings → Permissions to show imported workouts.",
+                                color = SecondaryText,
+                            )
                         } else {
                             LazyColumn(Modifier.weight(1f)) {
-                                items(autoActivities, key = { it.id }) { activity ->
+                                if (autoActivities.isEmpty()) {
+                                    item { Text("No locally detected activities", color = SecondaryText) }
+                                } else {
+                                    item(key = "local-activities-header") {
+                                        Text("On-device activities", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                }
+                                items(autoActivities, key = { "local-${it.id}" }) { activity ->
                                     Card(
                                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         colors = CardDefaults.cardColors(containerColor = CardGold),
@@ -467,6 +479,35 @@ fun App(
                                             Row {
                                                 WhiteTextButton(onClick = { openActivityEditor(activity) }) { Text("Edit details") }
                                                 WhiteTextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
+                                            }
+                                        }
+                                    }
+                                }
+                                // shortcut: cross-source matching is not reliable; merge only with a validated deduplication key.
+                                if (healthConnectWorkouts.isNotEmpty()) {
+                                    item(key = "health-connect-workouts-header") {
+                                        Text("Imported Health Connect workouts", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    items(healthConnectWorkouts, key = { "health-workout-${it.id}" }) { workout ->
+                                        Card(
+                                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Column(Modifier.padding(12.dp)) {
+                                                Text(
+                                                    workout.title?.let { "${workout.type} · $it" } ?: workout.type,
+                                                    color = PrimaryText,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                )
+                                                Text("${workout.startLabel} – ${workout.endLabel}", color = SecondaryText)
+                                                Text(
+                                                    "${workout.durationMinutes} min" +
+                                                        (workout.distanceKilometers?.let { " · ${"%.1f".format(it)} km" } ?: "") +
+                                                        (workout.energyKilocalories?.let { " · ${it.toInt()} kcal" } ?: ""),
+                                                    color = SecondaryText,
+                                                )
+                                                Text("Source: ${workout.source} · Health Connect · read-only", color = SecondaryText)
+                                                Text("Imported sessions are shown separately; no deduplication with on-device activities is assumed.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
                                     }

@@ -77,3 +77,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added opt-in read-only loading of Health Connect medication requests and statements, with source and FHIR status kept separate from local use status.
 - Added an off-by-default Wellness media-listening tracker using active media metadata, with local daily duration and creator summaries.
 - Organized Android Settings into focused Permissions, Targets, Widgets, Tracking, and Weather pages.
+- Renamed Detected to Movement and displayed read-only Health Connect workouts separately from on-device activities.

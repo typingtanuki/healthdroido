@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     }
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
     private var wellnessWidgets = emptyList<HealthWidget>()
+    private var healthConnectWorkouts by mutableStateOf(emptyList<HealthConnectWorkoutSummary>())
     private var weatherSleepWidget = HealthWidget(
         "Weather + sleep · exploratory",
         null,
@@ -388,6 +389,7 @@ class MainActivity : ComponentActivity() {
                 },
                 medicationReminderNotificationsEnabled = MedicationReminderScheduler.notificationsEnabled(this),
                 onRequestMedicationNotifications = ::requestMedicationNotifications,
+                healthConnectWorkouts = healthConnectWorkouts,
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
                     activity.copy(
                         startLabel = Instant.ofEpochMilli(activity.startMillis)
@@ -658,6 +660,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun refreshData() {
         val client = healthClient ?: return
+        healthConnectWorkouts = emptyList()
         val granted = client.permissionController.getGrantedPermissions()
         permissionsGranted = permissionsByCategory.mapValues { (_, permissions) -> permissions.all { it in granted } }
         historyAccessAvailable = client.features.getFeatureStatus(
@@ -954,6 +957,26 @@ class MainActivity : ComponentActivity() {
         }
         val calorieMetrics = calories.map { record ->
             TimedWorkoutMetric(record.startTime, record.endTime, record.metadata.dataOrigin.packageName, record.energy.inKilocalories)
+        }
+        healthConnectWorkouts = sessions.map { session ->
+            val source = session.metadata.dataOrigin.packageName
+            val type = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
+                ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
+            HealthConnectWorkoutSummary(
+                id = "$source:${session.startTime}:${session.endTime}",
+                type = type,
+                title = session.title?.takeIf(String::isNotBlank),
+                startLabel = session.startTime.atZone(zone).format(timeFormat),
+                endLabel = session.endTime.atZone(zone).format(timeFormat),
+                durationMinutes = Duration.between(session.startTime, session.endTime).toMinutes(),
+                distanceKilometers = if (distancePermission in granted) {
+                    sessionMetricValue(session, sessions, distanceMetrics)?.div(1000)
+                } else null,
+                energyKilocalories = if (caloriePermission in granted) {
+                    sessionMetricValue(session, sessions, calorieMetrics)
+                } else null,
+                source = sourceLabel(source),
+            )
         }
         val shown = sessions.take(3)
         val details = shown.map { session ->

@@ -18,4 +18,4 @@ Restructure Settings into focused pages so related controls are easier to find.
 
 ## Implementation status
 
-Settings is divided into Permissions, Targets, Widgets, Tracking, and Weather pages. Existing values and permissions actions remain available; tracking controls and hourly weather collection settings now live in their respective pages, while Detected focuses on activity records. Android permission and notification states are shown with their current access status. The Android and desktop builds and available tests have been run for this change.
+Settings is divided into Permissions, Targets, Widgets, Tracking, and Weather pages. Existing values and permissions actions remain available; tracking controls and hourly weather collection settings now live in their respective pages, while Movement focuses on activity records. Android permission and notification states are shown with their current access status. The Android and desktop builds and available tests have been run for this change.
