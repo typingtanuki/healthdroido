@@ -75,4 +75,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added explicit current/past medication status and opt-in reminders from user-entered dates and times, with pause/edit/stop controls and lock-screen-private notifications.
 - Added JAHISTC07 import with printed-order reassembly for QR fragments split inside CSV records.
 - Added opt-in read-only loading of Health Connect medication requests and statements, with source and FHIR status kept separate from local use status.
-- Added an off-by-default Wellness music-listening tracker using active media metadata, with local daily duration and creator summaries.
+- Added an off-by-default Wellness media-listening tracker using active media metadata, with local daily duration and creator summaries.
+- Organized Android Settings into focused Permissions, Targets, Widgets, Tracking, and Weather pages.

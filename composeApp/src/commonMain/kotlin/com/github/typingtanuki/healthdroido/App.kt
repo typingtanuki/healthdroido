@@ -115,6 +115,22 @@ data class HealthWidget(
 )
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
+fun availableSettingsPages(
+    permissions: Boolean,
+    targets: Boolean,
+    widgets: Boolean,
+    tracking: Boolean,
+    weather: Boolean,
+    historyAccessAvailable: Boolean,
+    historyAccessGranted: Boolean,
+): List<String> = buildList {
+    if (permissions || historyAccessAvailable || historyAccessGranted) add("Permissions")
+    if (targets) add("Targets")
+    if (widgets) add("Widgets")
+    if (tracking) add("Tracking")
+    if (weather) add("Weather")
+}
+
 fun widgetKeysWithoutData(
     widgets: Map<HealthCategory, List<HealthWidget>>,
     wellnessAvailable: Boolean,
@@ -184,6 +200,10 @@ fun App(
     onHistoryDaysChanged: (Int) -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
     widgetVisibilitySettingsAvailable: Boolean = false,
+    permissionSettingsAvailable: Boolean = false,
+    trackingSettingsAvailable: Boolean = false,
+    weatherSettingsAvailable: Boolean = false,
+    locationPermissionGranted: Boolean = false,
     hiddenWidgetIds: Set<String> = emptySet(),
     onWidgetVisibilityChanged: (Set<String>) -> Unit = {},
     stepTarget: Long? = null,
@@ -281,7 +301,17 @@ fun App(
             }
             val activityTab = tabCategories.size
             val medicationTab = activityTab + 1
-            val settingsAvailable = stepTargetSettingsAvailable || widgetVisibilitySettingsAvailable || historyAccessAvailable || historyAccessGranted
+            val settingsPages = availableSettingsPages(
+                permissions = permissionSettingsAvailable,
+                targets = stepTargetSettingsAvailable,
+                widgets = widgetVisibilitySettingsAvailable,
+                tracking = trackingSettingsAvailable,
+                weather = weatherSettingsAvailable,
+                historyAccessAvailable = historyAccessAvailable,
+                historyAccessGranted = historyAccessGranted,
+            )
+            val settingsPage = rememberSaveable(settingsPages) { mutableStateOf(settingsPages.firstOrNull().orEmpty()) }
+            val settingsAvailable = settingsPages.isNotEmpty()
             val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -379,19 +409,8 @@ fun App(
                     style = MaterialTheme.typography.bodySmall,
                 )
                 WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = true }) { Text("Clear listening history") }
-                if (!wellnessUsageAccessGranted) {
-                    Button(
-                        onClick = onRequestUsageAccess,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                    ) { Text("Allow usage access") }
-                }
-                if (!wellnessNotificationAccessGranted) {
-                    Button(
-                        onClick = onRequestNotificationAccess,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                    ) { Text("Allow notification access") }
+                if (!wellnessUsageAccessGranted || !wellnessNotificationAccessGranted) {
+                    Text("Manage optional Wellness access in Settings → Permissions.", color = SecondaryText)
                 }
             }
             SwipeableTabPage(
@@ -404,67 +423,7 @@ fun App(
             ) {
                 if (selectedTab.intValue == activityTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
-                        Text("Tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                        Button(
-                            onClick = if (workoutActive) onEndWorkout else onStartWorkout,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                        ) {
-                            Text(if (workoutActive) "End workout recording" else "Start workout recording")
-                        }
-                        Text(
-                            if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
-                            else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
-                            color = SecondaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Button(
-                            onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                        ) {
-                            Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking")
-                        }
-                        Text(
-                            when {
-                                !locationTrackingEnabled -> "Tracking is off"
-                                locationTrackingRunning -> "Tracking is active"
-                                else -> "Tracking is starting or was stopped by Android"
-                            },
-                            color = PrimaryText,
-                        )
-                        Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
-                        Text("Weather", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
-                            Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
-                        }
-                        Text(
-                            "Optional: sends coordinates rounded to about 1 km to Open-Meteo once per hour while tracking. Weather is modeled; pressure uses a device barometer when available, otherwise the model estimate.",
-                            color = SecondaryText,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Text("Privacy and data", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                        Text(
-                            "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
-                            color = SecondaryText,
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        if (!notificationsEnabled) {
-                            Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
-                        }
-                        Button(
-                            onClick = onOpenBatterySettings,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                        ) {
-                            Text("App and battery settings")
-                        }
-                        WhiteTextButton(onClick = { clearTrackingDataRequested.value = true }) {
-                            Text("Clear saved location and activity data")
-                        }
-                        Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                        Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                         Button(
                             onClick = { openActivityEditor(null) },
                             modifier = Modifier.fillMaxWidth(),
@@ -684,106 +643,205 @@ fun App(
                         }
                     }
                 } else if (settingsAvailable && selectedTab.intValue == settingsTab) {
-                    Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
-                        if (healthConnectStatus == HealthConnectStatus.Available) {
-                            Text("Health data access", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                when {
-                                    historyAccessGranted -> "Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
-                                    historyAccessAvailable -> "Health Connect may limit access to older records; empty states can reflect that limit."
-                                    else -> "This Health Connect version cannot grant older-history access; older records may be unavailable."
-                                },
-                                color = SecondaryText,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                            if (historyAccessAvailable && !historyAccessGranted) {
-                                WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            settingsPages.forEach { page ->
+                                FilterChip(
+                                    selected = settingsPage.value == page,
+                                    onClick = { settingsPage.value = page },
+                                    label = { Text(page, maxLines = 1, softWrap = false) },
+                                )
                             }
                         }
-                        if (stepTargetSettingsAvailable) {
-                            Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
-                                color = SecondaryText,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                            OutlinedTextField(
-                                value = stepTargetInput.value,
-                                onValueChange = {
-                                    stepTargetInput.value = it
-                                    stepTargetError.value = null
-                                },
-                                label = { Text("Steps per day") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                            )
-                            Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                            stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
-                            stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            Button(
-                                onClick = {
-                                    val target = stepTargetInput.value.toLongOrNull()
-                                    if (target == null) {
-                                        stepTargetError.value = "Enter a whole-number target."
-                                    } else {
-                                        val error = validateStepTarget(target)
-                                        if (error == null) {
-                                            onStepTargetChanged(target)
-                                            stepTargetError.value = null
-                                        } else stepTargetError.value = error
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                            ) { Text("Save target") }
-                            WhiteTextButton(onClick = {
-                                onStepTargetChanged(null)
-                                stepTargetInput.value = ""
-                                stepTargetError.value = null
-                            }) { Text("Clear target") }
-                        }
-                        if (widgetVisibilitySettingsAvailable) {
-                            Text("Widget visibility", color = PrimaryText, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WhiteTextButton(
-                                    enabled = !metricsLoading && metricsLoadError == null,
-                                    onClick = {
-                                        onWidgetVisibilityChanged(
-                                            hiddenWidgetIds + widgetKeysWithoutData(widgets, wellnessAvailable, metricsLoading, metricsLoadError),
-                                        )
-                                    },
-                                ) { Text("Hide widgets without data") }
-                                WhiteTextButton(onClick = { onWidgetVisibilityChanged(emptySet()) }) { Text("Show all") }
-                            }
-                            LazyColumn(Modifier.weight(1f)) {
-                                HealthCategory.entries.forEach { categoryGroup ->
-                                    val entries = allWidgets.filter { it.first == categoryGroup }
-                                    if (entries.isNotEmpty()) {
-                                        item(key = "header:${categoryGroup.name}") {
+                        when (settingsPage.value) {
+                            "Permissions" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                if (healthConnectStatus == HealthConnectStatus.Available) {
+                                    HealthCategory.entries.filter { it != HealthCategory.Wellness && it != HealthCategory.Weather }.forEach { healthCategory ->
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                categoryGroup.title,
-                                                color = PrimaryText,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                                "${healthCategory.title}: ${if (permissionsGranted[healthCategory] == true) "allowed" else "not allowed"}",
+                                                color = SecondaryText,
+                                                modifier = Modifier.weight(1f),
                                             )
+                                            if (permissionsGranted[healthCategory] != true) {
+                                                WhiteTextButton(onClick = { onRequestPermissions(healthCategory) }) { Text("Allow") }
+                                            }
                                         }
-                                        items(entries, key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) }) { (widgetCategory, widget) ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(widget.title, color = PrimaryText, modifier = Modifier.weight(1f))
-                                                Switch(
-                                                    checked = widgetVisibilityKey(widgetCategory, widget) !in hiddenWidgetIds,
-                                                    onCheckedChange = { visible ->
-                                                        val key = widgetVisibilityKey(widgetCategory, widget)
-                                                        onWidgetVisibilityChanged(if (visible) hiddenWidgetIds - key else hiddenWidgetIds + key)
-                                                    },
-                                                )
+                                    }
+                                    Text(
+                                        "Exercise intensity: ${when { !activityIntensityFeatureAvailable -> "not supported"; activityIntensityPermissionGranted -> "allowed"; else -> "not allowed" }}",
+                                        color = SecondaryText,
+                                    )
+                                    if (activityIntensityFeatureAvailable && !activityIntensityPermissionGranted) {
+                                        WhiteTextButton(onClick = onRequestActivityIntensityPermission) { Text("Allow exercise intensity") }
+                                    }
+                                    Text(
+                                        when {
+                                            historyAccessGranted -> "Older Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
+                                            historyAccessAvailable -> "Health Connect may limit access to older records; empty states can reflect that limit."
+                                            else -> "This Health Connect version cannot grant older-history access; older records may be unavailable."
+                                        },
+                                        color = SecondaryText,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                    if (historyAccessAvailable && !historyAccessGranted) {
+                                        WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                                    }
+                                } else {
+                                    Text("Health Connect is not available. Install or update it to manage health-data permissions.", color = SecondaryText)
+                                }
+                                Text("Android access", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                Text("Location permission: ${if (locationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
+                                Text("Location permission is requested when you start tracking from the Tracking page.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                Text("Usage access: ${if (wellnessUsageAccessGranted) "allowed" else "not allowed"}", color = SecondaryText)
+                                if (!wellnessUsageAccessGranted) {
+                                    WhiteTextButton(onClick = onRequestUsageAccess) { Text("Allow usage access") }
+                                }
+                                Text("Notification access (counts and optional media tracking): ${if (wellnessNotificationAccessGranted) "allowed" else "not allowed"}", color = SecondaryText)
+                                if (!wellnessNotificationAccessGranted) {
+                                    WhiteTextButton(onClick = onRequestNotificationAccess) { Text("Allow notification access") }
+                                }
+                                Text("App notifications: ${if (notificationsEnabled) "enabled" else "disabled"}", color = SecondaryText)
+                                if (!notificationsEnabled) {
+                                    Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
+                                }
+                                Button(
+                                    onClick = onOpenBatterySettings,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) { Text("App and battery settings") }
+                            }
+                            "Targets" -> if (stepTargetSettingsAvailable) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                Text("Daily steps target", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Set a personal target for steps per day. It is stored on this device and is not medical advice.",
+                                    color = SecondaryText,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                OutlinedTextField(
+                                    value = stepTargetInput.value,
+                                    onValueChange = {
+                                        stepTargetInput.value = it
+                                        stepTargetError.value = null
+                                    },
+                                    label = { Text("Steps per day") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                )
+                                Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
+                                stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                Button(
+                                    onClick = {
+                                        val target = stepTargetInput.value.toLongOrNull()
+                                        if (target == null) {
+                                            stepTargetError.value = "Enter a whole-number target."
+                                        } else {
+                                            val error = validateStepTarget(target)
+                                            if (error == null) {
+                                                onStepTargetChanged(target)
+                                                stepTargetError.value = null
+                                            } else stepTargetError.value = error
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) { Text("Save target") }
+                                WhiteTextButton(onClick = {
+                                    onStepTargetChanged(null)
+                                    stepTargetInput.value = ""
+                                    stepTargetError.value = null
+                                }) { Text("Clear target") }
+                            }
+                            "Widgets" -> if (widgetVisibilitySettingsAvailable) Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                                Text("Widget visibility", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WhiteTextButton(
+                                        enabled = !metricsLoading && metricsLoadError == null,
+                                        onClick = {
+                                            onWidgetVisibilityChanged(
+                                                hiddenWidgetIds + widgetKeysWithoutData(widgets, wellnessAvailable, metricsLoading, metricsLoadError),
+                                            )
+                                        },
+                                    ) { Text("Hide widgets without data") }
+                                    WhiteTextButton(onClick = { onWidgetVisibilityChanged(emptySet()) }) { Text("Show all") }
+                                }
+                                LazyColumn(Modifier.weight(1f)) {
+                                    HealthCategory.entries.forEach { categoryGroup ->
+                                        val entries = allWidgets.filter { it.first == categoryGroup }
+                                        if (entries.isNotEmpty()) {
+                                            item(key = "header:${categoryGroup.name}") {
+                                                Text(categoryGroup.title, color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                                            }
+                                            items(entries, key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) }) { (widgetCategory, widget) ->
+                                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(widget.title, color = PrimaryText, modifier = Modifier.weight(1f))
+                                                    Switch(
+                                                        checked = widgetVisibilityKey(widgetCategory, widget) !in hiddenWidgetIds,
+                                                        onCheckedChange = { visible ->
+                                                            val key = widgetVisibilityKey(widgetCategory, widget)
+                                                            onWidgetVisibilityChanged(if (visible) hiddenWidgetIds - key else hiddenWidgetIds + key)
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
+                            }
+                            "Tracking" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                Text("Workout tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                Button(
+                                    onClick = if (workoutActive) onEndWorkout else onStartWorkout,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) { Text(if (workoutActive) "End workout recording" else "Start workout recording") }
+                                Text(
+                                    if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
+                                    else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text("Background tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                Button(
+                                    onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) { Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking") }
+                                Text(
+                                    when {
+                                        !locationTrackingEnabled -> "Tracking is off"
+                                        locationTrackingRunning -> "Tracking is active"
+                                        else -> "Tracking is starting or was stopped by Android"
+                                    },
+                                    color = PrimaryText,
+                                )
+                                Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                                Text("Privacy and data", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                Text(
+                                    "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",
+                                    color = SecondaryText,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                WhiteTextButton(onClick = { clearTrackingDataRequested.value = true }) { Text("Clear saved location and activity data") }
+                            }
+                            "Weather" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                Text("Weather context", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
+                                    Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
+                                }
+                                Text(
+                                    "Optional: sends coordinates rounded to about 1 km to Open-Meteo once per hour while tracking. Weather is modeled; pressure uses a device barometer when available, otherwise the model estimate.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
                             }
                         }
                     }

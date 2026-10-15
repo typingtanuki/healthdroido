@@ -462,6 +462,11 @@ class MainActivity : ComponentActivity() {
                 },
                 stepTargetSettingsAvailable = true,
                 widgetVisibilitySettingsAvailable = true,
+                permissionSettingsAvailable = true,
+                trackingSettingsAvailable = true,
+                weatherSettingsAvailable = true,
+                locationPermissionGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
                 hiddenWidgetIds = hiddenWidgetIds,
                 onWidgetVisibilityChanged = { hidden ->
                     hiddenWidgetIds = hidden
