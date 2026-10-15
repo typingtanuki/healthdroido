@@ -2,4 +2,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="location_tracking.xml" />
     <exclude domain="sharedpref" path="medication_notebook.xml" />
+    <exclude domain="sharedpref" path="music_listening.xml" />
 </full-backup-content>

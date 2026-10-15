@@ -3,9 +3,11 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="location_tracking.xml" />
         <exclude domain="sharedpref" path="medication_notebook.xml" />
+        <exclude domain="sharedpref" path="music_listening.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="location_tracking.xml" />
         <exclude domain="sharedpref" path="medication_notebook.xml" />
+        <exclude domain="sharedpref" path="music_listening.xml" />
     </device-transfer>
 </data-extraction-rules>

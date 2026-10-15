@@ -191,6 +191,9 @@ fun App(
     wellnessAvailable: Boolean = false,
     wellnessUsageAccessGranted: Boolean = false,
     wellnessNotificationAccessGranted: Boolean = false,
+    musicListeningEnabled: Boolean = false,
+    onMusicListeningEnabledChanged: (Boolean) -> Unit = {},
+    onClearMusicListeningData: () -> Unit = {},
     onRequestUsageAccess: () -> Unit = {},
     onRequestNotificationAccess: () -> Unit = {},
 ) {
@@ -252,6 +255,7 @@ fun App(
             val reminderTimes = rememberSaveable { mutableStateOf("") }
             val reminderError = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
+            val clearMusicListeningDataRequested = rememberSaveable { mutableStateOf(false) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
@@ -361,6 +365,20 @@ fun App(
                 }
             }
             if (category == HealthCategory.Wellness) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = musicListeningEnabled,
+                        enabled = wellnessNotificationAccessGranted || musicListeningEnabled,
+                        onCheckedChange = onMusicListeningEnabledChanged,
+                    )
+                }
+                Text(
+                    "Optional, on-device tracking of active music, podcast, and other media-player sessions. Uses playback state and creator metadata only; no audio is collected. Concurrent sessions may be counted as one. Creator percentages are shares of attributed listening time, not a wellness score.",
+                    color = SecondaryText,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = true }) { Text("Clear listening history") }
                 if (!wellnessUsageAccessGranted) {
                     Button(
                         onClick = onRequestUsageAccess,
@@ -1089,6 +1107,20 @@ fun App(
                         }) { Text("Save") }
                     },
                     dismissButton = { WhiteTextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
+                )
+            }
+            if (clearMusicListeningDataRequested.value) {
+                AlertDialog(
+                    onDismissRequest = { clearMusicListeningDataRequested.value = false },
+                    title = { Text("Clear listening history?") },
+                    text = { Text("This permanently deletes the locally stored listening totals for the last 30 days.") },
+                    confirmButton = {
+                        WhiteTextButton(onClick = {
+                            onClearMusicListeningData()
+                            clearMusicListeningDataRequested.value = false
+                        }) { Text("Clear history") }
+                    },
+                    dismissButton = { WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = false }) { Text("Cancel") } },
                 )
             }
             if (clearTrackingDataRequested.value) {

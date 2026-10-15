@@ -4,10 +4,17 @@ import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -41,6 +48,39 @@ object WellnessData {
         val notifications = if (notificationAccess) NotificationCountStore.today(context) else null
         val todayNoisyApps = if (notificationAccess) NotificationCountStore.apps(context, 1) else emptyList()
         val weeklyNoisyApps = if (notificationAccess) NotificationCountStore.apps(context, 7) else emptyList()
+        val musicEnabled = MusicListeningStore.isEnabled(context)
+        val musicTotals = MusicListeningStore.today(context)
+        val musicListening = HealthWidget(
+            title = "Media listening today",
+            value = if (musicEnabled) formatUsageDuration(musicTotals.totalMillis) else null,
+            supportingText = when {
+                !notificationAccess -> "Allow notification access to monitor active media sessions"
+                !musicEnabled -> "Turn on optional music listening tracking in Wellness"
+                musicTotals.totalMillis == 0L -> "No active playback time tracked today"
+                else -> "Active media-session time; missing creator metadata is not attributed"
+            },
+            hasPermission = true,
+            hasData = musicEnabled && musicTotals.totalMillis > 0L,
+        )
+        val creatorListening = HealthWidget(
+            title = "Top media creators today",
+            value = "Top ${minOf(musicTotals.creators.size, 5)}",
+            supportingText = when {
+                !notificationAccess -> "Allow notification access to monitor active media sessions"
+                !musicEnabled -> "Turn on optional music listening tracking in Wellness"
+                musicTotals.creators.isEmpty() -> "No creator metadata available for tracked playback"
+                else -> "Share of time with creator metadata; playback is not a wellness score"
+            },
+            hasPermission = true,
+            hasData = musicEnabled && musicTotals.creators.isNotEmpty(),
+            barItems = musicTotals.creators.take(5).map { creator ->
+                WellnessBarItem(
+                    creator.creator.name,
+                    "${formatUsageDuration(creator.durationMillis)} · ${if (musicTotals.attributedMillis > 0) creator.durationMillis * 100 / musicTotals.attributedMillis else 0}% of attributed time",
+                    wellnessBarFraction(creator.durationMillis, musicTotals.attributedMillis),
+                )
+            },
+        )
         val screenTime = HealthWidget(
             "Screen time today",
             appUsage.takeIf { usageAccess }?.sumOf { it.timeMillis }?.let(::formatUsageDuration),
@@ -80,6 +120,8 @@ object WellnessData {
             notificationWidget,
             topApps,
             weeklyScreenTime,
+            musicListening,
+            creatorListening,
             noisyAppsWidget(context, "Noisiest apps today", todayNoisyApps, notificationAccess),
             noisyAppsWidget(context, "Noisiest apps this week", weeklyNoisyApps, notificationAccess),
         )
@@ -194,7 +236,128 @@ private object NotificationCountStore {
 }
 
 class WellnessNotificationListener : NotificationListenerService() {
+    private val playbackAccumulator = MusicPlaybackAccumulator()
+    private val controllerCallbacks = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    @Volatile private var musicTrackingActive = false
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        currentInstance = this
+        mediaSessionManager = getSystemService(MediaSessionManager::class.java)
+        activeSessionsListener = MediaSessionManager.OnActiveSessionsChangedListener(::updateControllers)
+        if (MusicListeningStore.isEnabled(this)) startMusicTracking()
+    }
+
+    override fun onListenerDisconnected() {
+        stopMusicTracking()
+        currentInstance = null
+        super.onListenerDisconnected()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         NotificationCountStore.record(this, sbn.packageName, sbn.postTime)
+    }
+
+    private fun startMusicTracking() {
+        val manager = mediaSessionManager ?: return
+        val listener = activeSessionsListener ?: return
+        if (!MusicListeningStore.isEnabled(this) || musicTrackingActive) return
+        musicTrackingActive = true
+        runCatching {
+            manager.addOnActiveSessionsChangedListener(listener, ComponentName(this, WellnessNotificationListener::class.java))
+            updateControllers(manager.getActiveSessions(ComponentName(this, WellnessNotificationListener::class.java)))
+        }.onFailure {
+            runCatching { manager.removeOnActiveSessionsChangedListener(listener) }
+            musicTrackingActive = false
+            Log.w("WellnessMedia", "Couldn't monitor active media sessions", it)
+        }
+    }
+
+    private fun stopMusicTracking() {
+        if (!musicTrackingActive) return
+        val nowEpoch = System.currentTimeMillis()
+        val slice = playbackAccumulator.update(false, null, nowEpoch, SystemClock.elapsedRealtime())
+        slice?.let { MusicListeningStore.record(this, it) }
+        musicTrackingActive = false
+        activeSessionsListener?.let { listener ->
+            runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(listener) }
+        }
+        controllerCallbacks.values.forEach { (controller, callback) ->
+            runCatching { controller.unregisterCallback(callback) }
+        }
+        controllerCallbacks.clear()
+    }
+
+    private fun updateControllers(controllers: List<MediaController>?) {
+        if (!musicTrackingActive) return
+        val active = controllers.orEmpty()
+        val tokens = active.map { it.sessionToken }.toSet()
+        controllerCallbacks.keys.filterNot { it in tokens }.toList().forEach { token ->
+            controllerCallbacks.remove(token)?.let { (controller, callback) -> controller.unregisterCallback(callback) }
+        }
+        active.forEach { controller ->
+            if (controller.sessionToken !in controllerCallbacks) {
+                val callback = object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) = refreshActiveSessions()
+                    override fun onMetadataChanged(metadata: MediaMetadata?) = refreshActiveSessions()
+                    override fun onSessionDestroyed() = refreshActiveSessions()
+                }
+                controller.registerCallback(callback)
+                controllerCallbacks[controller.sessionToken] = controller to callback
+            }
+        }
+        // shortcut: count only the first reported player, so overlapping sessions may be undercounted; add per-session aggregation if device testing shows it matters.
+        val playingController = active.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val creator = playingController?.let(::creatorFor)
+        // shortcut: open intervals persist only on media-state changes, so a listener killed mid-play can lose its current interval; add checkpoints if device testing shows it matters.
+        val slice = playbackAccumulator.update(
+            playing = playingController != null,
+            creator = creator,
+            epochMillis = System.currentTimeMillis(),
+            elapsedMillis = SystemClock.elapsedRealtime(),
+        )
+        slice?.let { MusicListeningStore.record(this, it) }
+    }
+
+    private fun currentMusicSlice(): MusicListeningSlice? =
+        if (musicTrackingActive) playbackAccumulator.snapshot(SystemClock.elapsedRealtime()) else null
+
+    private fun refreshActiveSessions() {
+        runCatching { mediaSessionManager?.getActiveSessions(ComponentName(this, WellnessNotificationListener::class.java)) }
+            .onSuccess(::updateControllers)
+            .onFailure { Log.w("WellnessMedia", "Couldn't refresh active media sessions", it) }
+    }
+
+    private fun creatorFor(controller: MediaController): MusicCreator? {
+        val metadata = controller.metadata ?: return null
+        val name = sequenceOf(
+            metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            metadata.getString(MediaMetadata.METADATA_KEY_AUTHOR),
+            metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+        ).firstOrNull { !it.isNullOrBlank() }?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val id = name.lowercase()
+        return MusicCreator(id, name)
+    }
+
+    companion object {
+        @Volatile private var currentInstance: WellnessNotificationListener? = null
+
+        fun setMusicTrackingEnabled(context: Context, enabled: Boolean) {
+            if (!enabled) currentInstance?.stopMusicTracking()
+            MusicListeningStore.persistEnabled(context, enabled)
+            if (enabled) currentInstance?.startMusicTracking()
+        }
+
+        fun currentMusicSlice(): MusicListeningSlice? = currentInstance?.currentMusicSlice()
+
+        fun clearMusicHistory(context: Context) {
+            val wasTracking = currentInstance?.musicTrackingActive == true
+            if (wasTracking) currentInstance?.stopMusicTracking()
+            MusicListeningStore.clear(context)
+            if (wasTracking) currentInstance?.startMusicTracking()
+        }
     }
 }

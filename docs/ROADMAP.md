@@ -7,7 +7,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target.
 - Direct-record cards show source and last-modified time when available. Record-based HRV, oxygen-saturation, and respiratory-rate histories show source by interval; Health Connect aggregate histories disclose when per-interval attribution is unavailable.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
-- Android-only Wellness tab shows screen time and notification summaries with optional system access.
+- Android-only Wellness tab shows screen time and notification summaries with optional system access; opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - Android's お薬手帳 tab imports local JAHIS 2.6 prescription and OTC history, lets users explicitly mark records current or past, and supports opt-in reminders from user-entered schedules; memo-only payloads and real-world scanner compatibility remain under evaluation.
 

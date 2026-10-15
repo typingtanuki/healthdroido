@@ -472,6 +472,16 @@ class MainActivity : ComponentActivity() {
                 wellnessAvailable = true,
                 wellnessUsageAccessGranted = WellnessData.hasUsageAccess(this),
                 wellnessNotificationAccessGranted = WellnessData.hasNotificationAccess(this),
+                musicListeningEnabled = MusicListeningStore.isEnabled(this),
+                onMusicListeningEnabledChanged = {
+                    MusicListeningStore.setEnabled(this, it)
+                    refreshWellnessData()
+                    showApp()
+                },
+                onClearMusicListeningData = {
+                    WellnessNotificationListener.clearMusicHistory(this)
+                    refreshWellnessData()
+                },
                 onRequestUsageAccess = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
                 onRequestNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 onRequestHistoryAccess = {
