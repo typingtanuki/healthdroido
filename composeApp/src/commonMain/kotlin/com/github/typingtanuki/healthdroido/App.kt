@@ -112,7 +112,23 @@ data class HealthWidget(
     val weightTrend: WeightTrend? = null,
     val historySourcesAvailable: Boolean = false,
     val historySourceAttributionRelevant: Boolean = false,
+    val reviewNote: String? = null,
 )
+data class ReviewWidget(val category: HealthCategory, val widget: HealthWidget, val reason: String)
+
+fun collectReviewWidgets(
+    widgets: Map<HealthCategory, List<HealthWidget>>,
+    hiddenWidgetIds: Set<String>,
+    dataReady: Boolean,
+): List<ReviewWidget> = if (!dataReady) emptyList() else widgets.flatMap { (category, entries) ->
+    entries.mapNotNull { widget ->
+        val reason = widget.reviewNote?.takeIf { it.isNotBlank() }
+        if (widget.hasPermission && widget.hasData && widgetVisibilityKey(category, widget) !in hiddenWidgetIds && reason != null) {
+            ReviewWidget(category, widget, reason)
+        } else null
+    }
+}
+
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
 fun availableSettingsPages(
@@ -252,11 +268,14 @@ fun App(
                 }
             }
             val tabCategories = HealthCategory.entries.filter { wellnessAvailable || it != HealthCategory.Wellness }
-            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable) {
+            val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null)
+            val reviewTabVisible = reviewWidgets.isNotEmpty()
+            val reviewOffset = if (reviewTabVisible) 1 else 0
+            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible) {
                 mutableIntStateOf(
                     when {
-                        medicationTabRequest > 0 -> tabCategories.size + 1
-                        detectedTabRequest > 0 -> tabCategories.size
+                        medicationTabRequest > 0 -> tabCategories.size + reviewOffset + 1
+                        detectedTabRequest > 0 -> tabCategories.size + reviewOffset
                         else -> 0
                     },
                 )
@@ -300,7 +319,7 @@ fun App(
                 reminderTimes.value = plan?.times?.joinToString(", ").orEmpty()
                 reminderError.value = null
             }
-            val activityTab = tabCategories.size
+            val activityTab = tabCategories.size + reviewOffset
             val medicationTab = activityTab + 1
             val settingsPages = availableSettingsPages(
                 permissions = permissionSettingsAvailable,
@@ -318,10 +337,17 @@ fun App(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (reviewTabVisible) {
+                    FilterChip(
+                        selected = selectedTab.intValue == 0,
+                        onClick = { selectedTab.intValue = 0 },
+                        label = { Text("Review · ${reviewWidgets.size}", maxLines = 1, softWrap = false) },
+                    )
+                }
                 tabCategories.forEachIndexed { index, category ->
                     FilterChip(
-                        selected = selectedTab.intValue == index,
-                        onClick = { selectedTab.intValue = index },
+                        selected = selectedTab.intValue == index + reviewOffset,
+                        onClick = { selectedTab.intValue = index + reviewOffset },
                         label = { Text(category.title, maxLines = 1, softWrap = false) },
                     )
                 }
@@ -345,7 +371,7 @@ fun App(
                     )
                 }
             }
-            val category = tabCategories.getOrNull(selectedTab.intValue)
+            val category = tabCategories.getOrNull(selectedTab.intValue - reviewOffset)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val categoryWidgets = when {
                 category == HealthCategory.Wellness || category == HealthCategory.Weather -> currentWidgets
@@ -410,7 +436,38 @@ fun App(
                 onSelectedTabChange = { selectedTab.intValue = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                if (selectedTab.intValue == activityTab) {
+                if (reviewTabVisible && selectedTab.intValue == 0) {
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("For review", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Informational patterns in recent recorded data, not diagnoses or medical advice. Missing or incomplete data is not flagged.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(reviewWidgets, key = { widgetVisibilityKey(it.category, it.widget) }) { finding ->
+                                val widgetId = widgetVisibilityKey(finding.category, finding.widget)
+                                Card(
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { expandedWidgetId.value = widgetId },
+                                    colors = CardDefaults.cardColors(containerColor = CardGold),
+                                ) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("${finding.category.title} · ${finding.widget.title}", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                        Text(finding.widget.value ?: "No data", color = Gold, style = MaterialTheme.typography.headlineSmall)
+                                        Text(finding.reason, color = SecondaryText)
+                                        finding.widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                        Row {
+                                            WhiteTextButton(onClick = {
+                                                selectedTab.intValue = tabCategories.indexOf(finding.category) + reviewOffset
+                                            }) { Text("Open ${finding.category.title}") }
+                                            WhiteTextButton(onClick = { expandedWidgetId.value = widgetId }) { Text("Details") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedTab.intValue == activityTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                         Button(
@@ -1086,7 +1143,9 @@ fun App(
                     }
                 }
             }
-            val expandedWidget = categoryWidgets.firstOrNull { "${category?.name}:${it.title}" == expandedWidgetId.value }
+            val expandedWidget = allWidgets.firstOrNull { (widgetCategory, widget) ->
+                widgetVisibilityKey(widgetCategory, widget) == expandedWidgetId.value
+            }?.second
             expandedWidget?.let { widget ->
                 AlertDialog(
                     onDismissRequest = { expandedWidgetId.value = null },

@@ -1222,9 +1222,13 @@ class MainActivity : ComponentActivity() {
             client, type,
             TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
         )
-        val daily = records.mapNotNull { record ->
-            measurement(record).let { (time, value) -> time.atZone(zone).toLocalDate() to value }
-        }.groupBy({ it.first }, { it.second }).mapValues { (_, values) -> meanPositiveMeasurements(values) }
+        val measurementsByDay = records.mapNotNull { record ->
+            measurement(record).let { (time, value) ->
+                value.takeIf { it.isFinite() && it > 0.0 }?.let { time.atZone(zone).toLocalDate() to it }
+            }
+        }.groupBy({ it.first }, { it.second })
+        val daily = measurementsByDay.mapValues { (_, values) -> meanPositiveMeasurements(values) }
+        val currentReadings = measurementsByDay[today]?.size ?: 0
         val result = compareWithPersonalBaseline(true, daily[today], (1L..30L).mapNotNull { offset ->
             val day = today.minusDays(offset)
             daily[day]?.let { day to it }
@@ -1242,6 +1246,12 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect",
             hasData = daily[today] != null,
+            reviewNote = comparison?.takeIf {
+                title == "HRV baseline" && hrvNeedsReview(it.current, it.median, result.baselineDays, currentReadings)
+            }?.let {
+                val deviation = if (it.current < it.median) "at least 50% below" else "at least 50% above"
+                "Today's daily mean is $deviation the previous 30-day median (${"%.1f".format(it.median)} ms; ${result.baselineDays}/30 measured days, $currentReadings readings today). Informational only."
+            },
             atAGlanceText = comparison?.let {
                 "Today ${"%.1f".format(it.current)} $unit vs median ${"%.1f".format(it.median)} $unit · ${it.baselineDays}/30 days"
             } ?: daily[today]?.let {
@@ -1363,6 +1373,9 @@ class MainActivity : ComponentActivity() {
             },
             true,
             source = "Health Connect",
+            reviewNote = if (sleepNeedsReview(recent, previous)) {
+                "Sleep averaged at least 2 h/night below the preceding week (${recent!!.recordedNights}/7 and ${previous!!.recordedNights}/7 nights recorded). Informational only."
+            } else null,
             atAGlanceText = if (recent != null && previous != null) {
                 "${"%.1f".format(recent.averageHours)} vs ${"%.1f".format(previous.averageHours)} h/night · ${recent.recordedNights}/7 + ${previous.recordedNights}/7 nights"
             } else {

@@ -81,3 +81,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Wellness notification counts now exclude notifications ranked as ambient/silent.
 - Activity detection now rechecks the location buffer on every accepted fix instead of throttling analysis to hourly.
 - Moved the optional active-media tracking switch to Settings → Permissions.
+- Added a conditional Review tab for substantial, well-covered personal sleep and HRV changes, with links to their supporting widgets.
