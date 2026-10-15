@@ -78,3 +78,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added an off-by-default Wellness media-listening tracker using active media metadata, with local daily duration and creator summaries.
 - Organized Android Settings into focused Permissions, Targets, Widgets, Tracking, and Weather pages.
 - Renamed Detected to Movement and displayed read-only Health Connect workouts separately from on-device activities.
+- Wellness notification counts now exclude notifications ranked as ambient/silent.

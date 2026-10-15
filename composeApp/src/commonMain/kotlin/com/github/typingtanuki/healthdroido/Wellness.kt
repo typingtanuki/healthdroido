@@ -3,6 +3,8 @@ package com.github.typingtanuki.healthdroido
 data class AppUsageSummary(val packageName: String, val timeMillis: Long)
 data class AppCountSummary(val packageName: String, val count: Int)
 
+fun shouldCountNotification(isAmbient: Boolean): Boolean = !isAmbient
+
 fun wellnessBarFraction(value: Long, total: Long): Float =
     if (total <= 0L) 0f else (value.toDouble() / total).toFloat().coerceIn(0f, 1f)
 

@@ -90,7 +90,7 @@ object WellnessData {
         val notificationWidget = HealthWidget(
             "Notifications today",
             notifications?.let { "$it notifications" },
-            if (notificationAccess) "Posts counted while access is enabled" else "Allow notification access to count new posts",
+            if (notificationAccess) "Non-silent posts counted while access is enabled" else "Allow notification access to count non-silent posts",
             notificationAccess,
         )
         val topApps = HealthWidget(
@@ -256,8 +256,11 @@ class WellnessNotificationListener : NotificationListenerService() {
         super.onListenerDisconnected()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        NotificationCountStore.record(this, sbn.packageName, sbn.postTime)
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        val ranking = Ranking()
+        if (rankingMap.getRanking(sbn.key, ranking) && shouldCountNotification(ranking.isAmbient)) {
+            NotificationCountStore.record(this, sbn.packageName, sbn.postTime)
+        }
     }
 
     private fun startMusicTracking() {

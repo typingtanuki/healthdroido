@@ -35,6 +35,12 @@ class WellnessSummaryTest {
     }
 
     @Test
+    fun skipsAmbientNotifications() {
+        assertEquals(false, shouldCountNotification(isAmbient = true))
+        assertEquals(true, shouldCountNotification(isAmbient = false))
+    }
+
+    @Test
     fun aggregatesNotificationCountsPerAppAndOrdersByCount() {
         assertEquals(
             listOf(AppCountSummary("app.a", 7), AppCountSummary("app.b", 4)),
