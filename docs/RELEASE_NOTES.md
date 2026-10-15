@@ -79,3 +79,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Organized Android Settings into focused Permissions, Targets, Widgets, Tracking, and Weather pages.
 - Renamed Detected to Movement and displayed read-only Health Connect workouts separately from on-device activities.
 - Wellness notification counts now exclude notifications ranked as ambient/silent.
+- Activity detection now rechecks the location buffer on every accepted fix instead of throttling analysis to hourly.

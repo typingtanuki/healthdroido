@@ -6,6 +6,18 @@ import kotlin.test.assertTrue
 
 class AutoActivityTest {
     @Test
+    fun detectsMultiKilometerWalkWithFiveMinuteLocationSamples() {
+        val points = (0..7).map { index ->
+            TrackPoint(index * 0.00386, 0.0, index * 5 * 60_000L)
+        }
+
+        val activity = detectFinishedActivities(points, nowMillis = 65 * 60_000L).single()
+
+        assertEquals("Walk", activity.type)
+        assertTrue(activity.distanceMeters >= 3_000.0)
+    }
+
+    @Test
     fun detectsMovingSegmentOnlyAfterThirtyMinuteStop() {
         val points = (0..11).map { index ->
             TrackPoint(index * 0.0003, 0.0, index * 5 * 60_000L, index * 4.0)

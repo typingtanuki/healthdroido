@@ -120,7 +120,6 @@ object LocationTrackingStore {
         val prefs = prefs(context)
         val editor = prefs.edit()
             .putString(ACTIVITIES_KEY, serializeActivities(activities))
-            .putLong(LAST_ANALYSIS_KEY, 0L)
         if (pointsForActivities.isNotEmpty()) {
             editor.putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points(context), pointsForActivities)))
         }
@@ -231,7 +230,6 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun analyzeBuffer(now: Long, bufferedPoints: List<TrackPoint>? = null) {
         val prefs = LocationTrackingStore.prefs(this)
-        if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) < 60 * 60_000L) return
         val points = (bufferedPoints ?: LocationTrackingStore.points(this))
             .filter { now - it.timeMillis in 0..86_400_000 }
             .sortedBy { it.timeMillis }
@@ -239,11 +237,12 @@ class LocationTrackingService : Service(), LocationListener {
         val existing = LocationTrackingStore.activities(this)
         val known = existing.mapTo(mutableSetOf()) { it.id }
         val additions = detections.filterNot { it.id in known }
-        val editor = prefs.edit()
-            .putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points, detections)))
-            .putLong(LAST_ANALYSIS_KEY, now)
-        if (additions.isNotEmpty()) editor.putString(ACTIVITIES_KEY, serializeActivities(existing + additions))
-        editor.apply()
+        if (detections.isNotEmpty()) {
+            prefs.edit().putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points, detections))).apply()
+        }
+        if (additions.isNotEmpty()) {
+            prefs.edit().putString(ACTIVITIES_KEY, serializeActivities(existing + additions)).apply()
+        }
         additions.forEach(::notifyActivityDetected)
     }
 
