@@ -186,6 +186,12 @@ class MainActivity : ComponentActivity() {
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         ) startLocationTracking() else showApp()
     }
+    private val settingsLocationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { showApp() }
+    private val cameraPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { showApp() }
 
     private fun requestTrackingPermission(workout: Boolean) {
         pendingWorkoutStart = workout
@@ -469,6 +475,20 @@ class MainActivity : ComponentActivity() {
                 weatherSettingsAvailable = true,
                 locationPermissionGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+                cameraPermissionGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+                onRequestLocationPermission = {
+                    if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+                        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                    ) settingsLocationPermissionRequest.launch(arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ))
+                },
+                onRequestCameraPermission = {
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        cameraPermissionRequest.launch(Manifest.permission.CAMERA)
+                    }
+                },
                 hiddenWidgetIds = hiddenWidgetIds,
                 onWidgetVisibilityChanged = { hidden ->
                     hiddenWidgetIds = hidden

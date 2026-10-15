@@ -91,3 +91,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Medication reminders can now be delivered up to 24 hours late when still within the configured course dates.
 - Reboot and time-change recovery now delivers eligible missed medication reminders once before restoring future alarms.
 - Excluded local Wellness notification history from Android cloud backup and device transfer.
+- Centralized location and camera permission status and actions in Settings → Permissions.

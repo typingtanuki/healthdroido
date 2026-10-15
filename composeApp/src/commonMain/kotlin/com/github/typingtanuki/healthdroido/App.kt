@@ -221,6 +221,9 @@ fun App(
     trackingSettingsAvailable: Boolean = false,
     weatherSettingsAvailable: Boolean = false,
     locationPermissionGranted: Boolean = false,
+    cameraPermissionGranted: Boolean = false,
+    onRequestLocationPermission: () -> Unit = {},
+    onRequestCameraPermission: () -> Unit = {},
     hiddenWidgetIds: Set<String> = emptySet(),
     onWidgetVisibilityChanged: (Set<String>) -> Unit = {},
     stepTarget: Long? = null,
@@ -781,8 +784,15 @@ fun App(
                                     Text("Health Connect is not available. Install or update it to manage health-data permissions.", color = SecondaryText)
                                 }
                                 Text("Android access", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-                                Text("Location permission: ${if (locationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
-                                Text("Location permission is requested when you start tracking from the Tracking page.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Location access for tracking and weather: ${if (locationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
+                                    if (!locationPermissionGranted) WhiteTextButton(onClick = onRequestLocationPermission) { Text("Allow") }
+                                }
+                                Text("Location is requested only when you choose to allow it or start tracking.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Camera access: ${if (cameraPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
+                                    if (!cameraPermissionGranted) WhiteTextButton(onClick = onRequestCameraPermission) { Text("Allow") }
+                                }
                                 Text("Usage access: ${if (wellnessUsageAccessGranted) "allowed" else "not allowed"}", color = SecondaryText)
                                 if (!wellnessUsageAccessGranted) {
                                     WhiteTextButton(onClick = onRequestUsageAccess) { Text("Allow usage access") }
@@ -807,7 +817,8 @@ fun App(
                                 )
                                 Text("App notifications: ${if (notificationsEnabled) "enabled" else "disabled"}", color = SecondaryText)
                                 if (!notificationsEnabled) {
-                                    Text("Enable notifications in app settings to receive activity alerts.", color = SecondaryText)
+                                    Text("Enable notifications in app settings to receive activity alerts and medication reminders.", color = SecondaryText)
+                                    WhiteTextButton(onClick = onRequestMedicationNotifications) { Text("Open notification settings") }
                                 }
                                 Button(
                                     onClick = onOpenBatterySettings,

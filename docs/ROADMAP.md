@@ -28,6 +28,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Local data corruption recovery](tasks/local-data-corruption-recovery.md)
 - [Missed medication reminders](tasks/missed-medication-reminders.md)
 - [Recover missed reminders after reboot](tasks/recover-missed-reminders-after-reboot.md)
+- [Settings permission consolidation](tasks/settings-permission-consolidation.md)
 - [Tracking service state](tasks/tracking-service-state.md)
 
 ## Product guardrails
