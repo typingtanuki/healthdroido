@@ -34,4 +34,5 @@ dependencies {
     implementation(project(":composeApp"))
     implementation(libs.activity.compose)
     testImplementation(kotlin("test-junit"))
+    testImplementation(libs.zxing.core)
 }

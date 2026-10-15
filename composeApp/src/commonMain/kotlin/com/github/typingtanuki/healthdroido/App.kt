@@ -156,6 +156,7 @@ fun App(
     medicationNotebookAvailable: Boolean = false,
     medicationEntries: List<MedicationEntry> = emptyList(),
     medicationScanMessage: String? = null,
+    medicationQrPartsPending: Int = 0,
     onScanMedicationNotebook: () -> Unit = {},
     onDeleteMedicationEntry: (String) -> Unit = {},
     onUpdateMedicationEntry: (MedicationEntry) -> Unit = {},
@@ -504,7 +505,10 @@ fun App(
                             onClick = onScanMedicationNotebook,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                        ) { Text("Scan JAHIS medication QR") }
+                        ) { Text(if (medicationQrPartsPending > 0) "Scan next QR part" else "Scan JAHIS medication QR") }
+                        if (medicationQrPartsPending > 0) {
+                            Text("Scan any remaining QR symbols; split data is combined when complete.", color = SecondaryText)
+                        }
                         medicationScanMessage?.let { Text(it, color = SecondaryText) }
                         if (medicationEntries.isEmpty()) {
                             Text("No medication records imported", color = SecondaryText)

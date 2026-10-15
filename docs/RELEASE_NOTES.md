@@ -71,5 +71,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Reviewed dashboard card content and kept chart, summary, and provenance details where each adds distinct context.
 - History details now show known per-interval sources for record-based vitals and disclose when aggregate histories cannot attribute sources.
 - Grouped widget visibility switches by dashboard category in Settings.
-- Added local JAHIS 2.6 prescription and OTC QR import with split-code assembly, Shift-JIS decoding, and duplicate-scan protection.
+- Added local JAHIS 2.6 prescription and OTC QR import with an on-device CameraX/ZXing scanner that captures multiple visible parts, supports Shift-JIS, and avoids automatic zoom.
 - Added explicit current/past medication status and opt-in reminders from user-entered dates and times, with pause/edit/stop controls and lock-screen-private notifications.

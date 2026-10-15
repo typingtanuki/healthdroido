@@ -23,7 +23,10 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.health.connect)
             implementation(libs.activity.compose)
-            implementation(libs.play.services.code.scanner)
+            implementation(libs.camera.camera2)
+            implementation(libs.camera.lifecycle)
+            implementation(libs.camera.view)
+            implementation(libs.zxing.core)
         }
         commonMain.dependencies {
             implementation(compose.runtime)

@@ -51,9 +51,6 @@ import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -156,6 +153,14 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         medicationNotificationPermissionDenied = !granted
         showApp()
+    }
+    private val medicationQrScannerRequest = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val payloads = result.data?.getStringArrayListExtra(MedicationQrScannerActivity.EXTRA_PAYLOADS).orEmpty()
+            handleMedicationQrPayloads(payloads)
+        }
     }
 
     private val locationPermissionRequest = registerForActivityResult(
@@ -326,6 +331,7 @@ class MainActivity : ComponentActivity() {
                 medicationNotebookAvailable = true,
                 medicationEntries = MedicationNotebookStore.entries(this),
                 medicationScanMessage = medicationScanMessage,
+                medicationQrPartsPending = pendingMedicationQrPayloads.size,
                 onScanMedicationNotebook = ::scanMedicationNotebook,
                 onDeleteMedicationEntry = { id ->
                     val entry = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
@@ -501,43 +507,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMedicationNotebook() {
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .build()
-        GmsBarcodeScanning.getClient(this, options).startScan()
-            .addOnSuccessListener { barcode ->
-                val payload = decodeJahisQrPayload(barcode.rawValue, barcode.rawBytes)
-                if (payload == null) {
-                    pendingMedicationQrPayloads.clear()
-                    medicationScanMessage = "The QR code text could not be decoded."
-                } else {
-                    when (val result = parseMedicationQrPayloads(pendingMedicationQrPayloads + payload)) {
-                        is MedicationQrParseResult.Complete -> {
-                            val added = MedicationNotebookStore.import(this, result.entries)
-                            pendingMedicationQrPayloads.clear()
-                            medicationScanMessage = when (added) {
-                                null -> "Saved medication data could not be read; the scan was not imported."
-                                0 -> "These medication records were already imported."
-                                else -> "Imported $added medication record${if (added == 1) "" else "s"}."
-                            }
-                        }
-                        is MedicationQrParseResult.NeedsMoreParts -> {
-                            pendingMedicationQrPayloads += payload
-                            medicationScanMessage = "Scanned ${result.received} of ${result.expected} data parts. Scan the remaining QR part(s) to import."
-                        }
-                        is MedicationQrParseResult.Invalid -> {
-                            pendingMedicationQrPayloads.clear()
-                            medicationScanMessage = result.message
-                        }
-                    }
-                }
-                showApp()
-            }
-            .addOnFailureListener { error ->
+        medicationQrScannerRequest.launch(Intent(this, MedicationQrScannerActivity::class.java))
+    }
+
+    private fun handleMedicationQrPayloads(scanned: List<String>) {
+        val combined = (pendingMedicationQrPayloads + scanned).distinct()
+        when (val result = parseMedicationQrPayloads(combined)) {
+            is MedicationQrParseResult.Complete -> {
+                val added = MedicationNotebookStore.import(this, result.entries)
                 pendingMedicationQrPayloads.clear()
-                medicationScanMessage = "QR scanning failed: ${error.localizedMessage ?: "scanner unavailable"}"
-                showApp()
+                medicationScanMessage = when (added) {
+                    null -> "Saved medication data could not be read; the scan was not imported."
+                    0 -> "These medication records were already imported."
+                    else -> "Imported $added medication record${if (added == 1) "" else "s"}."
+                }
             }
+            is MedicationQrParseResult.NeedsMoreParts -> {
+                pendingMedicationQrPayloads.clear()
+                pendingMedicationQrPayloads.addAll(combined)
+                medicationScanMessage = "Captured ${result.received} of ${result.expected} QR parts. Scan the remaining part(s) to import."
+            }
+            is MedicationQrParseResult.Invalid -> {
+                pendingMedicationQrPayloads.clear()
+                medicationScanMessage = result.message
+            }
+        }
+        showApp()
     }
 
     private val activityEditTimeFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
