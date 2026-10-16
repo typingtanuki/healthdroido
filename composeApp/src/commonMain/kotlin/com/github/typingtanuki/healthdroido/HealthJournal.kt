@@ -13,9 +13,12 @@ enum class JournalPeriod(val title: String) {
 }
 
 data class JournalMetricSummary(val minimum: Double, val average: Double, val maximum: Double)
-data class JournalLine(val text: String)
+data class JournalLine(val text: String, val category: HealthCategory? = null, val widgetTitle: String? = null)
 data class JournalChunk(val period: JournalPeriod, val lines: List<JournalLine>)
 data class JournalDay(val date: LocalDate, val chunks: List<JournalChunk>)
+
+fun journalDetailWidget(widgets: List<Pair<HealthCategory, HealthWidget>>, line: JournalLine): Pair<HealthCategory, HealthWidget>? =
+    line.widgetTitle?.let { title -> widgets.firstOrNull { it.first == line.category && it.second.title == title } }
 
 fun journalPeriod(time: LocalTime): JournalPeriod = when {
     time < LocalTime.of(6, 0) || time >= LocalTime.of(20, 0) -> JournalPeriod.Night

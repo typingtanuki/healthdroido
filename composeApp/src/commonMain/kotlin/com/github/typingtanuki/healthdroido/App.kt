@@ -508,7 +508,14 @@ fun App(
                                             day.chunks.forEach { chunk ->
                                                 Text(chunk.period.title, color = Gold, style = MaterialTheme.typography.labelLarge)
                                                 chunk.lines.forEach { line ->
-                                                    Text(line.text, color = PrimaryText, modifier = Modifier.padding(vertical = 3.dp))
+                                                    val target = journalDetailWidget(allWidgets, line)
+                                                    Text(
+                                                        line.text,
+                                                        color = if (target != null) PrimaryText else SecondaryText,
+                                                        modifier = if (target != null) Modifier.fillMaxWidth().clickable {
+                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                        }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
+                                                    )
                                                 }
                                             }
                                         }

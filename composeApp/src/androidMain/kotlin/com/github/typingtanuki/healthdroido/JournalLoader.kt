@@ -77,8 +77,8 @@ internal suspend fun loadHealthJournalWeek(
                     values[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { byMetric.merge("floors", it, Double::plus) }
                 }
                 totals[period]?.let { values ->
-                    values["steps"]?.let { add(date, period, JournalLine("Steps · ${it.toLong()}")) }
-                    values["floors"]?.let { add(date, period, JournalLine("Floors climbed · ${"%.1f".format(it)}")) }
+                    values["steps"]?.let { add(date, period, JournalLine("Steps · ${it.toLong()}", HealthCategory.Activity, "Steps today")) }
+                    values["floors"]?.let { add(date, period, JournalLine("Floors climbed · ${"%.1f".format(it)}", HealthCategory.Activity, "Floors climbed")) }
                 }
             }
         }
@@ -109,7 +109,7 @@ internal suspend fun loadHealthJournalWeek(
         val unit = when (name) { "Heart rate" -> "bpm"; "Respiratory rate" -> "breaths/min"; else -> "%" }
         val precision = if (name == "Respiratory rate") 1 else 0
         val stats = listOf(summary.minimum, summary.average, summary.maximum).joinToString(" / ") { "${"%.${precision}f".format(it)} $unit" }
-        add(date, period, JournalLine("$name · min / avg / max: $stats"))
+        add(date, period, JournalLine("$name · min / avg / max: $stats", HealthCategory.Vitals, name))
     }
     weatherSamples.filter { it.timeMillis >= rangeStart.toEpochMilli() && it.timeMillis < rangeEnd.toEpochMilli() }
         .filter { it.temperatureC != null || it.pressureHpa != null || it.weatherCode != null }
@@ -123,7 +123,7 @@ internal suspend fun loadHealthJournalWeek(
                 sample.temperatureC?.let { "${"%.1f".format(it)} °C" },
                 sample.pressureHpa?.let { "${"%.1f".format(it)} hPa${if (sample.pressureIsDeviceMeasured) " · device" else " · modeled"}" },
             ).joinToString(" · ")
-            add(bucket.first, bucket.second, JournalLine("Weather · $detail"))
+            add(bucket.first, bucket.second, JournalLine("Weather · $detail", HealthCategory.Weather, "Current conditions"))
         }
     medications.forEach { entry ->
         dates.forEach { date ->

@@ -95,3 +95,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added left/right swipe navigation between Settings subpages.
 - Added activity detail dialogs with available local speed and altitude graphs.
 - Added a week-paged health journal with local-time day parts, available Health Connect and on-device data, and scheduled medication entries.
+- Journal metric values now open the matching existing detail popup in place without leaving the selected week.

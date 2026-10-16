@@ -42,6 +42,15 @@ class HealthJournalTest {
     }
 
     @Test
+    fun journalValueResolvesOnlyItsMatchingDashboardDetail() {
+        val widget = HealthCategory.Vitals to HealthWidget("Heart rate", "72 bpm", null, true)
+        val line = JournalLine("Heart rate · min / avg / max", HealthCategory.Vitals, "Heart rate")
+        assertEquals(widget, journalDetailWidget(listOf(widget), line))
+        assertNull(journalDetailWidget(listOf(widget), line.copy(category = HealthCategory.Body)))
+        assertNull(journalDetailWidget(listOf(widget), JournalLine("Activity summary")))
+    }
+
+    @Test
     fun journalIncludesOnlyScheduledOccurrencesOnEligibleDates() {
         val entry = MedicationEntry(
             id = "med",
