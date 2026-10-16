@@ -9,58 +9,21 @@ import kotlin.test.assertNull
 
 class HealthJournalTest {
     @Test
-    fun dayPartsAreDisplayedMostRecentFirst() {
-        assertEquals(
-            listOf(JournalPeriod.Night, JournalPeriod.Afternoon, JournalPeriod.Midday, JournalPeriod.Morning),
-            JournalPeriod.entries,
-        )
-    }
-
-    @Test
-    fun dayPartsCoverEveryLocalHourAtTheirBoundaries() {
-        assertEquals(JournalPeriod.Night, journalPeriod(LocalTime.MIDNIGHT))
-        assertEquals(JournalPeriod.Night, journalPeriod(LocalTime.of(5, 59)))
-        assertEquals(LocalDate.parse("2025-03-03"), journalBucketDate(LocalDate.parse("2025-03-04"), LocalTime.of(5, 59)))
-        assertEquals(LocalDate.parse("2025-03-04"), journalBucketDate(LocalDate.parse("2025-03-04"), LocalTime.of(6, 0)))
-        assertEquals(JournalPeriod.Morning, journalPeriod(LocalTime.of(6, 0)))
-        assertEquals(JournalPeriod.Morning, journalPeriod(LocalTime.of(11, 59)))
-        assertEquals(JournalPeriod.Midday, journalPeriod(LocalTime.NOON))
-        assertEquals(JournalPeriod.Midday, journalPeriod(LocalTime.of(14, 59)))
-        assertEquals(JournalPeriod.Afternoon, journalPeriod(LocalTime.of(15, 0)))
-        assertEquals(JournalPeriod.Afternoon, journalPeriod(LocalTime.of(19, 59)))
-        assertEquals(JournalPeriod.Night, journalPeriod(LocalTime.of(20, 0)))
-    }
-
-    @Test
-    fun weekDatesAreNewestFirstAndNightHandlesDstDay() {
-        val week = journalWeekDates(LocalDate.parse("2025-03-03"))
-        assertEquals(LocalDate.parse("2025-03-09"), week.first())
-        assertEquals(LocalDate.parse("2025-03-03"), week.last())
-        val night = journalPeriodIntervals(LocalDate.parse("2025-03-08"), JournalPeriod.Night, ZoneId.of("America/New_York"))
-        assertEquals(1, night.size)
-        assertEquals(9 * 60 * 60, night.sumOf { java.time.Duration.between(it.first, it.second).seconds })
-    }
-
-    @Test
-    fun sleepIsAllocatedToLocalPartsWithoutDoubleCountingOverlaps() {
+    fun journalDaysAreLocalCalendarDaysWithHourlySparklineSlices() {
         val date = LocalDate.parse("2025-03-04")
-        val zone = ZoneId.of("UTC")
-        val sessions = listOf(
-            java.time.Instant.parse("2025-03-04T00:30:00Z") to java.time.Instant.parse("2025-03-04T02:00:00Z"),
-            java.time.Instant.parse("2025-03-04T01:00:00Z") to java.time.Instant.parse("2025-03-04T03:00:00Z"),
-            java.time.Instant.parse("2025-03-04T20:00:00Z") to java.time.Instant.parse("2025-03-04T21:30:00Z"),
-        )
-        assertEquals(90, journalSleepMinutes(sessions, date, JournalPeriod.Night, zone))
-        assertEquals(0, journalSleepMinutes(sessions, date, JournalPeriod.Morning, zone))
-        assertEquals(150, journalSleepMinutes(sessions, date.minusDays(1), JournalPeriod.Night, zone))
+        val slices = journalTimeSlices(date, ZoneId.of("UTC"))
+        assertEquals(24, slices.size)
+        assertEquals(date.atStartOfDay(ZoneId.of("UTC")).toInstant(), slices.first().first)
+        assertEquals(date.plusDays(1).atStartOfDay(ZoneId.of("UTC")).toInstant(), slices.last().second)
+        assertEquals(LocalDate.parse("2025-03-09"), journalWeekDates(LocalDate.parse("2025-03-03")).first())
+        assertEquals(LocalDate.parse("2025-03-03"), journalWeekDates(LocalDate.parse("2025-03-03")).last())
     }
 
     @Test
-    fun journalSparklinesUseHourlyPointsAcrossDstAndPreserveGaps() {
-        val date = LocalDate.parse("2025-03-08")
-        val slices = journalTimeSlices(date, JournalPeriod.Night, ZoneId.of("America/New_York"))
-        assertEquals(9, slices.size)
-        assertEquals(9 * 60 * 60, slices.sumOf { java.time.Duration.between(it.first, it.second).seconds })
+    fun journalDaySlicesFollowDaylightSavingChangesAndPreserveGaps() {
+        val zone = ZoneId.of("America/New_York")
+        assertEquals(23, journalTimeSlices(LocalDate.parse("2025-03-09"), zone).size)
+        assertEquals(25, journalTimeSlices(LocalDate.parse("2025-11-02"), zone).size)
         val first = JournalSparklinePoint(1.0, 1.0, 1.0)
         val last = JournalSparklinePoint(3.0, 3.0, 3.0)
         assertEquals(listOf(first, null, last), journalSparklineValues(listOf(first, null, last)))
@@ -68,23 +31,18 @@ class HealthJournalTest {
     }
 
     @Test
-    fun sleepBeforeSixBelongsToThePreviousNight() {
-        val date = LocalDate.parse("2026-10-02")
-        val sessions = listOf(
-            java.time.Instant.parse("2026-10-02T01:00:00Z") to java.time.Instant.parse("2026-10-02T04:00:00Z"),
-        )
-        assertEquals(180, journalSleepMinutes(sessions, date.minusDays(1), JournalPeriod.Night, ZoneId.of("UTC")))
-        assertEquals(0, journalSleepMinutes(sessions, date, JournalPeriod.Night, ZoneId.of("UTC")))
+    fun cumulativeActivitySparklinesStartAtZeroAndCarryValuesAcrossMissingBins() {
+        val points = journalCumulativeSparkline(listOf(null, 120.0, null, 45.0))!!
+        assertEquals(listOf(0.0, 120.0, 120.0, 165.0), points.map { it.average })
+        assertEquals(null, journalCumulativeSparkline(listOf(null, null)))
+        assertEquals(listOf(0.0, 0.0, 2.0), journalCumulativeSparkline(listOf(null, -3.0, 2.0))?.map { it.average })
     }
 
     @Test
-    fun overnightSleepBelongsToItsLocalStartDate() {
-        val first = LocalDate.parse("2026-10-01")
-        val sessions = listOf(
-            java.time.Instant.parse("2026-10-01T22:00:00Z") to java.time.Instant.parse("2026-10-02T06:00:00Z"),
-        )
-        assertEquals(480, journalSleepMinutes(sessions, first, JournalPeriod.Night, ZoneId.of("UTC")))
-        assertEquals(0, journalSleepMinutes(sessions, first.plusDays(1), JournalPeriod.Night, ZoneId.of("UTC")))
+    fun earlyMorningNightDateAnchorRemainsAvailableForSleepSummaries() {
+        val date = LocalDate.parse("2025-03-04")
+        assertEquals(date.minusDays(1), journalBucketDate(date, LocalTime.of(5, 59)))
+        assertEquals(date, journalBucketDate(date, LocalTime.of(6, 0)))
     }
 
     @Test

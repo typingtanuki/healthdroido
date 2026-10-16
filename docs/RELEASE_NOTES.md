@@ -102,3 +102,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Added hourly gold min/average/max sparklines beneath journal metrics, with gaps for missing data.
 - Improved activity detection with uncertainty-aware movement filtering and support for location fixes up to ±150 m accuracy.
+- Merged journal day-parts into daily cards and extended metric sparklines across each local calendar day.
+- Made step and floor journal sparklines cumulative, carrying values across missing hourly bins.

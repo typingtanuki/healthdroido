@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -519,39 +518,17 @@ fun App(
                                     ) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(day.date.format(DateTimeFormatter.ofPattern("EEEE - d MMMM yyyy")), color = Gold, style = MaterialTheme.typography.titleMedium)
-                                            day.chunks.forEach { chunk ->
-                                                Row(
-                                                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Box(
-                                                        Modifier.width(28.dp).fillMaxHeight().background(ButtonGold),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Text(
-                                                            chunk.period.title.filter(Char::isLetter).mapIndexed { index, char ->
-                                                                if (index == 0) char.uppercaseChar() else char.lowercaseChar()
-                                                            }.joinToString("\n"),
-                                                            color = BlackGold,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                        )
-                                                    }
-                                                    Column(Modifier.weight(1f)) {
-                                                        chunk.lines.forEach { line ->
-                                                            val target = journalDetailWidget(allWidgets, line)
-                                                            Column {
-                                                                Text(
-                                                                    line.text,
-                                                                    color = if (target != null) PrimaryText else SecondaryText,
-                                                                    modifier = if (target != null) Modifier.fillMaxWidth().clickable {
-                                                                        expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
-                                                                    }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
-                                                                )
-                                                                if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
-                                                            }
-                                                        }
-                                                    }
+                                            day.lines.forEach { line ->
+                                                val target = journalDetailWidget(allWidgets, line)
+                                                Column {
+                                                    Text(
+                                                        line.text,
+                                                        color = if (target != null) PrimaryText else SecondaryText,
+                                                        modifier = if (target != null) Modifier.fillMaxWidth().clickable {
+                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                        }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
+                                                    )
+                                                    if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
                                                 }
                                             }
                                         }
