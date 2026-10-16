@@ -2,12 +2,15 @@ package com.github.typingtanuki.healthdroido
 
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActivityIntensityRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
@@ -22,6 +25,9 @@ private suspend fun <T> journalReadOrNull(block: suspend () -> T): T? = try {
     null
 }
 
+private fun formatJournalDuration(minutes: Long): String =
+    if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"
+
 internal interface JournalRecordReader {
     suspend fun <T : androidx.health.connect.client.records.Record> read(type: kotlin.reflect.KClass<T>, range: TimeRangeFilter): List<T>
 }
@@ -34,6 +40,7 @@ internal suspend fun loadHealthJournalWeek(
     localActivities: List<AutoActivity>,
     weatherSamples: List<WeatherSample>,
     medications: List<MedicationEntry>,
+    activityIntensitySupported: Boolean,
     reader: JournalRecordReader,
 ): List<JournalDay> {
     val dates = journalWeekDates(weekStart)
@@ -55,6 +62,16 @@ internal suspend fun loadHealthJournalWeek(
             add(start.toLocalDate(), journalPeriod(start.toLocalTime()), JournalLine("${activity.type} · ${duration} min · ${"%.1f".format(activity.distanceMeters / 1000)} km · ${if (activity.isManual) "manual" else "detected"}"))
         }
     if (client != null) {
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val sleepSessions = if (sleepPermission in granted) {
+            journalReadOrNull { reader.read(SleepSessionRecord::class, range) }.orEmpty()
+        } else emptyList()
+        dates.forEach { date ->
+            JournalPeriod.entries.forEach { period ->
+                val minutes = journalSleepMinutes(sleepSessions.map { it.startTime to it.endTime }, date, period, zone)
+                if (minutes > 0) add(date, period, JournalLine("Sleep: ${formatJournalDuration(minutes)}", HealthCategory.Sleep, "Last sleep"))
+            }
+        }
         val sessionPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
         if (sessionPermission in granted) journalReadOrNull {
             reader.read(ExerciseSessionRecord::class, range).forEach { session ->
@@ -65,6 +82,9 @@ internal suspend fun loadHealthJournalWeek(
         val metrics = buildSet {
             if (HealthPermission.getReadPermission(StepsRecord::class) in granted) add(StepsRecord.COUNT_TOTAL)
             if (HealthPermission.getReadPermission(FloorsClimbedRecord::class) in granted) add(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL)
+            if (activityIntensitySupported && HealthPermission.getReadPermission(ActivityIntensityRecord::class) in granted) {
+                add(ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL)
+            }
         }
         // shortcut: up to 35 bounded aggregate reads per week; batch only if measured latency warrants it.
         if (metrics.isNotEmpty()) dates.forEach { date ->
@@ -75,10 +95,12 @@ internal suspend fun loadHealthJournalWeek(
                     val byMetric = totals.getOrPut(period) { mutableMapOf() }
                     values[StepsRecord.COUNT_TOTAL]?.let { byMetric.merge("steps", it.toDouble(), Double::plus) }
                     values[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { byMetric.merge("floors", it, Double::plus) }
+                    values[ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL]?.let { byMetric.merge("intensity", it.toDouble(), Double::plus) }
                 }
                 totals[period]?.let { values ->
-                    values["steps"]?.let { add(date, period, JournalLine("Steps · ${it.toLong()}", HealthCategory.Activity, "Steps today")) }
-                    values["floors"]?.let { add(date, period, JournalLine("Floors climbed · ${"%.1f".format(it)}", HealthCategory.Activity, "Floors climbed")) }
+                    values["steps"]?.let { add(date, period, JournalLine("Steps: ${it.toLong()}", HealthCategory.Activity, "Steps today")) }
+                    values["floors"]?.let { add(date, period, JournalLine("Floors climbed: ${"%.1f".format(it)}", HealthCategory.Activity, "Floors climbed")) }
+                    values["intensity"]?.let { add(date, period, JournalLine("Activity intensity: ${it.toLong()} min", HealthCategory.Activity, "Activity intensity")) }
                 }
             }
         }
@@ -102,14 +124,24 @@ internal suspend fun loadHealthJournalWeek(
                 addVital(record.time, "Oxygen saturation", record.percentage.value)
             }
         }
+        val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
+        if (hrvPermission in granted) journalReadOrNull {
+            reader.read(HeartRateVariabilityRmssdRecord::class, range).forEach { record ->
+                addVital(record.time, "HRV", record.heartRateVariabilityMillis)
+            }
+        }
     }
     vitalSamples.forEach { (key, values) ->
         val (date, period, name) = key
         val summary = summarizeJournalMeasurements(values) ?: return@forEach
-        val unit = when (name) { "Heart rate" -> "bpm"; "Respiratory rate" -> "breaths/min"; else -> "%" }
-        val precision = if (name == "Respiratory rate") 1 else 0
-        val stats = listOf(summary.minimum, summary.average, summary.maximum).joinToString(" / ") { "${"%.${precision}f".format(it)} $unit" }
-        add(date, period, JournalLine("$name · min / avg / max: $stats", HealthCategory.Vitals, name))
+        val line = when (name) {
+            "HRV" -> "HRV: ${"%.0f".format(summary.average)} ms"
+            "Heart rate" -> formatJournalMetricRange(name, summary, "bpm")
+            "Respiratory rate" -> formatJournalMetricRange(name, summary, "breaths/min", 1)
+            else -> formatJournalMetricRange(name, summary, "%")
+        }
+        val widgetTitle = if (name == "HRV") "Heart-rate variability" else name
+        add(date, period, JournalLine(line, HealthCategory.Vitals, widgetTitle))
     }
     weatherSamples.filter { it.timeMillis >= rangeStart.toEpochMilli() && it.timeMillis < rangeEnd.toEpochMilli() }
         .filter { it.temperatureC != null || it.pressureHpa != null || it.weatherCode != null }
@@ -117,13 +149,23 @@ internal suspend fun loadHealthJournalWeek(
             val at = java.time.Instant.ofEpochMilli(sample.timeMillis).atZone(zone)
             at.toLocalDate() to journalPeriod(at.toLocalTime())
         }.forEach { (bucket, samples) ->
-            val sample = samples.maxBy { it.timeMillis }
+            val latest = samples.maxBy { it.timeMillis }
+            val temperatures = samples.mapNotNull { it.temperatureC }
+            val pressures = samples.filter { it.pressureHpa != null }
+            val pressureSource = when {
+                pressures.isEmpty() -> null
+                pressures.all { it.pressureIsDeviceMeasured } -> "device"
+                pressures.none { it.pressureIsDeviceMeasured } -> "modeled"
+                else -> "mixed sources"
+            }
             val detail = listOfNotNull(
-                sample.weatherCode?.let(WeatherContextStore::weatherDescription),
-                sample.temperatureC?.let { "${"%.1f".format(it)} °C" },
-                sample.pressureHpa?.let { "${"%.1f".format(it)} hPa${if (sample.pressureIsDeviceMeasured) " · device" else " · modeled"}" },
+                temperatures.takeIf { it.isNotEmpty() }?.let { "${"%.1f".format(it.average())} °C avg" },
+                pressures.mapNotNull { it.pressureHpa }.takeIf { it.isNotEmpty() }?.let {
+                    "${"%.1f".format(it.average())} hPa avg ($pressureSource)"
+                },
+                latest.weatherCode?.let(WeatherContextStore::weatherDescription),
             ).joinToString(" · ")
-            add(bucket.first, bucket.second, JournalLine("Weather · $detail", HealthCategory.Weather, "Current conditions"))
+            add(bucket.first, bucket.second, JournalLine("Weather: $detail", HealthCategory.Weather, "Current conditions"))
         }
     medications.forEach { entry ->
         dates.forEach { date ->

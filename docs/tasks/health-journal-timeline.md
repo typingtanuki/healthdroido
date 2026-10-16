@@ -6,9 +6,10 @@ Add a journal page that presents existing health and activity data as a dated, t
 
 - Show one local calendar week at a time, newest date first and older dates farther down the page. Provide navigation to the preceding week; load only the selected seven-day window and its records.
 - Give each date a day/month/year heading. Divide each local day into four non-overlapping local-time sections: morning 06:00–12:00, mid-day 12:00–15:00, afternoon 15:00–20:00, and night 20:00–06:00. A date's night section combines its 00:00–06:00 and 20:00–24:00 intervals; derive interval instants from local dates so daylight-saving changes do not shift boundaries.
-- Within each section, show available values as compact single-line entries: the latest available weather sample, step and floor totals, and min/average/max heart rate, breathing rate, and blood oxygen. Use the existing units, permissions, and source data. Show weather only when an existing weather sample is available.
+- Within each section, show available values as compact single-line entries: step, floor, sleep-duration, and supported activity-intensity totals; HRV average; min/average/max heart rate, breathing rate, and blood oxygen with one trailing unit; and average available temperature and pressure plus the latest weather condition. Preserve source distinctions and existing opt-in permissions.
 - Show recorded Health Connect exercise sessions and local detected or manual activities as concise single-line summaries, without merging sources or implying that detected activity is a Health Connect record.
 - Show medication reminder occurrences only when a saved user-entered schedule is active for that date. Do not infer schedules from imported medication directions.
+- Show each part-of-day label vertically to the left of its report, with black text on gold. Fade future dates in the current week and show date headings in gold.
 - Omit individual measurements and events that have no data; do not render placeholder "no data" blocks. Keep date headings as navigation anchors, but omit empty time-of-day sections.
 
 ## Acceptance criteria

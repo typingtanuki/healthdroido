@@ -905,6 +905,7 @@ class MainActivity : ComponentActivity() {
             LocationTrackingStore.activities(this),
             WeatherContextStore.read(this),
             MedicationNotebookStore.entries(this),
+            activityIntensityFeatureAvailable,
             reader,
         )
     }

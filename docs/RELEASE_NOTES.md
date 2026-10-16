@@ -96,3 +96,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added activity detail dialogs with available local speed and altitude graphs.
 - Added a week-paged health journal with local-time day parts, available Health Connect and on-device data, and scheduled medication entries.
 - Journal metric values now open the matching existing detail popup in place without leaving the selected week.
+- Expanded journal sections with sleep duration, HRV, activity intensity, and average weather measurements; future dates are faded and day-part labels are vertical.

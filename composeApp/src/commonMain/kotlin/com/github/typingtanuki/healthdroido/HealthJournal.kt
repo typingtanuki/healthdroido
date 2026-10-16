@@ -13,6 +13,14 @@ enum class JournalPeriod(val title: String) {
 }
 
 data class JournalMetricSummary(val minimum: Double, val average: Double, val maximum: Double)
+
+fun formatJournalMetricRange(name: String, summary: JournalMetricSummary, unit: String, precision: Int = 0): String {
+    val values = listOf(summary.minimum, summary.average, summary.maximum)
+        .joinToString("/") { "%.${precision}f".format(it) }
+    return "$name: $values${if (unit == "%") unit else " $unit"}"
+}
+
+fun isFutureJournalDate(date: LocalDate, today: LocalDate): Boolean = date.isAfter(today)
 data class JournalLine(val text: String, val category: HealthCategory? = null, val widgetTitle: String? = null)
 data class JournalChunk(val period: JournalPeriod, val lines: List<JournalLine>)
 data class JournalDay(val date: LocalDate, val chunks: List<JournalChunk>)
@@ -38,6 +46,23 @@ fun journalPeriodIntervals(date: LocalDate, period: JournalPeriod, zone: ZoneId)
             start(20) to date.plusDays(1).atStartOfDay(zone).toInstant(),
         )
     }
+}
+
+fun journalSleepMinutes(
+    sessions: List<Pair<Instant, Instant>>,
+    date: LocalDate,
+    period: JournalPeriod,
+    zone: ZoneId,
+): Long {
+    val intervals = journalPeriodIntervals(date, period, zone)
+    val overlaps = sessions.flatMap { (sessionStart, sessionEnd) ->
+        intervals.mapNotNull { (start, end) ->
+            val clippedStart = maxOf(start, sessionStart)
+            val clippedEnd = minOf(end, sessionEnd)
+            (clippedStart to clippedEnd).takeIf { clippedStart < clippedEnd }
+        }
+    }
+    return sumNonOverlappingDurations(overlaps).toMinutes()
 }
 
 fun journalWeekStart(date: LocalDate): LocalDate =

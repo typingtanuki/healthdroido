@@ -1,6 +1,6 @@
 # healthdroido
 
-healthdroido is a Kotlin Multiplatform health dashboard for Android and Linux desktop. On Android it reads user-authorized records from Health Connect and displays Activity, Sleep, Vitals, and Body cards, including derived summaries. The Linux desktop app currently provides the shared UI shell; Health Connect data access is Android-only.
+healthdroido is a Kotlin Multiplatform health dashboard for Android and Linux desktop. On Android it reads user-authorized records from Health Connect and displays Activity, Sleep, Vitals, and Body cards, including derived summaries, plus a week-paged Journal combining available health readings and on-device activity context. The Linux desktop app currently provides the shared UI shell; Health Connect data access is Android-only.
 
 ## Build
 

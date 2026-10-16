@@ -32,6 +32,29 @@ class HealthJournalTest {
     }
 
     @Test
+    fun sleepIsAllocatedToLocalPartsWithoutDoubleCountingOverlaps() {
+        val date = LocalDate.parse("2025-03-04")
+        val zone = ZoneId.of("UTC")
+        val sessions = listOf(
+            java.time.Instant.parse("2025-03-04T00:30:00Z") to java.time.Instant.parse("2025-03-04T02:00:00Z"),
+            java.time.Instant.parse("2025-03-04T01:00:00Z") to java.time.Instant.parse("2025-03-04T03:00:00Z"),
+            java.time.Instant.parse("2025-03-04T20:00:00Z") to java.time.Instant.parse("2025-03-04T21:30:00Z"),
+        )
+        assertEquals(240, journalSleepMinutes(sessions, date, JournalPeriod.Night, zone))
+        assertEquals(0, journalSleepMinutes(sessions, date, JournalPeriod.Morning, zone))
+    }
+
+    @Test
+    fun metricFormattingUsesOneUnitAndFutureDatesAreIdentified() {
+        val today = LocalDate.parse("2026-10-15")
+        val summary = JournalMetricSummary(46.0, 55.0, 77.0)
+        assertEquals("Heart rate: 46/55/77 bpm", formatJournalMetricRange("Heart rate", summary, "bpm"))
+        assertEquals("Oxygen saturation: 46/55/77%", formatJournalMetricRange("Oxygen saturation", summary, "%"))
+        assertEquals(true, isFutureJournalDate(today.plusDays(1), today))
+        assertEquals(false, isFutureJournalDate(today, today))
+    }
+
+    @Test
     fun measurementSummaryUsesOnlyFiniteRecordedSamples() {
         assertEquals(null, summarizeJournalMeasurements(listOf(Double.NaN, Double.POSITIVE_INFINITY)))
         val summary = summarizeJournalMeasurements(listOf(3.0, Double.NaN, 9.0))!!

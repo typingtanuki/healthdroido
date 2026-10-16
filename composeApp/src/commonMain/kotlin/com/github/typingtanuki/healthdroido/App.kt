@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -502,20 +504,42 @@ fun App(
                         androidx.compose.runtime.key(journalWeekStart) {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(journalDays, key = { it.date.toString() }) { day ->
-                                    Card(colors = CardDefaults.cardColors(containerColor = CardGold), modifier = Modifier.fillMaxWidth()) {
+                                    Card(
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        modifier = Modifier.fillMaxWidth().alpha(if (isFutureJournalDate(day.date, LocalDate.now())) 0.45f else 1f),
+                                    ) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(day.date.format(DateTimeFormatter.ofPattern("EEEE · d MMMM yyyy")), color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                            Text(day.date.format(DateTimeFormatter.ofPattern("EEEE - d MMMM yyyy")), color = Gold, style = MaterialTheme.typography.titleMedium)
                                             day.chunks.forEach { chunk ->
-                                                Text(chunk.period.title, color = Gold, style = MaterialTheme.typography.labelLarge)
-                                                chunk.lines.forEach { line ->
-                                                    val target = journalDetailWidget(allWidgets, line)
-                                                    Text(
-                                                        line.text,
-                                                        color = if (target != null) PrimaryText else SecondaryText,
-                                                        modifier = if (target != null) Modifier.fillMaxWidth().clickable {
-                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
-                                                        }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
-                                                    )
+                                                Row(
+                                                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    Box(
+                                                        Modifier.width(28.dp).fillMaxHeight().background(ButtonGold),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            chunk.period.title.filter(Char::isLetter).mapIndexed { index, char ->
+                                                                if (index == 0) char.uppercaseChar() else char.lowercaseChar()
+                                                            }.joinToString("\n"),
+                                                            color = BlackGold,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                        )
+                                                    }
+                                                    Column(Modifier.weight(1f)) {
+                                                        chunk.lines.forEach { line ->
+                                                            val target = journalDetailWidget(allWidgets, line)
+                                                            Text(
+                                                                line.text,
+                                                                color = if (target != null) PrimaryText else SecondaryText,
+                                                                modifier = if (target != null) Modifier.fillMaxWidth().clickable {
+                                                                    expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                                }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
