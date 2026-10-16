@@ -38,5 +38,9 @@ class AutoActivityTest {
         val activity = detectFinishedActivities(points, 11 * 5 * 60_000L + 30 * 60_000L).single()
         assertEquals("Walk", activity.type)
         assertEquals(11.0, activity.elevationGainMeters)
+        assertEquals(12, activity.graphSamples.size)
+        assertEquals(null, activity.graphSamples.first().speedMetersPerSecond)
+        assertTrue(activity.graphSamples.drop(1).all { it.speedMetersPerSecond != null && it.speedMetersPerSecond > 0.0 })
+        assertTrue(activity.graphSamples.all { it.altitudeMeters != null })
     }
 }

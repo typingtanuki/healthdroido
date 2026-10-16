@@ -93,3 +93,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Excluded local Wellness notification history from Android cloud backup and device transfer.
 - Centralized location and camera permission status and actions in Settings → Permissions.
 - Added left/right swipe navigation between Settings subpages.
+- Added activity detail dialogs with available local speed and altitude graphs.

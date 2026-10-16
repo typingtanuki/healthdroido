@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -291,6 +292,8 @@ fun App(
             val editorContextNote = rememberSaveable { mutableStateOf("") }
             val editorError = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
+            val activityDetailId = rememberSaveable { mutableStateOf<String?>(null) }
+            val workoutDetailId = rememberSaveable { mutableStateOf<String?>(null) }
             val deletingMedicationId = rememberSaveable { mutableStateOf<String?>(null) }
             val editingReminderId = rememberSaveable { mutableStateOf<String?>(null) }
             val reminderStartDate = rememberSaveable { mutableStateOf("") }
@@ -526,6 +529,7 @@ fun App(
                                                 }
                                             }
                                             Row {
+                                                WhiteTextButton(onClick = { activityDetailId.value = activity.id }) { Text("Details") }
                                                 WhiteTextButton(onClick = { openActivityEditor(activity) }) { Text("Edit details") }
                                                 WhiteTextButton(onClick = { deletingActivityId.value = activity.id }) { Text("Delete") }
                                             }
@@ -557,6 +561,7 @@ fun App(
                                                 )
                                                 Text("Source: ${workout.source} · Health Connect · read-only", color = SecondaryText)
                                                 Text("Imported sessions are shown separately; no deduplication with on-device activities is assumed.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                                WhiteTextButton(onClick = { workoutDetailId.value = workout.id }) { Text("Details") }
                                             }
                                         }
                                     }
@@ -1238,6 +1243,42 @@ fun App(
                     confirmButton = { WhiteTextButton(onClick = { expandedWidgetId.value = null }) { Text("Close") } },
                 )
             }
+            val activityDetail = autoActivities.firstOrNull { it.id == activityDetailId.value }
+            activityDetail?.let { activity ->
+                AlertDialog(
+                    onDismissRequest = { activityDetailId.value = null },
+                    title = { Text("${activity.type} · details") },
+                    text = {
+                        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                            Text("${activity.startLabel} – ${activity.endLabel}", color = SecondaryText)
+                            Text("${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${(activity.endMillis - activity.startMillis) / 60_000} min")
+                            Text("Source: ${if (activity.isManual) "Manual entry" else "On-device activity detection"}", color = SecondaryText)
+                            activity.graphSamples.mapNotNull { sample -> sample.speedMetersPerSecond?.let { sample.timeMillis to it * 3.6 } }
+                                .takeIf { it.isNotEmpty() }?.let { ActivityLineGraph("Speed", it, "km/h") }
+                            activity.graphSamples.mapNotNull { sample -> sample.altitudeMeters?.let { sample.timeMillis to it } }
+                                .takeIf { it.isNotEmpty() }?.let { ActivityLineGraph("Altitude", it, "m") }
+                        }
+                    },
+                    confirmButton = { WhiteTextButton(onClick = { activityDetailId.value = null }) { Text("Close") } },
+                )
+            }
+            val workoutDetail = healthConnectWorkouts.firstOrNull { it.id == workoutDetailId.value }
+            workoutDetail?.let { workout ->
+                AlertDialog(
+                    onDismissRequest = { workoutDetailId.value = null },
+                    title = { Text("${workout.title ?: workout.type} · details") },
+                    text = {
+                        Column {
+                            Text("${workout.startLabel} – ${workout.endLabel}")
+                            Text("${workout.durationMinutes} min")
+                            workout.distanceKilometers?.let { Text("Distance: ${"%.1f".format(it)} km") }
+                            workout.energyKilocalories?.let { Text("Energy: ${it.toInt()} kcal") }
+                            Text("Source: ${workout.source} · Health Connect · read-only", color = SecondaryText)
+                        }
+                    },
+                    confirmButton = { WhiteTextButton(onClick = { workoutDetailId.value = null }) { Text("Close") } },
+                )
+            }
             val editingActivity = autoActivities.firstOrNull { it.id == editingActivityId.value }
             if (editingActivityId.value == manualActivityId || editingActivity != null) {
                 AlertDialog(
@@ -1429,6 +1470,43 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Noisiest apps today", "Noisiest apps this week",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
+}
+
+@Composable
+private fun ActivityLineGraph(title: String, points: List<Pair<Long, Double>>, unit: String) {
+    val values = points.filter { it.second.isFinite() }.sortedBy { it.first }
+    if (values.isEmpty()) return
+    val minimum = values.minOf { it.second }
+    val maximum = values.maxOf { it.second }
+    val padding = if (maximum > minimum) (maximum - minimum) * 0.1 else maxOf(kotlin.math.abs(minimum) * 0.05, 0.1)
+    val low = minimum - padding
+    val range = maximum - minimum + padding * 2
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(title, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+        Text("${"%.1f".format(minimum)}–${"%.1f".format(maximum)} $unit", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            (1..3).forEach { line ->
+                val y = size.height * line / 4f
+                drawLine(MutedGold.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            }
+            val firstTime = values.first().first
+            val duration = (values.last().first - firstTime).coerceAtLeast(1L)
+            val coordinates = values.map { (time, value) ->
+                Offset(
+                    ((time - firstTime).toFloat() / duration) * size.width,
+                    (1f - ((value - low) / range).toFloat()) * size.height,
+                )
+            }
+            coordinates.zipWithNext().forEach { (start, end) ->
+                drawLine(BrightGold, start, end, strokeWidth = 2.dp.toPx())
+            }
+            coordinates.forEach { drawCircle(BrightGold, 2.dp.toPx(), it) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(Instant.ofEpochMilli(values.first().first).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+            Text(Instant.ofEpochMilli(values.last().first).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }
 
 private fun weightTrendTimestamp(timeMillis: Long): String =

@@ -23,6 +23,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 
 ## Recently completed
 
+- [Activity detail modal](tasks/activity-detail-modal.md)
 - [Activity detection performance](tasks/activity-detection-performance.md)
 - [Exclude wellness history from backup](tasks/exclude-wellness-history-from-backup.md)
 - [Local data corruption recovery](tasks/local-data-corruption-recovery.md)

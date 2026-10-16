@@ -15,6 +15,12 @@ data class TrackPoint(
 )
 enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
 
+data class AutoActivityGraphSample(
+    val timeMillis: Long,
+    val speedMetersPerSecond: Double?,
+    val altitudeMeters: Double?,
+)
+
 data class AutoActivityDraft(
     val id: String?,
     val type: String,
@@ -38,6 +44,7 @@ data class AutoActivity(
     val status: AutoActivityStatus = AutoActivityStatus.Pending,
     val isManual: Boolean = false,
     val contextNote: String = "",
+    val graphSamples: List<AutoActivityGraphSample> = emptyList(),
 )
 
 const val PASSIVE_LOCATION_INTERVAL_MILLIS = 5 * 60_000L
@@ -128,9 +135,19 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         } else {
             null
         }
+        val graphSamples = indices.mapIndexed { index, pointIndex ->
+            val point = recent[pointIndex]
+            val speed = if (index == 0) null else {
+                val previous = recent[indices[index - 1]]
+                val elapsedSeconds = (point.timeMillis - previous.timeMillis) / 1_000.0
+                if (elapsedSeconds > 0.0) distanceMeters(previous, point) / elapsedSeconds else null
+            }
+            AutoActivityGraphSample(point.timeMillis, speed, point.altitudeMeters)
+        }
         AutoActivity(
             "${start.timeMillis}-${end.timeMillis}", type, start.timeMillis, end.timeMillis, distance,
             elevationGainMeters = elevationGain,
+            graphSamples = graphSamples,
         )
     }
 }

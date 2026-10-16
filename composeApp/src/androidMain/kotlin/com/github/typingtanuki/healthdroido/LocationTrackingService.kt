@@ -45,6 +45,15 @@ private fun serializeActivities(activities: List<AutoActivity>) = JSONArray().ap
             .put("start", activity.startMillis).put("end", activity.endMillis)
             .put("distance", activity.distanceMeters).put("status", activity.status.name)
             .put("manual", activity.isManual).put("contextNote", activity.contextNote)
+            .put("graphSamples", JSONArray().apply {
+                activity.graphSamples.forEach { sample ->
+                    put(JSONObject().put("time", sample.timeMillis)
+                        .apply {
+                            sample.speedMetersPerSecond?.let { put("speed", it) }
+                            sample.altitudeMeters?.let { put("altitude", it) }
+                        })
+                }
+            })
             .apply { activity.elevationGainMeters?.let { put("elevation", it) } })
     }
 }.toString()
@@ -85,6 +94,16 @@ object LocationTrackingStore {
                 .getOrDefault(AutoActivityStatus.Pending),
             isManual = item.optBoolean("manual", false),
             contextNote = item.optString("contextNote", ""),
+            graphSamples = item.optJSONArray("graphSamples")?.let { samples ->
+                (0 until samples.length()).mapNotNull { index -> runCatching {
+                    val sample = samples.getJSONObject(index)
+                    AutoActivityGraphSample(
+                        sample.getLong("time"),
+                        sample.optDouble("speed", Double.NaN).takeIf { it.isFinite() },
+                        sample.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
+                    )
+                }.getOrNull() }
+            }.orEmpty(),
         )
     }.orEmpty().sortedByDescending { it.startMillis }
 
