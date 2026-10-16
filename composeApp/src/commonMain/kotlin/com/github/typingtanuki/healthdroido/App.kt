@@ -216,6 +216,10 @@ fun App(
     onRequestHistoryAccess: () -> Unit = {},
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
+    journalDays: List<JournalDay> = emptyList(),
+    journalWeekStart: LocalDate = journalWeekStart(LocalDate.now()),
+    onJournalWeekChanged: (LocalDate) -> Unit = {},
+    onJournalTabOpened: () -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
     widgetVisibilitySettingsAvailable: Boolean = false,
     permissionSettingsAvailable: Boolean = false,
@@ -278,8 +282,8 @@ fun App(
             val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible) {
                 mutableIntStateOf(
                     when {
-                        medicationTabRequest > 0 -> tabCategories.size + reviewOffset + 1
-                        detectedTabRequest > 0 -> tabCategories.size + reviewOffset
+                        medicationTabRequest > 0 -> tabCategories.size + reviewOffset + 2
+                        detectedTabRequest > 0 -> tabCategories.size + reviewOffset + 1
                         else -> 0
                     },
                 )
@@ -325,7 +329,8 @@ fun App(
                 reminderTimes.value = plan?.times?.joinToString(", ").orEmpty()
                 reminderError.value = null
             }
-            val activityTab = tabCategories.size + reviewOffset
+            val journalTab = tabCategories.size + reviewOffset
+            val activityTab = journalTab + 1
             val medicationTab = activityTab + 1
             val settingsPages = availableSettingsPages(
                 permissions = permissionSettingsAvailable,
@@ -357,6 +362,11 @@ fun App(
                         label = { Text(category.title, maxLines = 1, softWrap = false) },
                     )
                 }
+                FilterChip(
+                    selected = selectedTab.intValue == journalTab,
+                    onClick = { selectedTab.intValue = journalTab; onJournalTabOpened() },
+                    label = { Text("Journal", maxLines = 1, softWrap = false) },
+                )
                 FilterChip(
                     selected = selectedTab.intValue == activityTab,
                     onClick = { selectedTab.intValue = activityTab },
@@ -440,7 +450,10 @@ fun App(
                     ?: medicationTab.takeIf { medicationNotebookAvailable }
                     ?: activityTab,
                 swipeEnabled = !settingsAvailable || selectedTab.intValue != settingsTab,
-                onSelectedTabChange = { selectedTab.intValue = it },
+                onSelectedTabChange = {
+                    selectedTab.intValue = it
+                    if (it == journalTab) onJournalTabOpened()
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (reviewTabVisible && selectedTab.intValue == 0) {
@@ -468,6 +481,36 @@ fun App(
                                                 selectedTab.intValue = tabCategories.indexOf(finding.category) + reviewOffset
                                             }) { Text("Open ${finding.category.title}") }
                                             WhiteTextButton(onClick = { expandedWidgetId.value = widgetId }) { Text("Details") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (selectedTab.intValue == journalTab) {
+                    val currentWeekStart = journalWeekStart(LocalDate.now())
+                    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            WhiteTextButton(onClick = { onJournalWeekChanged(journalWeekStart.minusWeeks(1)) }) { Text("Older week") }
+                            Text(
+                                "${journalWeekStart.format(DateTimeFormatter.ofPattern("MMM d"))} – ${journalWeekStart.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}",
+                                color = PrimaryText,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            WhiteTextButton(onClick = { onJournalWeekChanged(journalWeekStart.plusWeeks(1)) }, enabled = journalWeekStart < currentWeekStart) { Text("Newer") }
+                        }
+                        androidx.compose.runtime.key(journalWeekStart) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(journalDays, key = { it.date.toString() }) { day ->
+                                    Card(colors = CardDefaults.cardColors(containerColor = CardGold), modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(day.date.format(DateTimeFormatter.ofPattern("EEEE · d MMMM yyyy")), color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                            day.chunks.forEach { chunk ->
+                                                Text(chunk.period.title, color = Gold, style = MaterialTheme.typography.labelLarge)
+                                                chunk.lines.forEach { line ->
+                                                    Text(line.text, color = PrimaryText, modifier = Modifier.padding(vertical = 3.dp))
+                                                }
+                                            }
                                         }
                                     }
                                 }

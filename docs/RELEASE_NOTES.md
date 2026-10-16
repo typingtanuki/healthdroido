@@ -94,3 +94,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Centralized location and camera permission status and actions in Settings → Permissions.
 - Added left/right swipe navigation between Settings subpages.
 - Added activity detail dialogs with available local speed and altitude graphs.
+- Added a week-paged health journal with local-time day parts, available Health Connect and on-device data, and scheduled medication entries.

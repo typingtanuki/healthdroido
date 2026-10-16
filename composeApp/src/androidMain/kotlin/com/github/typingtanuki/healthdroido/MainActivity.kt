@@ -125,6 +125,10 @@ class MainActivity : ComponentActivity() {
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
     private var historyDays = 14
+    private var selectedJournalWeekStart by mutableStateOf(journalWeekStart(LocalDate.now()))
+    private var journalDays by mutableStateOf(emptyList<JournalDay>())
+    private var loadedJournalWeek: LocalDate? = null
+    private var journalPageRequested = false
     private var medicationScanMessage by mutableStateOf<String?>(null)
     private var healthConnectMedicationLoading by mutableStateOf(false)
     private var healthConnectMedicationMessage by mutableStateOf<String?>(null)
@@ -145,6 +149,7 @@ class MainActivity : ComponentActivity() {
     private var metricsLoading = false
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
+    private var journalRefreshJob: Job? = null
     private var wellnessRefreshJob: Job? = null
     private var refreshAgain = false
     private var detectedTabRequest = 0
@@ -367,7 +372,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         medicationScanMessage = "Saved medication data could not be read; nothing was deleted."
                     }
-                    showApp()
+                    refreshJournalData()
                 },
                 onUpdateMedicationEntry = { updated ->
                     val old = MedicationNotebookStore.entries(this).firstOrNull { it.id == updated.id }
@@ -377,7 +382,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         medicationScanMessage = "Saved medication data could not be updated."
                     }
-                    showApp()
+                    refreshJournalData()
                 },
                 onSaveMedicationReminder = { id, plan ->
                     val old = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
@@ -390,7 +395,7 @@ class MainActivity : ComponentActivity() {
                         return@App "The reminder schedule could not be saved."
                     }
                     MedicationReminderScheduler.sync(this, old, updated)
-                    showApp()
+                    refreshJournalData()
                     null
                 },
                 medicationReminderNotificationsEnabled = MedicationReminderScheduler.notificationsEnabled(this),
@@ -461,6 +466,20 @@ class MainActivity : ComponentActivity() {
                 },
                 healthConnectStatus = healthConnectStatus,
                 historyDays = historyDays,
+                journalDays = journalDays,
+                journalWeekStart = selectedJournalWeekStart,
+                onJournalWeekChanged = { weekStart ->
+                    if (weekStart <= journalWeekStart(LocalDate.now()) && weekStart != selectedJournalWeekStart) {
+                        selectedJournalWeekStart = weekStart
+                        loadedJournalWeek = null
+                        journalDays = emptyList()
+                        refreshJournalData()
+                    }
+                },
+                onJournalTabOpened = {
+                    journalPageRequested = true
+                    if (loadedJournalWeek != selectedJournalWeekStart) refreshJournalData()
+                },
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 activityIntensityFeatureAvailable = activityIntensityFeatureAvailable,
@@ -544,11 +563,11 @@ class MainActivity : ComponentActivity() {
                 notificationsEnabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
                 onUpdateAutoActivity = { activity ->
                     LocationTrackingStore.updateActivity(this, activity)
-                    showApp()
+                    refreshJournalData()
                 },
                 onDeleteAutoActivity = { id ->
                     LocationTrackingStore.deleteActivity(this, id)
-                    showApp()
+                    refreshJournalData()
                 },
                 onSaveAutoActivity = ::saveAutoActivity,
                 onRequestPermissions = { category ->
@@ -674,7 +693,7 @@ class MainActivity : ComponentActivity() {
         )
         if (existing == null) LocationTrackingStore.addActivity(this, activity)
         else LocationTrackingStore.updateActivity(this, activity)
-        showApp()
+        refreshJournalData()
         return null
     }
 
@@ -841,6 +860,52 @@ class MainActivity : ComponentActivity() {
         weatherSleepWidget = weatherSleepAssociationWidget(granted, zone)
         widgets = loadedWidgets + (
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
+        )
+        if (journalPageRequested) {
+            val weekStart = selectedJournalWeekStart
+            val days = loadJournalWeek(granted, weekStart)
+            if (weekStart == selectedJournalWeekStart) {
+                journalDays = days
+                loadedJournalWeek = weekStart
+            }
+        }
+    }
+
+    private fun refreshJournalData() {
+        if (!journalPageRequested) {
+            showApp()
+            return
+        }
+        journalRefreshJob?.cancel()
+        journalRefreshJob = lifecycleScope.launch {
+            val client = healthClient
+            val granted = if (client == null) emptySet() else runCatching {
+                client.permissionController.getGrantedPermissions()
+            }.getOrElse { return@launch }
+            val weekStart = selectedJournalWeekStart
+            val days = loadJournalWeek(granted, weekStart)
+            if (weekStart == selectedJournalWeekStart) {
+                journalDays = days
+                loadedJournalWeek = weekStart
+            }
+        }
+    }
+
+    private suspend fun loadJournalWeek(granted: Set<String>, weekStart: LocalDate): List<JournalDay> {
+        val client = healthClient
+        val reader = object : JournalRecordReader {
+            override suspend fun <T : Record> read(type: KClass<T>, range: TimeRangeFilter): List<T> =
+                client?.let { readAllRecords(it, type, range) }.orEmpty()
+        }
+        return loadHealthJournalWeek(
+            client,
+            granted,
+            weekStart,
+            ZoneId.systemDefault(),
+            LocationTrackingStore.activities(this),
+            WeatherContextStore.read(this),
+            MedicationNotebookStore.entries(this),
+            reader,
         )
     }
 
