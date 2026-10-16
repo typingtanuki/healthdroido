@@ -436,6 +436,7 @@ fun App(
                 lastTabIndex = settingsTab.takeIf { settingsAvailable }
                     ?: medicationTab.takeIf { medicationNotebookAvailable }
                     ?: activityTab,
+                swipeEnabled = !settingsAvailable || selectedTab.intValue != settingsTab,
                 onSelectedTabChange = { selectedTab.intValue = it },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -732,7 +733,24 @@ fun App(
                         }
                     }
                 } else if (settingsAvailable && selectedTab.intValue == settingsTab) {
-                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                    Column(
+                        Modifier.fillMaxSize().padding(top = 12.dp).pointerInput(settingsPage.value, settingsPages) {
+                            var horizontalDrag = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { horizontalDrag = 0f },
+                                onHorizontalDrag = { change, amount ->
+                                    horizontalDrag += amount
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    val currentIndex = settingsPages.indexOf(settingsPage.value)
+                                    val nextIndex = tabIndexAfterSwipe(currentIndex, horizontalDrag, settingsPages.lastIndex)
+                                    if (nextIndex != currentIndex) settingsPage.value = settingsPages[nextIndex]
+                                },
+                                onDragCancel = { horizontalDrag = 0f },
+                            )
+                        },
+                    ) {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1560,24 +1578,27 @@ private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, conten
 private fun SwipeableTabPage(
     selectedTabIndex: Int,
     lastTabIndex: Int,
+    swipeEnabled: Boolean = true,
     onSelectedTabChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
-        modifier.pointerInput(selectedTabIndex, lastTabIndex) {
-            var horizontalDrag = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { horizontalDrag = 0f },
-                onHorizontalDrag = { change, amount ->
-                    horizontalDrag += amount
-                    change.consume()
-                },
-                onDragEnd = {
-                    val nextTabIndex = tabIndexAfterSwipe(selectedTabIndex, horizontalDrag, lastTabIndex)
-                    if (nextTabIndex != selectedTabIndex) onSelectedTabChange(nextTabIndex)
-                },
-            )
+        modifier.pointerInput(selectedTabIndex, lastTabIndex, swipeEnabled) {
+            if (swipeEnabled) {
+                var horizontalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { horizontalDrag = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        horizontalDrag += amount
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val nextTabIndex = tabIndexAfterSwipe(selectedTabIndex, horizontalDrag, lastTabIndex)
+                        if (nextTabIndex != selectedTabIndex) onSelectedTabChange(nextTabIndex)
+                    },
+                )
+            }
         },
     ) { content() }
 }

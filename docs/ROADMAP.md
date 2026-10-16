@@ -29,6 +29,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Missed medication reminders](tasks/missed-medication-reminders.md)
 - [Recover missed reminders after reboot](tasks/recover-missed-reminders-after-reboot.md)
 - [Settings permission consolidation](tasks/settings-permission-consolidation.md)
+- [Settings tab swipe navigation](tasks/settings-tab-swipe-navigation.md)
 - [Tracking service state](tasks/tracking-service-state.md)
 
 ## Product guardrails

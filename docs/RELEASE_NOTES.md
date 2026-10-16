@@ -92,3 +92,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Reboot and time-change recovery now delivers eligible missed medication reminders once before restoring future alarms.
 - Excluded local Wellness notification history from Android cloud backup and device transfer.
 - Centralized location and camera permission status and actions in Settings → Permissions.
+- Added left/right swipe navigation between Settings subpages.
