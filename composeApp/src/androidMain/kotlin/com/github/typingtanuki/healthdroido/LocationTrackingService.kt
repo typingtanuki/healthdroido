@@ -35,7 +35,10 @@ private fun serializeTrackPoints(points: List<TrackPoint>) = JSONArray().apply {
     points.forEach { point ->
         put(JSONObject().put("lat", point.latitude).put("lon", point.longitude).put("time", point.timeMillis)
             .put("handled", point.handled)
-            .apply { point.altitudeMeters?.let { put("altitude", it) } })
+            .apply {
+                point.altitudeMeters?.let { put("altitude", it) }
+                point.accuracyMeters?.let { put("accuracy", it) }
+            })
     }
 }.toString()
 
@@ -82,6 +85,7 @@ object LocationTrackingStore {
             item.getDouble("lat"), item.getDouble("lon"), item.getLong("time"),
             item.optDouble("altitude", Double.NaN).takeIf { it.isFinite() },
             item.optBoolean("handled", false),
+            item.optDouble("accuracy", Double.NaN).takeIf { it.isFinite() }?.toFloat(),
         )
     }.orEmpty()
 
@@ -233,12 +237,18 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        if (!location.hasAccuracy() || location.accuracy > 50f) return
+        if (!location.hasAccuracy() || !isTrackingLocationAccuracyAcceptable(location.accuracy)) return
         val prefs = LocationTrackingStore.prefs(this)
         val now = System.currentTimeMillis()
         if (!LocationTrackingStore.validPoints(this)) return
         val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
-            TrackPoint(location.latitude, location.longitude, location.time, location.altitude.takeIf { location.hasAltitude() })
+            TrackPoint(
+                location.latitude,
+                location.longitude,
+                location.time,
+                location.altitude.takeIf { location.hasAltitude() },
+                accuracyMeters = location.accuracy,
+            )
         val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         prefs.edit().putString(POINTS_KEY, serializeTrackPoints(bounded))
             .putLong("last_location_time", location.time)

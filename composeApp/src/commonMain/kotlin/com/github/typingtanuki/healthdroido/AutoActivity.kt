@@ -12,6 +12,7 @@ data class TrackPoint(
     val timeMillis: Long,
     val altitudeMeters: Double? = null,
     val handled: Boolean = false,
+    val accuracyMeters: Float? = null,
 )
 enum class AutoActivityStatus { Pending, Confirmed, Dismissed }
 
@@ -49,12 +50,16 @@ data class AutoActivity(
 
 const val PASSIVE_LOCATION_INTERVAL_MILLIS = 5 * 60_000L
 const val WORKOUT_LOCATION_INTERVAL_MILLIS = 30_000L
+const val MAX_TRACKING_LOCATION_ACCURACY_METERS = 150f
 const val MAX_ACTIVITY_CONTEXT_NOTE_LENGTH = 500
 
 fun limitActivityContextNote(note: String) = note.take(MAX_ACTIVITY_CONTEXT_NOTE_LENGTH)
 
 fun locationIntervalMillis(workoutActive: Boolean) =
     if (workoutActive) WORKOUT_LOCATION_INTERVAL_MILLIS else PASSIVE_LOCATION_INTERVAL_MILLIS
+
+fun isTrackingLocationAccuracyAcceptable(accuracyMeters: Float): Boolean =
+    accuracyMeters.isFinite() && accuracyMeters in 0f..MAX_TRACKING_LOCATION_ACCURACY_METERS
 
 fun validateStepTarget(target: Long): String? =
     if (target in 1..100_000) null else "Choose a daily target from 1 to 100,000 steps."
@@ -96,8 +101,13 @@ fun markTrackPointsHandled(points: List<TrackPoint>, activities: List<AutoActivi
 fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<AutoActivity> {
     val recent = points.filter { nowMillis - it.timeMillis in 0..86_400_000 }
     val movingPairs = recent.indices.drop(1).filter { index ->
-        !recent[index - 1].handled && !recent[index].handled &&
-            distanceMeters(recent[index - 1], recent[index]) >= 25.0
+        val previous = recent[index - 1]
+        val current = recent[index]
+        !previous.handled && !current.handled &&
+            distanceMeters(previous, current) >= maxOf(
+                25.0,
+                (previous.accuracyMeters.orZero() + current.accuracyMeters.orZero()).toDouble(),
+            )
     }
     val groups = mutableListOf<MutableList<Int>>()
     val handledPrefix = IntArray(recent.size + 1)
@@ -151,6 +161,8 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         )
     }
 }
+
+private fun Float?.orZero(): Float = this ?: 0f
 
 private fun distanceMeters(a: TrackPoint, b: TrackPoint): Double {
     val earthRadius = 6_371_000.0

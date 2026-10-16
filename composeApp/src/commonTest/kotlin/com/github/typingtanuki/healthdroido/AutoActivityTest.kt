@@ -2,6 +2,7 @@ package com.github.typingtanuki.healthdroido
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AutoActivityTest {
@@ -15,6 +16,35 @@ class AutoActivityTest {
 
         assertEquals("Walk", activity.type)
         assertTrue(activity.distanceMeters >= 3_000.0)
+    }
+
+    @Test
+    fun detectsMultiKilometerWalkWithModeratelyImpreciseLocationAndRejectsStationaryJitter() {
+        val walk = (0..8).map { index ->
+            TrackPoint(
+                latitude = index * 0.0036 + if (index % 2 == 0) 0.0004 else -0.0004,
+                longitude = 0.0,
+                timeMillis = index * 5 * 60_000L,
+                accuracyMeters = 100f,
+            )
+        }
+        val now = 90 * 60_000L
+        val activity = detectFinishedActivities(walk, now).single()
+        assertEquals("Walk", activity.type)
+        assertTrue(activity.distanceMeters >= 3_000.0)
+        assertTrue(isTrackingLocationAccuracyAcceptable(MAX_TRACKING_LOCATION_ACCURACY_METERS))
+        assertFalse(isTrackingLocationAccuracyAcceptable(MAX_TRACKING_LOCATION_ACCURACY_METERS + 1f))
+        assertFalse(isTrackingLocationAccuracyAcceptable(Float.NaN))
+
+        val stationaryJitter = (0..12).map { index ->
+            TrackPoint(
+                latitude = if (index % 2 == 0) 0.0003 else -0.0003,
+                longitude = if (index % 3 == 0) 0.0003 else -0.0003,
+                timeMillis = index * 5 * 60_000L,
+                accuracyMeters = 100f,
+            )
+        }
+        assertTrue(detectFinishedActivities(stationaryJitter, now).isEmpty())
     }
 
     @Test

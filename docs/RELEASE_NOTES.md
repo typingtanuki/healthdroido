@@ -101,3 +101,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-16
 
 - Added hourly gold min/average/max sparklines beneath journal metrics, with gaps for missing data.
+- Improved activity detection with uncertainty-aware movement filtering and support for location fixes up to ±150 m accuracy.

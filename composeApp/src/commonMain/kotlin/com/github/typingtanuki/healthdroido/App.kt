@@ -1040,7 +1040,7 @@ fun App(
                                     },
                                     color = PrimaryText,
                                 )
-                                Text(lastLocationFixLabel ?: "No accepted location fix yet", color = SecondaryText)
+                                Text(lastLocationFixLabel ?: "No accepted fix yet · location accuracy must be ±150 m or better", color = SecondaryText)
                                 Text("Privacy and data", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                                 Text(
                                     "Location services must be enabled. Samples are stored on this device for up to 24 hours; detections stay here and are not written to Health Connect.",

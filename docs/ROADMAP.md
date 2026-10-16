@@ -20,7 +20,6 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
 - [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility; Health Connect FHIR sync is deferred pending a concrete use case.
-- [Review activity detection](tasks/review-activity-detection.md): investigate missed walks and tune detection if needed.
 
 ## Recently completed
 
@@ -33,6 +32,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Local data corruption recovery](tasks/local-data-corruption-recovery.md)
 - [Missed medication reminders](tasks/missed-medication-reminders.md)
 - [Recover missed reminders after reboot](tasks/recover-missed-reminders-after-reboot.md)
+- [Review activity detection](tasks/review-activity-detection.md)
 - [Settings permission consolidation](tasks/settings-permission-consolidation.md)
 - [Settings tab swipe navigation](tasks/settings-tab-swipe-navigation.md)
 - [Tracking service state](tasks/tracking-service-state.md)
