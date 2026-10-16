@@ -46,8 +46,10 @@ fun activityIntensityHistory(firstDay: LocalDate, days: Int, valuesByDay: Map<Lo
 
 fun sleepTimingVariability(sessions: List<SleepTimingSession>, firstDay: LocalDate, days: Int): SleepTimingVariability {
     val endDay = firstDay.plusDays(days.toLong())
-    val nights = sessions.filter { it.end.isAfter(it.start) && !it.start.toLocalDate().isBefore(firstDay) && it.start.toLocalDate().isBefore(endDay) }
-        .groupBy { it.start.toLocalDate() }
+    val nights = sessions.filter {
+        val night = journalBucketDate(it.start.toLocalDate(), it.start.toLocalTime())
+        it.end.isAfter(it.start) && !night.isBefore(firstDay) && night.isBefore(endDay)
+    }.groupBy { journalBucketDate(it.start.toLocalDate(), it.start.toLocalTime()) }
         .map { (_, night) -> night.minOf { it.start }.toLocalTime() to night.maxOf { it.end }.toLocalTime() }
     if (nights.size < 3) return SleepTimingVariability(nights.size, null, null)
 
@@ -76,7 +78,10 @@ fun activitySleepContext(
     workoutSessions: List<Pair<Instant, Instant>>,
     zone: java.time.ZoneId,
 ): List<ActivitySleepDay> {
-    val sleepByDate = sleepSessions.groupBy { it.first.atZone(zone).toLocalDate() }
+    val sleepByDate = sleepSessions.groupBy {
+        val start = it.first.atZone(zone)
+        journalBucketDate(start.toLocalDate(), start.toLocalTime())
+    }
     val workoutsByDate = workoutSessions.groupBy { it.first.atZone(zone).toLocalDate() }
     fun minutes(intervals: List<Pair<Instant, Instant>>?): Long? = intervals?.let { values ->
         sumNonOverlappingDurations(values.distinct()).toMinutes()

@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
     private var journalDays by mutableStateOf(emptyList<JournalDay>())
     private var loadedJournalWeek: LocalDate? = null
     private var journalPageRequested = false
+    private var journalLoading by mutableStateOf(false)
+    private var journalLoadGeneration = 0
     private var medicationScanMessage by mutableStateOf<String?>(null)
     private var healthConnectMedicationLoading by mutableStateOf(false)
     private var healthConnectMedicationMessage by mutableStateOf<String?>(null)
@@ -468,6 +470,7 @@ class MainActivity : ComponentActivity() {
                 historyDays = historyDays,
                 journalDays = journalDays,
                 journalWeekStart = selectedJournalWeekStart,
+                journalLoading = journalLoading,
                 onJournalWeekChanged = { weekStart ->
                     if (weekStart <= journalWeekStart(LocalDate.now()) && weekStart != selectedJournalWeekStart) {
                         selectedJournalWeekStart = weekStart
@@ -862,11 +865,18 @@ class MainActivity : ComponentActivity() {
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
         )
         if (journalPageRequested) {
+            journalRefreshJob?.cancel()
+            val generation = ++journalLoadGeneration
+            journalLoading = true
             val weekStart = selectedJournalWeekStart
-            val days = loadJournalWeek(granted, weekStart)
-            if (weekStart == selectedJournalWeekStart) {
-                journalDays = days
-                loadedJournalWeek = weekStart
+            try {
+                val days = loadJournalWeek(granted, weekStart)
+                if (generation == journalLoadGeneration && weekStart == selectedJournalWeekStart) {
+                    journalDays = days
+                    loadedJournalWeek = weekStart
+                }
+            } finally {
+                if (generation == journalLoadGeneration) journalLoading = false
             }
         }
     }
@@ -877,16 +887,22 @@ class MainActivity : ComponentActivity() {
             return
         }
         journalRefreshJob?.cancel()
+        val generation = ++journalLoadGeneration
+        journalLoading = true
         journalRefreshJob = lifecycleScope.launch {
-            val client = healthClient
-            val granted = if (client == null) emptySet() else runCatching {
-                client.permissionController.getGrantedPermissions()
-            }.getOrElse { return@launch }
-            val weekStart = selectedJournalWeekStart
-            val days = loadJournalWeek(granted, weekStart)
-            if (weekStart == selectedJournalWeekStart) {
-                journalDays = days
-                loadedJournalWeek = weekStart
+            try {
+                val client = healthClient
+                val granted = if (client == null) emptySet() else runCatching {
+                    client.permissionController.getGrantedPermissions()
+                }.getOrElse { return@launch }
+                val weekStart = selectedJournalWeekStart
+                val days = loadJournalWeek(granted, weekStart)
+                if (generation == journalLoadGeneration && weekStart == selectedJournalWeekStart) {
+                    journalDays = days
+                    loadedJournalWeek = weekStart
+                }
+            } finally {
+                if (generation == journalLoadGeneration) journalLoading = false
             }
         }
     }
@@ -928,9 +944,12 @@ class MainActivity : ComponentActivity() {
         val records = readAllRecords(
             client,
             SleepSessionRecord::class,
-            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+            TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
         ).distinctBy { it.startTime to it.endTime }
-        val recordedNights = records.groupBy { it.startTime.atZone(zone).toLocalDate() }
+        val recordedNights = records.groupBy {
+            val start = it.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }
             .filterKeys { it >= firstDay && it < today }
             .mapNotNull { (date, nights) ->
                 val minutes = sleepDuration(nights).toMinutes()
@@ -1361,7 +1380,7 @@ class MainActivity : ComponentActivity() {
         val sleepSessions = readAllRecords(
             client,
             SleepSessionRecord::class,
-            TimeRangeFilter.between(firstNight.atStartOfDay(zone).toInstant(), periodEnd),
+            TimeRangeFilter.between(firstNight.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
         ).map { it.startTime to it.endTime }
         val workouts = readAllRecords(
             client,
@@ -1377,7 +1396,7 @@ class MainActivity : ComponentActivity() {
         return HealthWidget(
             title,
             "Recorded sessions",
-            "Sleep is assigned to local session start date; exercise is from the prior date. Descriptive context only, not cause and effect.",
+            "Sleep is assigned to the local night when the session starts (night ends at 06:00); exercise is from the prior date. Descriptive context only, not cause and effect.",
             true,
             source = "Health Connect records (sources may combine)",
             barItems = rows,
@@ -1398,7 +1417,7 @@ class MainActivity : ComponentActivity() {
         val sessions = readAllRecords(
             client,
             SleepSessionRecord::class,
-            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+            TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
         ).distinctBy { it.startTime to it.endTime }.map {
             SleepTimingSession(it.startTime.atZone(zone).toLocalDateTime(), it.endTime.atZone(zone).toLocalDateTime())
         }
@@ -1433,9 +1452,12 @@ class MainActivity : ComponentActivity() {
         val sessions = readAllRecords(
             client,
             SleepSessionRecord::class,
-            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+            TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
         )
-        val hoursByDay = sessions.groupBy { it.startTime.atZone(zone).toLocalDate() }.mapValues { (_, nights) ->
+        val hoursByDay = sessions.groupBy {
+            val start = it.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }.mapValues { (_, nights) ->
             sleepDuration(nights).seconds / 3600.0
         }
         fun window(startOffset: Long) = (startOffset until startOffset + 7).map { offset ->
@@ -1484,17 +1506,20 @@ class MainActivity : ComponentActivity() {
         }
 
         val client = healthClient ?: return HealthWidget("Sleep session", null, null, false)
-        val today = LocalDate.now()
+        val today = LocalDate.now(zone)
         val now = Instant.now()
         val firstDay = today.minusDays((days - 1).toLong())
         val sessions = readAllRecords(
             client,
             SleepSessionRecord::class,
-            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), now),
+            TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), now),
         ).distinctBy { it.startTime to it.endTime }
         sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
-            val nights = sessions.filter { it.startTime.atZone(zone).toLocalDate() == day }
+            val nights = sessions.filter {
+                val start = it.startTime.atZone(zone)
+                journalBucketDate(start.toLocalDate(), start.toLocalTime()) == day
+            }
             val hours = sleepDuration(nights).seconds / 3600f
             SleepDay(day.dayOfMonth.toString(), hours, nights.isNotEmpty())
         }

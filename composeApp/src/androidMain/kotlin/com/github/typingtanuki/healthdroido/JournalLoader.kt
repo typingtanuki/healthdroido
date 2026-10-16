@@ -11,7 +11,7 @@ import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.SleepSessionRecord
-import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -27,6 +27,8 @@ private suspend fun <T> journalReadOrNull(block: suspend () -> T): T? = try {
 
 private fun formatJournalDuration(minutes: Long): String =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"
+
+private fun List<JournalSparklinePoint?>.trendOrEmpty(): List<JournalSparklinePoint?> = journalSparklineValues(this).orEmpty()
 
 internal interface JournalRecordReader {
     suspend fun <T : androidx.health.connect.client.records.Record> read(type: kotlin.reflect.KClass<T>, range: TimeRangeFilter): List<T>
@@ -45,21 +47,23 @@ internal suspend fun loadHealthJournalWeek(
 ): List<JournalDay> {
     val dates = journalWeekDates(weekStart)
     val content = dates.associateWith { date -> JournalPeriod.entries.associateWith { mutableListOf<JournalLine>() }.toMutableMap() }.toMutableMap()
-    val vitalSamples = mutableMapOf<Triple<LocalDate, JournalPeriod, String>, MutableList<Double>>()
+    val vitalSamples = mutableMapOf<Triple<LocalDate, JournalPeriod, String>, MutableList<Pair<java.time.Instant, Double>>>()
+    val activitySamples = mutableMapOf<Triple<LocalDate, JournalPeriod, String>, MutableMap<java.time.Instant, Double>>()
     fun add(date: LocalDate, period: JournalPeriod, line: JournalLine) { content[date]?.get(period)?.add(line) }
     fun addVital(instant: java.time.Instant, name: String, value: Double) {
         val local = instant.atZone(zone)
-        vitalSamples.getOrPut(Triple(local.toLocalDate(), journalPeriod(local.toLocalTime()), name)) { mutableListOf() }.add(value)
+        vitalSamples.getOrPut(Triple(journalBucketDate(local.toLocalDate(), local.toLocalTime()), journalPeriod(local.toLocalTime()), name)) { mutableListOf() }
+            .add(instant to value)
     }
     val rangeStart = weekStart.atStartOfDay(zone).toInstant()
-    val rangeEnd = weekStart.plusDays(7).atStartOfDay(zone).toInstant()
+    val rangeEnd = weekStart.plusDays(7).atTime(6, 0).atZone(zone).toInstant()
     val range = TimeRangeFilter.between(rangeStart, rangeEnd)
 
     localActivities.filter { it.startMillis >= rangeStart.toEpochMilli() && it.startMillis < rangeEnd.toEpochMilli() }
         .forEach { activity ->
             val start = java.time.Instant.ofEpochMilli(activity.startMillis).atZone(zone)
             val duration = (activity.endMillis - activity.startMillis) / 60_000
-            add(start.toLocalDate(), journalPeriod(start.toLocalTime()), JournalLine("${activity.type} · ${duration} min · ${"%.1f".format(activity.distanceMeters / 1000)} km · ${if (activity.isManual) "manual" else "detected"}"))
+            add(journalBucketDate(start.toLocalDate(), start.toLocalTime()), journalPeriod(start.toLocalTime()), JournalLine("${activity.type} · ${duration} min · ${"%.1f".format(activity.distanceMeters / 1000)} km · ${if (activity.isManual) "manual" else "detected"}"))
         }
     if (client != null) {
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
@@ -68,15 +72,30 @@ internal suspend fun loadHealthJournalWeek(
         } else emptyList()
         dates.forEach { date ->
             JournalPeriod.entries.forEach { period ->
-                val minutes = journalSleepMinutes(sleepSessions.map { it.startTime to it.endTime }, date, period, zone)
-                if (minutes > 0) add(date, period, JournalLine("Sleep: ${formatJournalDuration(minutes)}", HealthCategory.Sleep, "Last sleep"))
+                val intervals = sleepSessions.map { it.startTime to it.endTime }.filter { (start, _) ->
+                    val localStart = start.atZone(zone)
+                    journalBucketDate(localStart.toLocalDate(), localStart.toLocalTime()) == date && journalPeriod(localStart.toLocalTime()) == period
+                }
+                val minutes = sumNonOverlappingDurations(intervals).toMinutes()
+                if (minutes > 0) {
+                    val sparkline = journalTimeSlices(date, period, zone).map { (sliceStart, sliceEnd) ->
+                        val overlap = intervals.mapNotNull { (start, end) ->
+                            val from = maxOf(start, sliceStart)
+                            val to = minOf(end, sliceEnd)
+                            (from to to).takeIf { from < to }
+                        }
+                        sumNonOverlappingDurations(overlap).toMinutes().toDouble().takeIf { overlap.isNotEmpty() }
+                            ?.let { JournalSparklinePoint(it, it, it) }
+                    }.trendOrEmpty()
+                    add(date, period, JournalLine("Sleep: ${formatJournalDuration(minutes)}", HealthCategory.Sleep, "Last sleep", sparkline))
+                }
             }
         }
         val sessionPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
         if (sessionPermission in granted) journalReadOrNull {
             reader.read(ExerciseSessionRecord::class, range).forEach { session ->
                 val start = session.startTime.atZone(zone)
-                add(start.toLocalDate(), journalPeriod(start.toLocalTime()), JournalLine("Workout · ${java.time.Duration.between(session.startTime, session.endTime).toMinutes()} min · Health Connect"))
+                add(journalBucketDate(start.toLocalDate(), start.toLocalTime()), journalPeriod(start.toLocalTime()), JournalLine("Workout · ${java.time.Duration.between(session.startTime, session.endTime).toMinutes()} min · Health Connect"))
             }
         }
         val metrics = buildSet {
@@ -86,24 +105,38 @@ internal suspend fun loadHealthJournalWeek(
                 add(ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL)
             }
         }
-        // shortcut: up to 35 bounded aggregate reads per week; batch only if measured latency warrants it.
-        if (metrics.isNotEmpty()) dates.forEach { date ->
-            JournalPeriod.entries.forEach { period ->
-                val totals = mutableMapOf<JournalPeriod, MutableMap<String, Double>>()
-                for ((start, end) in journalPeriodIntervals(date, period, zone)) {
-                    val values = journalReadOrNull { client.aggregate(AggregateRequest(metrics, TimeRangeFilter.between(start, end))) } ?: continue
-                    val byMetric = totals.getOrPut(period) { mutableMapOf() }
-                    values[StepsRecord.COUNT_TOTAL]?.let { byMetric.merge("steps", it.toDouble(), Double::plus) }
-                    values[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { byMetric.merge("floors", it, Double::plus) }
-                    values[ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL]?.let { byMetric.merge("intensity", it.toDouble(), Double::plus) }
-                }
-                totals[period]?.let { values ->
-                    values["steps"]?.let { add(date, period, JournalLine("Steps: ${it.toLong()}", HealthCategory.Activity, "Steps today")) }
-                    values["floors"]?.let { add(date, period, JournalLine("Floors climbed: ${"%.1f".format(it)}", HealthCategory.Activity, "Floors climbed")) }
-                    values["intensity"]?.let { add(date, period, JournalLine("Activity intensity: ${it.toLong()} min", HealthCategory.Activity, "Activity intensity")) }
+        dates.forEach { date -> JournalPeriod.entries.forEach { period ->
+            val slices = journalTimeSlices(date, period, zone)
+            if (metrics.isNotEmpty()) journalReadOrNull {
+                client.aggregateGroupByDuration(
+                    AggregateGroupByDurationRequest(
+                        metrics,
+                        TimeRangeFilter.between(slices.first().first, slices.last().second),
+                        java.time.Duration.ofHours(1),
+                    ),
+                ).forEach groups@{ group ->
+                    val slice = slices.firstOrNull { group.startTime >= it.first && group.startTime < it.second } ?: return@groups
+                    group.result[StepsRecord.COUNT_TOTAL]?.let { activitySamples.getOrPut(Triple(date, period, "steps")) { mutableMapOf() }[slice.first] = it.toDouble() }
+                    group.result[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { activitySamples.getOrPut(Triple(date, period, "floors")) { mutableMapOf() }[slice.first] = it }
+                    group.result[ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL]?.let { activitySamples.getOrPut(Triple(date, period, "intensity")) { mutableMapOf() }[slice.first] = it.toDouble() }
                 }
             }
-        }
+            fun addActivityMetric(key: String, label: String, unit: String, precision: Int = 0) {
+                val samples = activitySamples[Triple(date, period, key)].orEmpty()
+                val sliceValues = slices.map { samples[it.first] }
+                val total = sliceValues.filterNotNull().takeIf { it.isNotEmpty() }?.sum() ?: return
+                val sparkline = sliceValues.map { value -> value?.let { JournalSparklinePoint(it, it, it) } }.trendOrEmpty()
+                val formatted = if (precision == 0) total.toLong().toString() else "%.${precision}f".format(total)
+                add(date, period, JournalLine("$label: $formatted$unit", HealthCategory.Activity, when (key) {
+                    "steps" -> "Steps today"
+                    "floors" -> "Floors climbed"
+                    else -> "Activity intensity"
+                }, sparkline))
+            }
+            addActivityMetric("steps", "Steps", "")
+            addActivityMetric("floors", "Floors climbed", "", 1)
+            addActivityMetric("intensity", "Activity intensity", " min")
+        } }
         val vitalPermissions = listOf(
             HeartRateRecord::class to HealthPermission.getReadPermission(HeartRateRecord::class),
             RespiratoryRateRecord::class to HealthPermission.getReadPermission(RespiratoryRateRecord::class),
@@ -133,7 +166,12 @@ internal suspend fun loadHealthJournalWeek(
     }
     vitalSamples.forEach { (key, values) ->
         val (date, period, name) = key
-        val summary = summarizeJournalMeasurements(values) ?: return@forEach
+        val summary = summarizeJournalMeasurements(values.map { it.second }) ?: return@forEach
+        val slices = journalTimeSlices(date, period, zone)
+        val sparkline = slices.map { (start, end) ->
+            summarizeJournalMeasurements(values.filter { it.first >= start && it.first < end }.map { it.second })
+                ?.let { JournalSparklinePoint(it.minimum, it.average, it.maximum) }
+        }.trendOrEmpty()
         val line = when (name) {
             "HRV" -> "HRV: ${"%.0f".format(summary.average)} ms"
             "Heart rate" -> formatJournalMetricRange(name, summary, "bpm")
@@ -141,13 +179,13 @@ internal suspend fun loadHealthJournalWeek(
             else -> formatJournalMetricRange(name, summary, "%")
         }
         val widgetTitle = if (name == "HRV") "Heart-rate variability" else name
-        add(date, period, JournalLine(line, HealthCategory.Vitals, widgetTitle))
+        add(date, period, JournalLine(line, HealthCategory.Vitals, widgetTitle, sparkline))
     }
     weatherSamples.filter { it.timeMillis >= rangeStart.toEpochMilli() && it.timeMillis < rangeEnd.toEpochMilli() }
         .filter { it.temperatureC != null || it.pressureHpa != null || it.weatherCode != null }
         .groupBy { sample ->
             val at = java.time.Instant.ofEpochMilli(sample.timeMillis).atZone(zone)
-            at.toLocalDate() to journalPeriod(at.toLocalTime())
+            journalBucketDate(at.toLocalDate(), at.toLocalTime()) to journalPeriod(at.toLocalTime())
         }.forEach { (bucket, samples) ->
             val latest = samples.maxBy { it.timeMillis }
             val temperatures = samples.mapNotNull { it.temperatureC }
@@ -158,20 +196,37 @@ internal suspend fun loadHealthJournalWeek(
                 pressures.none { it.pressureIsDeviceMeasured } -> "modeled"
                 else -> "mixed sources"
             }
-            val detail = listOfNotNull(
-                temperatures.takeIf { it.isNotEmpty() }?.let { "${"%.1f".format(it.average())} °C avg" },
-                pressures.mapNotNull { it.pressureHpa }.takeIf { it.isNotEmpty() }?.let {
-                    "${"%.1f".format(it.average())} hPa avg ($pressureSource)"
-                },
-                latest.weatherCode?.let(WeatherContextStore::weatherDescription),
-            ).joinToString(" · ")
-            add(bucket.first, bucket.second, JournalLine("Weather: $detail", HealthCategory.Weather, "Current conditions"))
+            val slices = journalTimeSlices(bucket.first, bucket.second, zone)
+            fun weatherSparkline(value: (WeatherSample) -> Double?): List<JournalSparklinePoint?> = slices.map { (start, end) ->
+                summarizeJournalMeasurements(
+                    samples.filter { it.timeMillis >= start.toEpochMilli() && it.timeMillis < end.toEpochMilli() }.mapNotNull(value),
+                )?.let { JournalSparklinePoint(it.minimum, it.average, it.maximum) }
+            }.trendOrEmpty()
+            temperatures.takeIf { it.isNotEmpty() }?.let {
+                add(bucket.first, bucket.second, JournalLine(
+                    "Temperature: ${"%.1f".format(it.average())} °C avg",
+                    HealthCategory.Weather,
+                    "Current conditions",
+                    weatherSparkline { it.temperatureC },
+                ))
+            }
+            pressures.mapNotNull { it.pressureHpa }.takeIf { it.isNotEmpty() }?.let {
+                add(bucket.first, bucket.second, JournalLine(
+                    "Pressure: ${"%.1f".format(it.average())} hPa avg ($pressureSource)",
+                    HealthCategory.Weather,
+                    "Current conditions",
+                    weatherSparkline { it.pressureHpa },
+                ))
+            }
+            latest.weatherCode?.let {
+                add(bucket.first, bucket.second, JournalLine("Weather: ${WeatherContextStore.weatherDescription(it)}", HealthCategory.Weather, "Current conditions"))
+            }
         }
     medications.forEach { entry ->
-        dates.forEach { date ->
+        (dates + dates.last().plusDays(1)).forEach { date ->
             journalMedicationOccurrences(entry, date).forEach { time ->
                 val at = date.atTime(java.time.LocalTime.parse(time)).atZone(zone)
-                add(date, journalPeriod(at.toLocalTime()), JournalLine("${entry.name} · scheduled ${time}"))
+                add(journalBucketDate(date, at.toLocalTime()), journalPeriod(at.toLocalTime()), JournalLine("${entry.name} · scheduled ${time}"))
             }
         }
     }

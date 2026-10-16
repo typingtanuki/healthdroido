@@ -88,6 +88,7 @@ class HealthCalculationsTest {
                 SleepTimingSession(time(day.plusDays(1), 2, 30), time(day.plusDays(1), 6)),
                 SleepTimingSession(time(day.plusDays(1), 0, 30), time(day.plusDays(1), 7)),
                 SleepTimingSession(time(day.plusDays(2), 23, 45), time(day.plusDays(3), 6, 30)),
+                SleepTimingSession(time(day.plusDays(3), 23, 45), time(day.plusDays(4), 6, 30)),
                 SleepTimingSession(time(day.plusDays(9), 23), time(day.plusDays(10), 6)),
             ),
             day,
@@ -95,8 +96,8 @@ class HealthCalculationsTest {
         )
 
         assertEquals(3, variability.recordedNights)
-        assertEquals(15.0, variability.bedtimeMadMinutes!!)
-        assertEquals(30.0, variability.wakeMadMinutes!!)
+        assertEquals(0.0, variability.bedtimeMadMinutes!!)
+        assertEquals(0.0, variability.wakeMadMinutes!!)
         val sparse = sleepTimingVariability(
             listOf(SleepTimingSession(time(day, 23), time(day.plusDays(1), 6))),
             day,
@@ -137,6 +138,7 @@ class HealthCalculationsTest {
             2,
             listOf(
                 instant("2026-01-08T21:00:00Z") to instant("2026-01-09T05:00:00Z"),
+                instant("2026-01-09T00:30:00Z") to instant("2026-01-09T02:30:00Z"),
                 instant("2026-01-09T21:00:00Z") to instant("2026-01-09T21:00:00Z"),
             ),
             listOf(

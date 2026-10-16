@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -220,6 +222,7 @@ fun App(
     onHistoryDaysChanged: (Int) -> Unit = {},
     journalDays: List<JournalDay> = emptyList(),
     journalWeekStart: LocalDate = journalWeekStart(LocalDate.now()),
+    journalLoading: Boolean = false,
     onJournalWeekChanged: (LocalDate) -> Unit = {},
     onJournalTabOpened: () -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
@@ -501,6 +504,12 @@ fun App(
                             )
                             WhiteTextButton(onClick = { onJournalWeekChanged(journalWeekStart.plusWeeks(1)) }, enabled = journalWeekStart < currentWeekStart) { Text("Newer") }
                         }
+                        if (journalLoading || metricsLoading) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                Text("Loading journal…", color = SecondaryText, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
                         androidx.compose.runtime.key(journalWeekStart) {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(journalDays, key = { it.date.toString() }) { day ->
@@ -531,13 +540,16 @@ fun App(
                                                     Column(Modifier.weight(1f)) {
                                                         chunk.lines.forEach { line ->
                                                             val target = journalDetailWidget(allWidgets, line)
-                                                            Text(
-                                                                line.text,
-                                                                color = if (target != null) PrimaryText else SecondaryText,
-                                                                modifier = if (target != null) Modifier.fillMaxWidth().clickable {
-                                                                    expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
-                                                                }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
-                                                            )
+                                                            Column {
+                                                                Text(
+                                                                    line.text,
+                                                                    color = if (target != null) PrimaryText else SecondaryText,
+                                                                    modifier = if (target != null) Modifier.fillMaxWidth().clickable {
+                                                                        expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                                    }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
+                                                                )
+                                                                if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1544,6 +1556,34 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Noisiest apps today", "Noisiest apps this week",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
+}
+
+@Composable
+private fun JournalSparkline(label: String, values: List<JournalSparklinePoint?>) {
+    val present = values.filterNotNull()
+    if (present.size < 2) return
+    val minimum = present.minOf { it.minimum }
+    val maximum = present.maxOf { it.maximum }
+    val range = (maximum - minimum).takeIf { it > 0.0 } ?: 1.0
+    Canvas(
+        Modifier.fillMaxWidth().height(20.dp).semantics {
+            contentDescription = "Hourly min, average, and max trend for $label: ${present.joinToString("; ") {
+                "${"%.1f".format(it.minimum)}, ${"%.1f".format(it.average)}, ${"%.1f".format(it.maximum)}"
+            }}"
+        },
+    ) {
+        fun point(index: Int, value: Double): Offset = Offset(
+            x = index.toFloat() / (values.lastIndex.coerceAtLeast(1)) * size.width,
+            y = if (maximum == minimum) size.height / 2 else (1f - ((value - minimum) / range).toFloat()) * size.height,
+        )
+        values.zipWithNext().forEachIndexed { index, (start, end) ->
+            if (start != null && end != null) {
+                drawLine(Gold, point(index, start.minimum), point(index + 1, end.minimum), strokeWidth = 1.dp.toPx())
+                drawLine(Gold, point(index, start.average), point(index + 1, end.average), strokeWidth = 2.dp.toPx())
+                drawLine(Gold, point(index, start.maximum), point(index + 1, end.maximum), strokeWidth = 1.dp.toPx())
+            }
+        }
+    }
 }
 
 @Composable
