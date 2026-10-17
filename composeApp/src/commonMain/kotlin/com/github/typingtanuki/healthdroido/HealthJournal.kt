@@ -60,6 +60,24 @@ fun journalWeekStart(date: LocalDate): LocalDate =
 fun journalWeekDates(weekStart: LocalDate): List<LocalDate> =
     (0..6).map { weekStart.plusDays((6 - it).toLong()) }
 
+fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate): List<JournalLine> {
+    val night = days.firstOrNull { it.date == nightDate }?.lines.orEmpty()
+    val morning = days.firstOrNull { it.date == nightDate.plusDays(1) }?.lines.orEmpty()
+    val supported = setOf("Heart rate", "Heart-rate variability", "Oxygen saturation", "Respiratory rate")
+    val nightLines = night.associateBy { it.category to it.widgetTitle }
+    val morningLines = morning.associateBy { it.category to it.widgetTitle }
+    return (nightLines.keys + morningLines.keys).mapNotNull { key ->
+        if (key.first != HealthCategory.Vitals || key.second !in supported) return@mapNotNull null
+        val prior = nightLines[key]
+        val current = morningLines[key]
+        val line = current ?: prior ?: return@mapNotNull null
+        line.copy(
+            text = line.widgetTitle.orEmpty(),
+            sparkline = prior?.sparkline.orEmpty().drop(18) + current?.sparkline.orEmpty().take(6),
+        ).takeIf { it.sparkline.count { point -> point != null } >= 2 }
+    }
+}
+
 fun journalMedicationOccurrences(entry: MedicationEntry, date: LocalDate): List<String> =
     if (medicationReminderEligible(entry, date)) entry.reminderPlan?.times.orEmpty() else emptyList()
 

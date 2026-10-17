@@ -44,8 +44,9 @@ internal suspend fun loadHealthJournalWeek(
     medications: List<MedicationEntry>,
     activityIntensitySupported: Boolean,
     reader: JournalRecordReader,
+    includePreviousDate: Boolean = false,
 ): List<JournalDay> {
-    val dates = journalWeekDates(weekStart)
+    val dates = (if (includePreviousDate) listOf(weekStart.minusDays(1)) else emptyList()) + journalWeekDates(weekStart)
     val content = dates.associateWith { mutableListOf<JournalLine>() }.toMutableMap()
     val vitalSamples = mutableMapOf<Pair<LocalDate, String>, MutableList<Pair<java.time.Instant, Double>>>()
     val activitySamples = mutableMapOf<Pair<LocalDate, String>, MutableMap<java.time.Instant, Double>>()
@@ -53,7 +54,7 @@ internal suspend fun loadHealthJournalWeek(
     fun addVital(instant: java.time.Instant, name: String, value: Double) {
         vitalSamples.getOrPut(instant.atZone(zone).toLocalDate() to name) { mutableListOf() }.add(instant to value)
     }
-    val rangeStart = weekStart.atStartOfDay(zone).toInstant()
+    val rangeStart = (if (includePreviousDate) weekStart.minusDays(1) else weekStart).atStartOfDay(zone).toInstant()
     val rangeEnd = weekStart.plusDays(7).atStartOfDay(zone).toInstant()
     val range = TimeRangeFilter.between(rangeStart, rangeEnd)
 
@@ -169,7 +170,7 @@ internal suspend fun loadHealthJournalWeek(
         val sparkline = slices.map { (start, end) ->
             summarizeJournalMeasurements(values.filter { it.first >= start && it.first < end }.map { it.second })
                 ?.let { JournalSparklinePoint(it.minimum, it.average, it.maximum) }
-        }.trendOrEmpty()
+        }
         val line = when (name) {
             "HRV" -> "HRV: ${"%.0f".format(summary.average)} ms"
             "Heart rate" -> formatJournalMetricRange(name, summary, "bpm")

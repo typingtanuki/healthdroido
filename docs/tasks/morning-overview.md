@@ -1,11 +1,11 @@
 # Morning overview
 
-Provide a concise start-of-day view combining the previous night's sleep, currently available personal health readings, and today's weather when collection is enabled.
+Provide a concise start-of-day view combining the previous night's sleep and overnight vital readings, plus today's weather when collection is enabled.
 
 ## Scope
 
 - Summarize the latest completed local sleep night and clearly show recorded stages or missing data when available.
-- Present current-day readings as separate measurements with source, freshness, and coverage; do not invent a single body-state or readiness score.
+- Show hourly heart rate, HRV, oxygen saturation, and respiratory-rate readings from the previous local night (18:00–06:00) as journal-style sparklines; do not substitute the latest daytime measurement.
 - Show today's weather only when recent collected data is available and weather collection is enabled.
 - Reuse existing calculations and make the view useful when permissions or data are missing.
 
@@ -18,4 +18,4 @@ Provide a concise start-of-day view combining the previous night's sleep, curren
 
 ## Implementation status
 
-Added an Android Morning tab that reuses the existing latest-sleep, vital, weight, and current-weather widgets. Each displayed value retains its existing source/time context, links to its existing detail popup, and shows loading, permission, or missing-data states without combining readings into a score.
+The Android Morning tab shows the latest recorded sleep and weather, plus journal-style hourly sparklines for previous-local-night heart rate, HRV, oxygen saturation, and respiratory rate. It omits the latest daytime reading and shows permission or missing-data states without combining readings into a score.

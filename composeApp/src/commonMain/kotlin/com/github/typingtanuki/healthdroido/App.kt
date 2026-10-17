@@ -231,8 +231,11 @@ fun App(
     journalDays: List<JournalDay> = emptyList(),
     journalWeekStart: LocalDate = journalWeekStart(LocalDate.now()),
     journalLoading: Boolean = false,
+    morningOverviewDays: List<JournalDay> = emptyList(),
+    morningOverviewLoading: Boolean = false,
     onJournalWeekChanged: (LocalDate) -> Unit = {},
     onJournalTabOpened: () -> Unit = {},
+    onMorningOverviewOpened: () -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
     widgetVisibilitySettingsAvailable: Boolean = false,
     permissionSettingsAvailable: Boolean = false,
@@ -311,7 +314,10 @@ fun App(
                 )
             }
             val tabBringIntoViewRequester = remember { BringIntoViewRequester() }
-            LaunchedEffect(selectedTab.intValue) { tabBringIntoViewRequester.bringIntoView() }
+            LaunchedEffect(selectedTab.intValue) {
+                tabBringIntoViewRequester.bringIntoView()
+                if (selectedTab.intValue == morningOverviewTab) onMorningOverviewOpened()
+            }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
             val editorStart = rememberSaveable { mutableStateOf("") }
@@ -545,13 +551,16 @@ fun App(
                     val today = LocalDate.now()
                     val zone = ZoneId.systemDefault()
                     val sections = dailyOverviewSections(widgets, period, hiddenWidgetIds)
+                    val overnightLines = journalOvernightLines(morningOverviewDays, today.minusDays(1)).filter { line ->
+                        journalDetailWidget(allWidgets, line)?.let { widgetVisibilityKey(it.first, it.second) !in hiddenWidgetIds } == true
+                    }
                     val todayActivities = autoActivities.filter { timestampFallsOnLocalDate(it.startMillis, today, zone) }
                     val todayWorkouts = healthConnectWorkouts.filter { timestampFallsOnLocalDate(it.startTimeMillis, today, zone) }
                     val workoutWidget = widgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Recent workouts" }
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("${if (period == DailyOverviewPeriod.Morning) "Morning" else "Night"} overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            if (period == DailyOverviewPeriod.Morning) "Last recorded sleep, latest available readings, and weather sampled in the last 24 hours. This is context, not a medical assessment."
+                            if (period == DailyOverviewPeriod.Morning) "Last night's sleep and overnight readings, plus weather sampled in the last 24 hours. This is context, not a medical assessment."
                             else "Day-to-date snapshot; readings and totals depend on source sync and permissions. Activity sources stay separate. This is not a medical assessment.",
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
@@ -586,6 +595,37 @@ fun App(
                                                 }
                                                 widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                                 widget.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (period == DailyOverviewPeriod.Morning) {
+                                item(key = "morning-overnight-readings-header") {
+                                    Text("Last night's readings", color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                                }
+                                when {
+                                    morningOverviewLoading -> item(key = "morning-overnight-readings-loading") {
+                                        CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                    }
+                                    permissionsGranted[HealthCategory.Vitals] != true -> item(key = "morning-overnight-readings-permission") {
+                                        Text("Allow Health Connect vital-sign access to show overnight readings.", color = SecondaryText)
+                                    }
+                                    overnightLines.isEmpty() -> item(key = "morning-overnight-readings-empty") {
+                                        Text("No overnight hourly readings recorded for last night.", color = SecondaryText)
+                                    }
+                                    else -> items(overnightLines, key = { "morning-overnight-${it.widgetTitle}" }) { line ->
+                                        val target = journalDetailWidget(allWidgets, line)
+                                        Card(
+                                            Modifier.fillMaxWidth().clickable {
+                                                target?.let { expandedWidgetId.value = widgetVisibilityKey(it.first, it.second) }
+                                            },
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(line.widgetTitle.orEmpty(), color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                                Text("Hourly overnight readings · ${line.sparkline.count { it != null }} recorded hours", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                                JournalSparkline(line.text, line.sparkline)
                                             }
                                         }
                                     }

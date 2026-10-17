@@ -19,7 +19,6 @@ fun dailyOverviewSections(
     val sections = when (period) {
         DailyOverviewPeriod.Morning -> listOf(
             "Last night" to listOf(HealthCategory.Sleep to "Last sleep"),
-            "Latest readings" to latestReadingWidgets,
             "Today's weather" to listOf(HealthCategory.Weather to "Current conditions"),
         )
         DailyOverviewPeriod.Night -> listOf(

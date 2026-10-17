@@ -127,6 +127,11 @@ class MainActivity : ComponentActivity() {
     private var historyDays = 14
     private var selectedJournalWeekStart by mutableStateOf(journalWeekStart(LocalDate.now()))
     private var journalDays by mutableStateOf(emptyList<JournalDay>())
+    private var morningOverviewDays by mutableStateOf(emptyList<JournalDay>())
+    private var morningOverviewLoading by mutableStateOf(false)
+    private var morningOverviewDate: LocalDate? = null
+    private var morningOverviewLoadGeneration = 0
+    private var morningOverviewJob: Job? = null
     private var loadedJournalWeek: LocalDate? = null
     private var journalPageRequested = false
     private var journalLoading by mutableStateOf(false)
@@ -488,6 +493,8 @@ class MainActivity : ComponentActivity() {
                 journalDays = journalDays,
                 journalWeekStart = selectedJournalWeekStart,
                 journalLoading = journalLoading,
+                morningOverviewDays = morningOverviewDays,
+                morningOverviewLoading = morningOverviewLoading,
                 onJournalWeekChanged = { weekStart ->
                     if (weekStart <= journalWeekStart(LocalDate.now()) && weekStart != selectedJournalWeekStart) {
                         selectedJournalWeekStart = weekStart
@@ -500,6 +507,7 @@ class MainActivity : ComponentActivity() {
                     journalPageRequested = true
                     if (loadedJournalWeek != selectedJournalWeekStart) refreshJournalData()
                 },
+                onMorningOverviewOpened = { refreshMorningOverviewData() },
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 activityIntensityFeatureAvailable = activityIntensityFeatureAvailable,
@@ -897,6 +905,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshMorningOverviewData() {
+        val today = LocalDate.now()
+        if (morningOverviewDate == today) return
+        morningOverviewJob?.cancel()
+        val generation = ++morningOverviewLoadGeneration
+        morningOverviewLoading = true
+        morningOverviewJob = lifecycleScope.launch {
+            try {
+                val client = healthClient
+                val granted = if (client == null) emptySet() else runCatching {
+                    client.permissionController.getGrantedPermissions()
+                }.getOrElse { return@launch }
+                val days = loadJournalWeek(granted, journalWeekStart(today), includePreviousDate = true)
+                if (generation == morningOverviewLoadGeneration && today == LocalDate.now()) {
+                    morningOverviewDays = days
+                    morningOverviewDate = today
+                }
+            } finally {
+                if (generation == morningOverviewLoadGeneration) morningOverviewLoading = false
+            }
+        }
+    }
+
     private fun refreshJournalData() {
         if (!journalPageRequested) {
             showApp()
@@ -923,7 +954,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun loadJournalWeek(granted: Set<String>, weekStart: LocalDate): List<JournalDay> {
+    private suspend fun loadJournalWeek(
+        granted: Set<String>,
+        weekStart: LocalDate,
+        includePreviousDate: Boolean = false,
+    ): List<JournalDay> {
         val client = healthClient
         val reader = object : JournalRecordReader {
             override suspend fun <T : Record> read(type: KClass<T>, range: TimeRangeFilter): List<T> =
@@ -939,6 +974,7 @@ class MainActivity : ComponentActivity() {
             MedicationNotebookStore.entries(this),
             activityIntensityFeatureAvailable,
             reader,
+            includePreviousDate,
         )
     }
 

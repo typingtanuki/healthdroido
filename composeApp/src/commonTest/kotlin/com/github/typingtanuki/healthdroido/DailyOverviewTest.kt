@@ -18,10 +18,10 @@ class DailyOverviewTest {
 
         val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Morning)
 
-        assertEquals(listOf("Last night", "Latest readings", "Today's weather"), sections.map { it.title })
+        assertEquals(listOf("Last night", "Today's weather"), sections.map { it.title })
         assertEquals(listOf(sleep), sections[0].widgets.map { it.second })
-        assertEquals(listOf(heartRate), sections[1].widgets.map { it.second })
-        assertEquals(listOf(weather), sections[2].widgets.map { it.second })
+        assertEquals(listOf(weather), sections[1].widgets.map { it.second })
+        assertEquals(emptyList(), sections.flatMap { it.widgets }.filter { it.second == heartRate })
         assertEquals(
             emptyList(),
             dailyOverviewSections(widgets, DailyOverviewPeriod.Morning, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleep)))[0].widgets,
@@ -45,6 +45,31 @@ class DailyOverviewTest {
         assertEquals(listOf(steps), sections[0].widgets.map { it.second })
         assertEquals(listOf(screenTime), sections[1].widgets.map { it.second })
         assertEquals(listOf(vitals), sections[2].widgets.map { it.second })
+    }
+
+    @Test
+    fun morningOverviewCombinesOnlyThePreviousLocalNightVitalHours() {
+        val nightDate = LocalDate.parse("2026-05-01")
+        val evening = MutableList<JournalSparklinePoint?>(24) { null }
+        val morning = MutableList<JournalSparklinePoint?>(24) { null }
+        evening[17] = JournalSparklinePoint(1.0, 1.0, 1.0)
+        evening[18] = JournalSparklinePoint(2.0, 2.0, 2.0)
+        evening[23] = JournalSparklinePoint(3.0, 3.0, 3.0)
+        morning[0] = JournalSparklinePoint(4.0, 4.0, 4.0)
+        morning[5] = JournalSparklinePoint(5.0, 5.0, 5.0)
+        morning[6] = JournalSparklinePoint(6.0, 6.0, 6.0)
+        val line = JournalLine("Heart rate summary", HealthCategory.Vitals, "Heart rate", morning)
+        val days = listOf(
+            JournalDay(nightDate, listOf(line.copy(sparkline = evening))),
+            JournalDay(nightDate.plusDays(1), listOf(line)),
+        )
+
+        val overnight = journalOvernightLines(days, nightDate).single()
+
+        assertEquals("Heart rate", overnight.text)
+        assertEquals(12, overnight.sparkline.size)
+        assertEquals(listOf(2.0, 3.0, 4.0, 5.0), overnight.sparkline.filterNotNull().map { it.average })
+        assertEquals(6, journalOvernightLines(listOf(days.first()), nightDate).single().sparkline.size)
     }
 
     @Test
