@@ -19,7 +19,15 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 Items are listed alphabetically and linked to implementation task briefs. They are proposals, not scheduled work.
 
+- [Blood pressure and glucose history](tasks/vital-history-blood-pressure-glucose.md): add dated views of existing Health Connect records.
+- [Compare health reading sources](tasks/source-comparison.md): review contemporaneous values side by side without merging sources.
+- [Daily context log for health trends](tasks/daily-context-log.md): optionally record dated personal context for reviewing existing trends.
+- [Dose logging for medication reminders](tasks/dose-logging.md): explicitly record scheduled doses without inferring from reminders.
 - [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility; Health Connect FHIR sync is deferred pending a concrete use case.
+- [Monitor enabled and audible alarms](tasks/enabled-alarm-monitoring.md): first verify which alarm details Android exposes reliably.
+- [Morning overview](tasks/morning-overview.md): summarize last night's sleep, available current readings, and collected weather.
+- [Night overview](tasks/night-overview.md): summarize today's activity and available current readings without a composite score.
+- [Screen-time and sleep comparison](tasks/screen-time-sleep-comparison.md): show an optional, coverage-aware descriptive comparison.
 
 ## Recently completed
 

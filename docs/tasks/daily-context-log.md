@@ -1,0 +1,16 @@
+# Daily context log for health trends
+
+Let users record optional daily context that may help them interpret their existing health trends.
+
+## Scope
+
+- Support a small set of user-entered factors (for example illness, stress, caffeine, alcohol, or unusual routine) and an optional note.
+- Keep entries on-device, editable, and deletable; do not infer context from sensors or medication schedules.
+- Explore descriptive comparisons with existing sleep, HRV, or activity data only when paired coverage is adequate.
+
+## Acceptance criteria
+
+- Users can add, edit, and delete dated context without granting new system permissions.
+- Missing context is distinct from a negative response or zero.
+- Any comparison shows its date range and sample counts and does not imply causation or diagnosis.
+- Context stays local by default and is included in clear-data controls as documented.
