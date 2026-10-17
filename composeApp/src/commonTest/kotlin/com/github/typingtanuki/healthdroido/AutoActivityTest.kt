@@ -7,6 +7,19 @@ import kotlin.test.assertTrue
 
 class AutoActivityTest {
     @Test
+    fun weatherTrackingRunsIndependentlyAndAcceptsCoarserLocationFixes() {
+        assertFalse(locationTrackingServiceRequired(false, false))
+        assertTrue(locationTrackingServiceRequired(true, false))
+        assertTrue(locationTrackingServiceRequired(false, true))
+        assertTrue(locationTrackingServiceRequired(true, true))
+        assertTrue(isWeatherLocationAccuracyAcceptable(1_000f))
+        assertFalse(isTrackingLocationAccuracyAcceptable(1_000f))
+        assertTrue(isWeatherLocationAccuracyAcceptable(MAX_WEATHER_LOCATION_ACCURACY_METERS))
+        assertFalse(isWeatherLocationAccuracyAcceptable(MAX_WEATHER_LOCATION_ACCURACY_METERS + 1f))
+        assertFalse(isWeatherLocationAccuracyAcceptable(Float.NaN))
+    }
+
+    @Test
     fun detectsMultiKilometerWalkWithFiveMinuteLocationSamples() {
         val points = (0..7).map { index ->
             TrackPoint(index * 0.00386, 0.0, index * 5 * 60_000L)

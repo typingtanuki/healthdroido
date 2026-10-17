@@ -3,8 +3,11 @@ package com.github.typingtanuki.healthdroido
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,7 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,10 +38,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
@@ -44,9 +51,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -73,6 +82,7 @@ private val BrightGold = Color(0xFFFFD166)
 private val BlackGold = Color(0xFF04120C)
 private val CardGold = Color(0xFF121212)
 private val ButtonGold = Color(0xFFE5A93C)
+private val WidgetGold = Color(0xFF3D2D0B)
 private val PrimaryText = Color(0xFFE0E0E0)
 private val SecondaryText = Color(0xFFB8B8B8)
 
@@ -140,7 +150,6 @@ fun availableSettingsPages(
     targets: Boolean,
     widgets: Boolean,
     tracking: Boolean,
-    weather: Boolean,
     historyAccessAvailable: Boolean,
     historyAccessGranted: Boolean,
 ): List<String> = buildList {
@@ -148,7 +157,6 @@ fun availableSettingsPages(
     if (targets) add("Targets")
     if (widgets) add("Widgets")
     if (tracking) add("Tracking")
-    if (weather) add("Weather")
 }
 
 fun widgetKeysWithoutData(
@@ -228,7 +236,6 @@ fun App(
     widgetVisibilitySettingsAvailable: Boolean = false,
     permissionSettingsAvailable: Boolean = false,
     trackingSettingsAvailable: Boolean = false,
-    weatherSettingsAvailable: Boolean = false,
     locationPermissionGranted: Boolean = false,
     cameraPermissionGranted: Boolean = false,
     onRequestLocationPermission: () -> Unit = {},
@@ -265,6 +272,12 @@ fun App(
             error = Color.White,
         ),
     ) {
+        val selectedChipColors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = Gold,
+            selectedLabelColor = BlackGold,
+            selectedLeadingIconColor = BlackGold,
+            selectedTrailingIconColor = BlackGold,
+        )
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
             Text("healthdroido", color = PrimaryText, style = MaterialTheme.typography.headlineMedium)
             when (healthConnectStatus) {
@@ -292,6 +305,8 @@ fun App(
                     },
                 )
             }
+            val tabBringIntoViewRequester = remember { BringIntoViewRequester() }
+            LaunchedEffect(selectedTab.intValue) { tabBringIntoViewRequester.bringIntoView() }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
             val editorStart = rememberSaveable { mutableStateOf("") }
@@ -341,11 +356,11 @@ fun App(
                 targets = stepTargetSettingsAvailable,
                 widgets = widgetVisibilitySettingsAvailable,
                 tracking = trackingSettingsAvailable,
-                weather = weatherSettingsAvailable,
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
             )
             val settingsPage = rememberSaveable(settingsPages) { mutableStateOf(settingsPages.firstOrNull().orEmpty()) }
+            val activeSettingsPage = settingsPage.value.takeIf { it in settingsPages } ?: settingsPages.firstOrNull().orEmpty()
             val settingsAvailable = settingsPages.isNotEmpty()
             val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
             Row(
@@ -357,6 +372,8 @@ fun App(
                         selected = selectedTab.intValue == 0,
                         onClick = { selectedTab.intValue = 0 },
                         label = { Text("Review · ${reviewWidgets.size}", maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == 0) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
                 tabCategories.forEachIndexed { index, category ->
@@ -364,23 +381,31 @@ fun App(
                         selected = selectedTab.intValue == index + reviewOffset,
                         onClick = { selectedTab.intValue = index + reviewOffset },
                         label = { Text(category.title, maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == index + reviewOffset) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
                 FilterChip(
                     selected = selectedTab.intValue == journalTab,
                     onClick = { selectedTab.intValue = journalTab; onJournalTabOpened() },
                     label = { Text("Journal", maxLines = 1, softWrap = false) },
+                    colors = selectedChipColors,
+                    modifier = if (selectedTab.intValue == journalTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                 )
                 FilterChip(
                     selected = selectedTab.intValue == activityTab,
                     onClick = { selectedTab.intValue = activityTab },
                     label = { Text("Movement", maxLines = 1, softWrap = false) },
+                    colors = selectedChipColors,
+                    modifier = if (selectedTab.intValue == activityTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                 )
                 if (medicationNotebookAvailable) {
                     FilterChip(
                         selected = selectedTab.intValue == medicationTab,
                         onClick = { selectedTab.intValue = medicationTab },
                         label = { Text("お薬手帳", maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == medicationTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
                 if (settingsAvailable) {
@@ -388,6 +413,8 @@ fun App(
                         selected = selectedTab.intValue == settingsTab,
                         onClick = { selectedTab.intValue = settingsTab },
                         label = { Text("Settings", maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == settingsTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
             }
@@ -421,6 +448,7 @@ fun App(
                             selected = historyDays == days,
                             onClick = { onHistoryDaysChanged(days) },
                             label = { Text("${days}d") },
+                            colors = selectedChipColors,
                         )
                     }
                 }
@@ -433,7 +461,7 @@ fun App(
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather && permissionsGranted[category] != true
             ) {
-                Button(
+                GoldButton(
                     onClick = { onRequestPermissions(category) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
@@ -540,7 +568,7 @@ fun App(
                 } else if (selectedTab.intValue == activityTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                        Button(
+                        GoldButton(
                             onClick = { openActivityEditor(null) },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
@@ -640,7 +668,7 @@ fun App(
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        Button(
+                        GoldButton(
                             onClick = onScanMedicationNotebook,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
@@ -656,7 +684,7 @@ fun App(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         when (healthConnectStatus) {
-                            HealthConnectStatus.Available -> Button(
+                            HealthConnectStatus.Available -> GoldButton(
                                 onClick = onLoadHealthConnectMedicationRecords,
                                 enabled = !healthConnectMedicationLoading,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -801,8 +829,10 @@ fun App(
                         }
                     }
                 } else if (settingsAvailable && selectedTab.intValue == settingsTab) {
+                    val settingsPageBringIntoViewRequester = remember { BringIntoViewRequester() }
+                    LaunchedEffect(activeSettingsPage) { settingsPageBringIntoViewRequester.bringIntoView() }
                     Column(
-                        Modifier.fillMaxSize().padding(top = 12.dp).pointerInput(settingsPage.value, settingsPages) {
+                        Modifier.fillMaxSize().padding(top = 12.dp).pointerInput(activeSettingsPage, settingsPages) {
                             var horizontalDrag = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { horizontalDrag = 0f },
@@ -811,7 +841,7 @@ fun App(
                                     change.consume()
                                 },
                                 onDragEnd = {
-                                    val currentIndex = settingsPages.indexOf(settingsPage.value)
+                                    val currentIndex = settingsPages.indexOf(activeSettingsPage)
                                     val nextIndex = tabIndexAfterSwipe(currentIndex, horizontalDrag, settingsPages.lastIndex)
                                     if (nextIndex != currentIndex) settingsPage.value = settingsPages[nextIndex]
                                 },
@@ -825,13 +855,15 @@ fun App(
                         ) {
                             settingsPages.forEach { page ->
                                 FilterChip(
-                                    selected = settingsPage.value == page,
+                                    selected = activeSettingsPage == page,
                                     onClick = { settingsPage.value = page },
                                     label = { Text(page, maxLines = 1, softWrap = false) },
+                                    colors = selectedChipColors,
+                                    modifier = if (activeSettingsPage == page) Modifier.bringIntoViewRequester(settingsPageBringIntoViewRequester) else Modifier,
                                 )
                             }
                         }
-                        when (settingsPage.value) {
+                        when (activeSettingsPage) {
                             "Permissions" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
                                 Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                 if (healthConnectStatus == HealthConnectStatus.Available) {
@@ -874,7 +906,29 @@ fun App(
                                     Text("Location access for tracking and weather: ${if (locationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
                                     if (!locationPermissionGranted) WhiteTextButton(onClick = onRequestLocationPermission) { Text("Allow") }
                                 }
-                                Text("Location is requested only when you choose to allow it or start tracking.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                Text("Location is requested only when you choose to allow it or enable one of these optional features.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Background activity detection", color = PrimaryText, modifier = Modifier.weight(1f))
+                                    Switch(checked = locationTrackingEnabled, onCheckedChange = onToggleLocationTracking)
+                                }
+                                Text(
+                                    when {
+                                        !locationTrackingEnabled -> "Off · detects walk, run, or cycle from location samples when enabled."
+                                        locationTrackingRunning -> "Active · location updates continue in the background."
+                                        else -> "Starting or stopped by Android."
+                                    },
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
+                                    Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
+                                }
+                                Text(
+                                    "Optional and independent of activity detection. Requires system Location and uses a low-frequency location service; coordinates are rounded before sending to Open-Meteo.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Camera access: ${if (cameraPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
                                     if (!cameraPermissionGranted) WhiteTextButton(onClick = onRequestCameraPermission) { Text("Allow") }
@@ -906,7 +960,7 @@ fun App(
                                     Text("Enable notifications in app settings to receive activity alerts and medication reminders.", color = SecondaryText)
                                     WhiteTextButton(onClick = onRequestMedicationNotifications) { Text("Open notification settings") }
                                 }
-                                Button(
+                                GoldButton(
                                     onClick = onOpenBatterySettings,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
@@ -932,7 +986,7 @@ fun App(
                                 Text("Choose a whole number from 1 to 100,000 steps.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                 stepTarget?.let { Text("Current target: $it steps/day", color = SecondaryText) }
                                 stepTargetError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                                Button(
+                                GoldButton(
                                     onClick = {
                                         val target = stepTargetInput.value.toLongOrNull()
                                         if (target == null) {
@@ -992,7 +1046,7 @@ fun App(
                             }
                             "Tracking" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
                                 Text("Workout tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                                Button(
+                                GoldButton(
                                     onClick = if (workoutActive) onEndWorkout else onStartWorkout,
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
@@ -1003,20 +1057,7 @@ fun App(
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                Text("Background tracking", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-                                Button(
-                                    onClick = { onToggleLocationTracking(!locationTrackingEnabled) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                                ) { Text(if (locationTrackingEnabled) "Stop background tracking" else "Start background tracking") }
-                                Text(
-                                    when {
-                                        !locationTrackingEnabled -> "Tracking is off"
-                                        locationTrackingRunning -> "Tracking is active"
-                                        else -> "Tracking is starting or was stopped by Android"
-                                    },
-                                    color = PrimaryText,
-                                )
+                                Text("Background activity detection is managed in Settings → Permissions.", color = SecondaryText)
                                 Text(lastLocationFixLabel ?: "No accepted fix yet · location accuracy must be ±150 m or better", color = SecondaryText)
                                 Text("Privacy and data", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                                 Text(
@@ -1026,19 +1067,6 @@ fun App(
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 WhiteTextButton(onClick = { clearTrackingDataRequested.value = true }) { Text("Clear saved location and activity data") }
-                            }
-                            "Weather" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
-                                Text("Weather context", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
-                                    Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
-                                }
-                                Text(
-                                    "Optional: sends coordinates rounded to about 1 km to Open-Meteo once per hour while tracking. Weather is modeled; pressure uses a device barometer when available, otherwise the model estimate.",
-                                    color = SecondaryText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                )
                             }
                         }
                     }
@@ -1054,6 +1082,7 @@ fun App(
                                 selected = showUnrecordedVitals.value,
                                 onClick = { showUnrecordedVitals.value = !showUnrecordedVitals.value },
                                 label = { Text("Unrecorded vitals · ${unrecordedVitals.size}") },
+                                colors = selectedChipColors,
                             )
                         }
                     }
@@ -1066,10 +1095,14 @@ fun App(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f),
-                                colors = CardDefaults.cardColors(containerColor = CardGold),
-                                border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.55f)),
+                                colors = CardDefaults.cardColors(containerColor = Gold),
                             ) {
-                                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(3.dp)
+                                        .background(WidgetGold, MaterialTheme.shapes.medium)
+                                        .border(4.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .padding(8.dp),
+                                ) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                     if (metricsLoading && sleepDays.isEmpty()) {
                                         CircularProgressIndicator(
@@ -1123,10 +1156,14 @@ fun App(
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
                                 modifier = cardModifier.clickable { expandedWidgetId.value = widgetId },
-                                colors = CardDefaults.cardColors(containerColor = CardGold),
-                                border = BorderStroke(1.dp, MutedGold.copy(alpha = 0.55f)),
+                                colors = CardDefaults.cardColors(containerColor = Gold),
                             ) {
-                                Box(Modifier.fillMaxSize()) {
+                                Box(
+                                    Modifier.fillMaxSize().padding(3.dp)
+                                        .background(WidgetGold, MaterialTheme.shapes.medium)
+                                        .border(4.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .padding(8.dp),
+                                ) {
                                     if (category == HealthCategory.Weather) {
                                         Text(
                                             weatherBackgroundIcon(widget),
@@ -1173,7 +1210,7 @@ fun App(
                                             if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
                                                 !activityIntensityPermissionGranted
                                             ) {
-                                                Button(
+                                                GoldButton(
                                                     onClick = onRequestActivityIntensityPermission,
                                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                                     colors = ButtonDefaults.buttonColors(
@@ -1735,12 +1772,46 @@ private fun Histogram(
 }
 
 @Composable
+private fun GoldButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
+        border = BorderStroke(3.dp, Gold),
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().border(4.dp, BlackGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(content = content)
+        }
+    }
+}
+
+@Composable
 private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
     TextButton(
         enabled = enabled,
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = PrimaryText),
-    ) { content() }
+        border = BorderStroke(3.dp, Gold),
+        contentPadding = PaddingValues(4.dp),
+    ) {
+        Box(
+            Modifier.border(4.dp, BlackGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable

@@ -8,7 +8,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Direct-record cards show source and last-modified time when available. Record-based HRV, oxygen-saturation, and respiratory-rate histories show source by interval; Health Connect aggregate histories disclose when per-interval attribution is unavailable.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
 - Android-only Wellness tab shows screen time and notification summaries with optional system access; opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
-- Android Settings separates Permissions, Targets, Widgets, Tracking, and Weather controls.
+- Android Settings separates Permissions, Targets, Widgets, and Tracking; Permissions contains location-based activity/weather opt-ins, while Tracking contains workout controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
 - The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, and scheduled medication reminders in flat daily cards, with full-day hourly metric sparklines and details opening in place.

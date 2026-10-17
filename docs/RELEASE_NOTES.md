@@ -104,3 +104,10 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Improved activity detection with uncertainty-aware movement filtering and support for location fixes up to ±150 m accuracy.
 - Merged journal day-parts into daily cards and extended metric sparklines across each local calendar day.
 - Made step and floor journal sparklines cumulative, carrying values across missing hourly bins.
+
+## 2026-10-17
+
+- Decoupled hourly weather collection from activity detection, allowing it to run independently with a lower-frequency location service and a more tolerant location-accuracy limit.
+- Moved activity-detection and weather opt-in switches to Settings → Permissions; workout controls remain in Tracking.
+- Made tab selections scroll into view, changed selected chips to gold, and added gold/black frames to buttons and dashboard widgets.
+- Preserved the dashboard instance across device orientation changes to avoid resetting its state and reloading all data.

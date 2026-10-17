@@ -30,6 +30,7 @@ private const val ACTIVITIES_KEY = "activities"
 private const val LAST_ANALYSIS_KEY = "last_analysis"
 private const val START_ACTION = "com.github.typingtanuki.healthdroido.location.START"
 private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.STOP"
+private const val WEATHER_SAMPLE_INTERVAL_MILLIS = 60 * 60_000L
 
 private fun serializeTrackPoints(points: List<TrackPoint>) = JSONArray().apply {
     points.forEach { point ->
@@ -72,10 +73,11 @@ object LocationTrackingStore {
     }
 
     fun clearData(context: Context) {
-        stop(context)
-        prefs(context).edit().remove(POINTS_KEY).remove(ACTIVITIES_KEY)
+        prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false)
+            .putBoolean("workout_active", false).remove(POINTS_KEY).remove(ACTIVITIES_KEY)
             .remove(LAST_ANALYSIS_KEY).remove("last_location_time").remove("last_location_accuracy").apply()
         WeatherContextStore.clear(context)
+        syncService(context)
     }
 
     internal fun validPoints(context: Context) = validArray(prefs(context).getString(POINTS_KEY, "[]"))
@@ -149,24 +151,37 @@ object LocationTrackingStore {
     fun start(context: Context, workout: Boolean = false) {
         prefs(context).edit().putBoolean("enabled", true).putBoolean("running", false)
             .putBoolean("workout_active", workout).apply()
-        try {
-            context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
-        } catch (_: RuntimeException) {
+        if (!syncService(context)) {
             prefs(context).edit().putBoolean("enabled", false).putBoolean("workout_active", false).apply()
         }
     }
 
     fun endWorkout(context: Context) {
         prefs(context).edit().putBoolean("workout_active", false).apply()
-        if (enabled(context)) {
-            context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
-        }
+        if (enabled(context)) syncService(context)
     }
 
     fun stop(context: Context) {
         prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false)
             .putBoolean("workout_active", false).apply()
-        context.startService(Intent(context, LocationTrackingService::class.java).setAction(STOP_ACTION))
+        syncService(context)
+    }
+
+    internal fun syncService(context: Context): Boolean {
+        val prefs = prefs(context)
+        if (!locationTrackingServiceRequired(enabled(context), WeatherContextStore.enabled(context))) {
+            prefs.edit().putBoolean("running", false).putBoolean("workout_active", false).apply()
+            return runCatching {
+                context.startService(Intent(context, LocationTrackingService::class.java).setAction(STOP_ACTION))
+            }.isSuccess
+        }
+        return try {
+            context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
+            true
+        } catch (_: RuntimeException) {
+            prefs.edit().putBoolean("running", false).apply()
+            false
+        }
     }
 
     internal fun prefs(context: Context) = context.getSharedPreferences(TRACKING_PREFS, Context.MODE_PRIVATE)
@@ -185,6 +200,7 @@ class LocationTrackingService : Service(), LocationListener {
     private var barometerRegistered = false
     private var barometerPressureHpa: Float? = null
     private var barometerUpdatedAt = 0L
+    private var latestWeatherLocation: Location? = null
     private val barometerListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             barometerPressureHpa = event.values.firstOrNull()?.takeIf { it.isFinite() && it > 0f }
@@ -197,9 +213,12 @@ class LocationTrackingService : Service(), LocationListener {
     private val hourlyCheck = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
-            LocationTrackingStore.prefs(this@LocationTrackingService).edit().putLong(LAST_ANALYSIS_KEY, now).apply()
-            analyzeBuffer(now)
-            handler.postDelayed(this, 60 * 60_000L)
+            if (LocationTrackingStore.enabled(this@LocationTrackingService)) {
+                LocationTrackingStore.prefs(this@LocationTrackingService).edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+                analyzeBuffer(now)
+            }
+            collectWeather(latestWeatherLocation, now)
+            handler.postDelayed(this, WEATHER_SAMPLE_INTERVAL_MILLIS)
         }
     }
 
@@ -211,21 +230,27 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP_ACTION || !LocationTrackingStore.enabled(this)) {
+        if (!locationTrackingServiceRequired(LocationTrackingStore.enabled(this), WeatherContextStore.enabled(this))) {
             stopTracking()
             return START_NOT_STICKY
         }
-        val workoutActive = LocationTrackingStore.workoutActive(this)
+        val activityTracking = LocationTrackingStore.enabled(this)
+        val workoutActive = activityTracking && LocationTrackingStore.workoutActive(this)
         try {
-            startAsForeground(workoutActive)
+            startAsForeground(activityTracking, WeatherContextStore.enabled(this), workoutActive)
             updateBarometerRegistration()
             locationManager.removeUpdates(this)
+            val interval = if (activityTracking) locationIntervalMillis(workoutActive) else WEATHER_SAMPLE_INTERVAL_MILLIS
             locationManager.getProviders(true).forEach { provider ->
-                locationManager.requestLocationUpdates(provider, locationIntervalMillis(workoutActive), 0f, this)
+                locationManager.requestLocationUpdates(provider, interval, 0f, this)
             }
             LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
             handler.removeCallbacks(hourlyCheck)
-            handler.postDelayed(hourlyCheck, 60 * 60_000L)
+            if (WeatherContextStore.enabled(this)) {
+                latestWeatherLocation = lastKnownWeatherLocation()
+                collectWeather(latestWeatherLocation, System.currentTimeMillis())
+            }
+            handler.postDelayed(hourlyCheck, WEATHER_SAMPLE_INTERVAL_MILLIS)
         } catch (_: SecurityException) {
             LocationTrackingStore.prefs(this).edit().putBoolean("enabled", false).apply()
             stopTracking()
@@ -237,41 +262,52 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
-        if (!location.hasAccuracy() || !isTrackingLocationAccuracyAcceptable(location.accuracy)) return
-        val prefs = LocationTrackingStore.prefs(this)
+        if (!location.hasAccuracy()) return
         val now = System.currentTimeMillis()
-        if (!LocationTrackingStore.validPoints(this)) return
-        val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
-            TrackPoint(
-                location.latitude,
-                location.longitude,
-                location.time,
-                location.altitude.takeIf { location.hasAltitude() },
-                accuracyMeters = location.accuracy,
-            )
-        val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
-        prefs.edit().putString(POINTS_KEY, serializeTrackPoints(bounded))
-            .putLong("last_location_time", location.time)
-            .putFloat("last_location_accuracy", location.accuracy).apply()
-
-        if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) >= 5 * 60_000L) {
-            prefs.edit().putLong(LAST_ANALYSIS_KEY, now).apply()
-            analyzeBuffer(now, bounded)
-        }
-        if (WeatherContextStore.enabled(this)) {
+        val activityLocationAccepted = isTrackingLocationAccuracyAcceptable(location.accuracy)
+        val weatherLocationAccepted = WeatherContextStore.enabled(this) &&
+            isWeatherLocationAccuracyAcceptable(location.accuracy)
+        if (!activityLocationAccepted && !weatherLocationAccepted) return
+        if (weatherLocationAccepted) latestWeatherLocation = location
+        if (LocationTrackingStore.enabled(this) && activityLocationAccepted && LocationTrackingStore.validPoints(this)) {
             val prefs = LocationTrackingStore.prefs(this)
-            if (now - prefs.getLong("weather_last_sample_time", 0L) >= 3_600_000L) {
-                prefs.edit().putLong("weather_last_sample_time", now).apply()
-                val latitude = location.latitude
-                val longitude = location.longitude
-                val pressure = barometerPressureHpa.takeIf {
-                    now - barometerUpdatedAt in 0..10 * 60_000L
-                }
-                Thread({
-                    WeatherContextStore.fetchAndSave(applicationContext, latitude, longitude, now, pressure)
-                }, "weather-context-fetch").apply { isDaemon = true; start() }
+            val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
+                TrackPoint(
+                    location.latitude,
+                    location.longitude,
+                    location.time,
+                    location.altitude.takeIf { location.hasAltitude() },
+                    accuracyMeters = location.accuracy,
+                )
+            val bounded = points.filter { now - it.timeMillis in 0..86_400_000 }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
+            prefs.edit().putString(POINTS_KEY, serializeTrackPoints(bounded))
+                .putLong("last_location_time", location.time)
+                .putFloat("last_location_accuracy", location.accuracy).apply()
+
+            if (now - prefs.getLong(LAST_ANALYSIS_KEY, 0L) >= 5 * 60_000L) {
+                prefs.edit().putLong(LAST_ANALYSIS_KEY, now).apply()
+                analyzeBuffer(now, bounded)
             }
         }
+        if (weatherLocationAccepted) collectWeather(location, now)
+    }
+
+    private fun lastKnownWeatherLocation(): Location? = locationManager.getProviders(true).mapNotNull { provider ->
+        runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+    }.filter { location ->
+        location.hasAccuracy() && isWeatherLocationAccuracyAcceptable(location.accuracy) &&
+            System.currentTimeMillis() - location.time in 0..6 * 60 * 60_000L
+    }.maxByOrNull { it.time }
+
+    private fun collectWeather(location: Location?, now: Long) {
+        if (!WeatherContextStore.enabled(this) || location == null || now - location.time !in 0..6 * 60 * 60_000L) return
+        val prefs = LocationTrackingStore.prefs(this)
+        if (now - prefs.getLong("weather_last_sample_time", 0L) < WEATHER_SAMPLE_INTERVAL_MILLIS) return
+        prefs.edit().putLong("weather_last_sample_time", now).apply()
+        val pressure = barometerPressureHpa.takeIf { now - barometerUpdatedAt in 0..10 * 60_000L }
+        Thread({
+            WeatherContextStore.fetchAndSave(applicationContext, location.latitude, location.longitude, now, pressure)
+        }, "weather-context-fetch").apply { isDaemon = true; start() }
     }
 
     private fun analyzeBuffer(now: Long, bufferedPoints: List<TrackPoint>? = null) {
@@ -318,12 +354,20 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     @Suppress("DEPRECATION")
-    private fun startAsForeground(workoutActive: Boolean) {
+    private fun startAsForeground(activityTracking: Boolean, weatherTracking: Boolean, workoutActive: Boolean) {
         val notification = Notification.Builder(this, "location_tracking")
-            .setContentTitle(if (workoutActive) "Workout recording is on" else "Activity tracking is on")
+            .setContentTitle(when {
+                workoutActive -> "Workout recording is on"
+                activityTracking && weatherTracking -> "Activity and weather tracking are on"
+                activityTracking -> "Activity tracking is on"
+                else -> "Weather collection is on"
+            })
             .setContentText(
-                if (workoutActive) "Location is checked about every 30 seconds; battery use is higher"
-                else "Location is checked about every 5 minutes",
+                when {
+                    workoutActive -> "Location is checked about every 30 seconds; battery use is higher"
+                    activityTracking -> "Location is checked about every 5 minutes"
+                    else -> "Location is checked about once an hour for weather"
+                },
             )
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setOngoing(true)

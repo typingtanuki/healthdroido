@@ -32,8 +32,11 @@ data class WeatherSample(
 object WeatherContextStore {
     fun enabled(context: Context): Boolean = LocationTrackingStore.prefs(context).getBoolean("weather_context_enabled", false)
 
-    fun setEnabled(context: Context, enabled: Boolean) = synchronized(weatherWriteLock) {
-        LocationTrackingStore.prefs(context).edit().putBoolean("weather_context_enabled", enabled).apply()
+    fun setEnabled(context: Context, enabled: Boolean) {
+        synchronized(weatherWriteLock) {
+            LocationTrackingStore.prefs(context).edit().putBoolean("weather_context_enabled", enabled).apply()
+        }
+        LocationTrackingStore.syncService(context)
     }
 
     internal fun clear(context: Context) = synchronized(weatherWriteLock) {

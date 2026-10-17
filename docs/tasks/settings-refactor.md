@@ -4,11 +4,10 @@ Restructure Settings into focused pages so related controls are easier to find.
 
 ## Pages
 
-- **Permissions:** permissions and battery-optimization settings.
+- **Permissions:** permission access, battery-optimization settings, and opt-in controls for location-based tracking features.
 - **Targets:** daily steps target, with room for additional targets later.
 - **Widgets:** show/hide dashboard widgets.
 - **Tracking:** workout tracking settings and start/stop controls, moved from Detected.
-- **Weather:** weather collection settings, moved from Detected.
 
 ## Acceptance criteria
 
@@ -18,4 +17,4 @@ Restructure Settings into focused pages so related controls are easier to find.
 
 ## Implementation status
 
-Settings is divided into Permissions, Targets, Widgets, Tracking, and Weather pages. Existing values and permissions actions remain available; tracking controls and hourly weather collection settings now live in their respective pages, while Movement focuses on activity records. Android permission and notification states are shown with their current access status. The Android and desktop builds and available tests have been run for this change.
+Settings is divided into Permissions, Targets, Widgets, and Tracking pages. Existing values and permission actions remain available; activity-detection and weather opt-in switches live in Permissions, workout recording controls remain in Tracking, and Movement focuses on activity records. Android permission and notification states are shown with their current access status.

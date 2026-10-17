@@ -51,6 +51,7 @@ data class AutoActivity(
 const val PASSIVE_LOCATION_INTERVAL_MILLIS = 5 * 60_000L
 const val WORKOUT_LOCATION_INTERVAL_MILLIS = 30_000L
 const val MAX_TRACKING_LOCATION_ACCURACY_METERS = 150f
+const val MAX_WEATHER_LOCATION_ACCURACY_METERS = 5_000f
 const val MAX_ACTIVITY_CONTEXT_NOTE_LENGTH = 500
 
 fun limitActivityContextNote(note: String) = note.take(MAX_ACTIVITY_CONTEXT_NOTE_LENGTH)
@@ -58,8 +59,14 @@ fun limitActivityContextNote(note: String) = note.take(MAX_ACTIVITY_CONTEXT_NOTE
 fun locationIntervalMillis(workoutActive: Boolean) =
     if (workoutActive) WORKOUT_LOCATION_INTERVAL_MILLIS else PASSIVE_LOCATION_INTERVAL_MILLIS
 
+fun locationTrackingServiceRequired(activityTrackingEnabled: Boolean, weatherTrackingEnabled: Boolean) =
+    activityTrackingEnabled || weatherTrackingEnabled
+
 fun isTrackingLocationAccuracyAcceptable(accuracyMeters: Float): Boolean =
     accuracyMeters.isFinite() && accuracyMeters in 0f..MAX_TRACKING_LOCATION_ACCURACY_METERS
+
+fun isWeatherLocationAccuracyAcceptable(accuracyMeters: Float): Boolean =
+    accuracyMeters.isFinite() && accuracyMeters in 0f..MAX_WEATHER_LOCATION_ACCURACY_METERS
 
 fun validateStepTarget(target: Long): String? =
     if (target in 1..100_000) null else "Choose a daily target from 1 to 100,000 steps."

@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
         HealthPermission.getReadPermission(ActivityIntensityRecord::class)
     }
     private var pendingWorkoutStart = false
+    private var pendingWeatherStart = false
     private var stepTarget: Long? = null
     private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
     private var metricsLoading = false
@@ -189,9 +190,13 @@ class MainActivity : ComponentActivity() {
     private val locationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val locationGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) startLocationTracking() else showApp()
+        val weatherStart = pendingWeatherStart
+        pendingWeatherStart = false
+        if (!locationGranted) showApp()
+        else if (weatherStart) updateWeatherTracking(true)
+        else startLocationTracking()
     }
     private val settingsLocationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -233,6 +238,28 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             ))
         }
+    }
+
+    private fun updateWeatherTracking(enabled: Boolean) {
+        WeatherContextStore.setEnabled(this, enabled)
+        weatherSleepWidget = if (enabled) {
+            HealthWidget(
+                "Weather + sleep · exploratory",
+                null,
+                "Collect matched temperature samples before sleep; at least 14 paired nights are required.",
+                true,
+                hasData = false,
+            )
+        } else {
+            HealthWidget(
+                "Weather + sleep · exploratory",
+                null,
+                "Enable hourly weather context to compare local temperature samples with recorded sleep.",
+                true,
+                hasData = false,
+            )
+        }
+        if (healthClient == null) showApp() else requestRefreshData(force = true)
     }
 
     private fun startLocationTracking() {
@@ -429,28 +456,17 @@ class MainActivity : ComponentActivity() {
                 },
                 weatherContextEnabled = WeatherContextStore.enabled(this),
                 onWeatherContextChanged = { enabled ->
-                    WeatherContextStore.setEnabled(this, enabled)
-                    weatherSleepWidget = if (enabled) {
-                        HealthWidget(
-                            "Weather + sleep · exploratory",
-                            null,
-                            "Collect matched temperature samples before sleep; at least 14 paired nights are required.",
-                            true,
-                            hasData = false,
-                        )
-                    } else {
-                        HealthWidget(
-                            "Weather + sleep · exploratory",
-                            null,
-                            "Enable hourly weather context to compare local temperature samples with recorded sleep.",
-                            true,
-                            hasData = false,
-                        )
+                    if (!enabled) updateWeatherTracking(false)
+                    else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    ) updateWeatherTracking(true)
+                    else {
+                        pendingWeatherStart = true
+                        locationPermissionRequest.launch(arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ))
                     }
-                    if (LocationTrackingStore.enabled(this)) {
-                        LocationTrackingStore.start(this, LocationTrackingStore.workoutActive(this))
-                    }
-                    if (healthClient == null) showApp() else requestRefreshData(force = true)
                 },
                 weatherSummaries = LocationTrackingStore.activities(this).filterNot { it.isManual }.mapNotNull { activity ->
                     WeatherContextStore.summary(this, activity.startMillis, activity.endMillis)?.let { activity.id to it }
@@ -494,7 +510,6 @@ class MainActivity : ComponentActivity() {
                 widgetVisibilitySettingsAvailable = true,
                 permissionSettingsAvailable = true,
                 trackingSettingsAvailable = true,
-                weatherSettingsAvailable = true,
                 locationPermissionGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
                 cameraPermissionGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,

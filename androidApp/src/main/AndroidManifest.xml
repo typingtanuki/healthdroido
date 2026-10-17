@@ -92,7 +92,10 @@
         <activity
             android:name="com.github.typingtanuki.healthdroido.MedicationQrScannerActivity"
             android:exported="false" />
-        <activity android:name="com.github.typingtanuki.healthdroido.MainActivity" android:exported="true">
+        <activity
+            android:name="com.github.typingtanuki.healthdroido.MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
