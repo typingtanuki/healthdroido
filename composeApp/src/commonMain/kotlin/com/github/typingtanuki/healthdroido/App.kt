@@ -82,7 +82,7 @@ private val BrightGold = Color(0xFFFFD166)
 private val BlackGold = Color(0xFF04120C)
 private val CardGold = Color(0xFF121212)
 private val ButtonGold = Color(0xFFE5A93C)
-private val WidgetGold = Color(0xFF3D2D0B)
+private val WidgetGold = Color(0xFF211805)
 private val PrimaryText = Color(0xFFE0E0E0)
 private val SecondaryText = Color(0xFFB8B8B8)
 
@@ -1259,7 +1259,7 @@ fun App(
                                 Column(
                                     modifier = Modifier.fillMaxSize().padding(3.dp)
                                         .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(4.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .border(8.dp, BlackGold, MaterialTheme.shapes.medium)
                                         .padding(8.dp),
                                 ) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
@@ -1320,7 +1320,7 @@ fun App(
                                 Box(
                                     Modifier.fillMaxSize().padding(3.dp)
                                         .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(4.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .border(8.dp, BlackGold, MaterialTheme.shapes.medium)
                                         .padding(8.dp),
                                 ) {
                                     if (category == HealthCategory.Weather) {
