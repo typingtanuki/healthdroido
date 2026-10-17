@@ -9,6 +9,11 @@ import androidx.health.connect.client.request.ReadMedicalResourcesPageRequest
 import androidx.health.connect.client.request.ReadMedicalResourcesRequest
 import org.json.JSONObject
 
+fun requireNewMedicationPageToken(token: String, seenTokens: MutableSet<String>): String {
+    check(seenTokens.add(token)) { "Health Connect repeated a medication page token" }
+    return token
+}
+
 data class HealthConnectMedicationResourceData(
     val sourceId: String,
     val resourceId: String,
@@ -21,6 +26,7 @@ data class HealthConnectMedicationResourceData(
 
 suspend fun HealthConnectClient.readMedicationSummaries(): List<HealthConnectMedicationSummary> {
     val resources = mutableListOf<MedicalResource>()
+    val seenTokens = mutableSetOf<String>()
     var request: ReadMedicalResourcesRequest = ReadMedicalResourcesInitialRequest(
         medicalResourceType = MedicalResource.MEDICAL_RESOURCE_TYPE_MEDICATIONS,
         medicalDataSourceIds = emptySet(),
@@ -30,7 +36,7 @@ suspend fun HealthConnectClient.readMedicationSummaries(): List<HealthConnectMed
         val response = readMedicalResources(request)
         resources += response.medicalResources
         val nextPage = response.nextPageToken ?: break
-        request = ReadMedicalResourcesPageRequest(nextPage, pageSize = 100)
+        request = ReadMedicalResourcesPageRequest(requireNewMedicationPageToken(nextPage, seenTokens), pageSize = 100)
     }
     val sourceNames = runCatching {
         if (resources.isEmpty()) emptyMap()

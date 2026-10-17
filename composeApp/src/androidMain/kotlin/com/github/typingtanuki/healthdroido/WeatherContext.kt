@@ -18,6 +18,8 @@ private val weatherWriteLock = Any()
 fun weatherRequestCanCommit(enabled: Boolean, requestGeneration: Long, currentGeneration: Long): Boolean =
     enabled && requestGeneration == currentGeneration
 
+fun nextWeatherDataGeneration(currentGeneration: Long) = currentGeneration + 1L
+
 data class WeatherSample(
     val timeMillis: Long,
     val latitude: Double,
@@ -34,7 +36,10 @@ object WeatherContextStore {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         synchronized(weatherWriteLock) {
-            LocationTrackingStore.prefs(context).edit().putBoolean("weather_context_enabled", enabled).apply()
+            val prefs = LocationTrackingStore.prefs(context)
+            prefs.edit().putBoolean("weather_context_enabled", enabled)
+                .putLong("weather_data_generation", nextWeatherDataGeneration(prefs.getLong("weather_data_generation", 0L)))
+                .apply()
         }
         LocationTrackingStore.syncService(context)
     }
@@ -43,7 +48,7 @@ object WeatherContextStore {
         val prefs = LocationTrackingStore.prefs(context)
         prefs.edit().remove(WEATHER_SAMPLES_KEY).remove("weather_last_sample_time")
             .putBoolean("weather_context_enabled", false)
-            .putLong("weather_data_generation", prefs.getLong("weather_data_generation", 0L) + 1).apply()
+            .putLong("weather_data_generation", nextWeatherDataGeneration(prefs.getLong("weather_data_generation", 0L))).apply()
     }
 
     internal fun save(context: Context, sample: WeatherSample) {

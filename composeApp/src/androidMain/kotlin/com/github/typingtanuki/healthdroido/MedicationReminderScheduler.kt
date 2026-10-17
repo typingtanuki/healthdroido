@@ -24,6 +24,9 @@ private const val EXTRA_TIME = "time"
 private const val EXTRA_DATE = "date"
 private const val EXTRA_TRIGGER_AT = "trigger_at"
 
+fun shouldPostMedicationReminder(alreadyDelivered: Boolean, notificationsEnabled: Boolean): Boolean =
+    !alreadyDelivered && notificationsEnabled
+
 object MedicationReminderScheduler {
     fun notificationsEnabled(context: Context): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -76,7 +79,7 @@ object MedicationReminderScheduler {
                 val id = token(entry.id)
                 val key = deliveredKey(id, date, time)
                 synchronized(this) {
-                    if (prefs.getBoolean(key, false) || !notificationsEnabled(context)) return@synchronized
+                    if (!shouldPostMedicationReminder(prefs.getBoolean(key, false), notificationsEnabled(context))) return@synchronized
                     ensureChannel(context)
                     postNotification(context, entry, id, time)
                     prefs.edit().putBoolean(key, true).apply()
@@ -96,11 +99,12 @@ object MedicationReminderScheduler {
         val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
         if (time !in plan.times || !medicationReminderEligible(entry, date)) return
 
-        if (medicationReminderWasNotifiedInTime(System.currentTimeMillis(), triggerAt) && notificationsEnabled(context)) {
+        val now = System.currentTimeMillis()
+        if (medicationReminderWasNotifiedInTime(now, triggerAt) && notificationsEnabled(context)) {
             val prefs = context.getSharedPreferences("medication_notebook", Context.MODE_PRIVATE)
             val key = deliveredKey(idToken, date, time)
             synchronized(this) {
-                if (!prefs.getBoolean(key, false)) {
+                if (shouldPostMedicationReminder(prefs.getBoolean(key, false), notificationsEnabled(context))) {
                     postNotification(context, entry, idToken, time)
                     prefs.edit().putBoolean(key, true).apply()
                 }

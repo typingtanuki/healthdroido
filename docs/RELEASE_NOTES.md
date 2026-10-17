@@ -111,3 +111,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Moved activity-detection and weather opt-in switches to Settings → Permissions; workout controls remain in Tracking.
 - Made tab selections scroll into view, changed selected chips to gold, and added gold/black frames to buttons and dashboard widgets.
 - Preserved the dashboard instance across device orientation changes to avoid resetting its state and reloading all data.
+- Invalidated in-flight weather requests on every opt-in change and rejected repeated Health Connect medication page tokens.
+- Added regression tests for weather-request invalidation and medication reminder delivery gates.

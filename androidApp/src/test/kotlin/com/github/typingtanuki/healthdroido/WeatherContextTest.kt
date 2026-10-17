@@ -59,6 +59,11 @@ class WeatherContextTest {
         assertTrue(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = 4L))
         assertFalse(weatherRequestCanCommit(enabled = false, requestGeneration = 4L, currentGeneration = 4L))
         assertFalse(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = 5L))
+
+        val afterOptOut = nextWeatherDataGeneration(4L)
+        val afterReEnable = nextWeatherDataGeneration(afterOptOut)
+        assertFalse(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = afterReEnable))
+        assertFalse(weatherRequestCanCommit(enabled = true, requestGeneration = 4L, currentGeneration = nextWeatherDataGeneration(afterReEnable)))
     }
 
     @Test
