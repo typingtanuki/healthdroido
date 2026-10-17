@@ -184,6 +184,7 @@ fun App(
     metricsLoadError: String? = null,
     onRetryMetrics: () -> Unit = {},
     onRequestPermissions: (HealthCategory) -> Unit,
+    dailyOverviewsAvailable: Boolean = false,
     autoActivities: List<AutoActivity> = emptyList(),
     healthConnectWorkouts: List<HealthConnectWorkoutSummary> = emptyList(),
     detectedTabRequest: Int = 0,
@@ -296,11 +297,14 @@ fun App(
             val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null)
             val reviewTabVisible = reviewWidgets.isNotEmpty()
             val reviewOffset = if (reviewTabVisible) 1 else 0
-            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible) {
+            val overviewTabCount = if (dailyOverviewsAvailable) 1 else 0
+            val categoryOffset = reviewOffset + overviewTabCount
+            val morningOverviewTab = reviewOffset
+            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible, overviewTabCount) {
                 mutableIntStateOf(
                     when {
-                        medicationTabRequest > 0 -> tabCategories.size + reviewOffset + 2
-                        detectedTabRequest > 0 -> tabCategories.size + reviewOffset + 1
+                        medicationTabRequest > 0 -> tabCategories.size + categoryOffset + 2
+                        detectedTabRequest > 0 -> tabCategories.size + categoryOffset + 1
                         else -> 0
                     },
                 )
@@ -348,7 +352,7 @@ fun App(
                 reminderTimes.value = plan?.times?.joinToString(", ").orEmpty()
                 reminderError.value = null
             }
-            val journalTab = tabCategories.size + reviewOffset
+            val journalTab = tabCategories.size + categoryOffset
             val activityTab = journalTab + 1
             val medicationTab = activityTab + 1
             val settingsPages = availableSettingsPages(
@@ -376,13 +380,22 @@ fun App(
                         modifier = if (selectedTab.intValue == 0) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
+                if (dailyOverviewsAvailable) {
+                    FilterChip(
+                        selected = selectedTab.intValue == morningOverviewTab,
+                        onClick = { selectedTab.intValue = morningOverviewTab },
+                        label = { Text("Morning", maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == morningOverviewTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
+                    )
+                }
                 tabCategories.forEachIndexed { index, category ->
                     FilterChip(
-                        selected = selectedTab.intValue == index + reviewOffset,
-                        onClick = { selectedTab.intValue = index + reviewOffset },
+                        selected = selectedTab.intValue == index + categoryOffset,
+                        onClick = { selectedTab.intValue = index + categoryOffset },
                         label = { Text(category.title, maxLines = 1, softWrap = false) },
                         colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == index + reviewOffset) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
+                        modifier = if (selectedTab.intValue == index + categoryOffset) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
                 FilterChip(
@@ -418,7 +431,7 @@ fun App(
                     )
                 }
             }
-            val category = tabCategories.getOrNull(selectedTab.intValue - reviewOffset)
+            val category = tabCategories.getOrNull(selectedTab.intValue - categoryOffset)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val categoryWidgets = when {
                 category == HealthCategory.Wellness || category == HealthCategory.Weather -> currentWidgets
@@ -513,6 +526,49 @@ fun App(
                                                 selectedTab.intValue = tabCategories.indexOf(finding.category) + reviewOffset
                                             }) { Text("Open ${finding.category.title}") }
                                             WhiteTextButton(onClick = { expandedWidgetId.value = widgetId }) { Text("Details") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (dailyOverviewsAvailable && selectedTab.intValue == morningOverviewTab) {
+                    val today = LocalDate.now()
+                    val sections = dailyOverviewSections(widgets, hiddenWidgetIds)
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("Morning overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text("Last recorded sleep, latest available readings, and weather sampled in the last 24 hours. This is context, not a medical assessment.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            sections.forEach { section ->
+                                item(key = "morning-${section.title}") {
+                                    Text(section.title, color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                                }
+                                if (section.widgets.isEmpty()) {
+                                    item(key = "morning-empty-${section.title}") {
+                                        if (metricsLoading) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                CircularProgressIndicator(Modifier.size(18.dp), color = Gold, strokeWidth = 2.dp)
+                                                Text("Loading…", color = SecondaryText, modifier = Modifier.padding(start = 8.dp))
+                                            }
+                                        } else Text("No visible data for this section.", color = SecondaryText)
+                                    }
+                                }
+                                section.widgets.forEach { (widgetCategory, widget) ->
+                                    item(key = "morning-${widgetVisibilityKey(widgetCategory, widget)}") {
+                                        Card(
+                                            Modifier.fillMaxWidth().clickable { expandedWidgetId.value = widgetVisibilityKey(widgetCategory, widget) },
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(widget.title, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                                if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness)) {
+                                                    CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                                } else {
+                                                    Text(widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed", color = Gold, style = MaterialTheme.typography.titleLarge)
+                                                }
+                                                widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                                widget.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                            }
                                         }
                                     }
                                 }

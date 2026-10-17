@@ -113,3 +113,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Preserved the dashboard instance across device orientation changes to avoid resetting its state and reloading all data.
 - Invalidated in-flight weather requests on every opt-in change and rejected repeated Health Connect medication page tokens.
 - Added regression tests for weather-request invalidation and medication reminder delivery gates.
+- Added a Morning overview page for last sleep, latest available readings, and collected current weather.

@@ -15,3 +15,7 @@ Provide a concise start-of-day view combining the previous night's sleep, curren
 - Health readings retain units, timestamps/source where available, and are not described as a diagnosis.
 - Weather is labeled as modeled/device-measured and stale or unavailable samples are explained.
 - The overview stays useful without optional permissions and avoids duplicate metric calculations.
+
+## Implementation status
+
+Added an Android Morning tab that reuses the existing latest-sleep, vital, weight, and current-weather widgets. Each displayed value retains its existing source/time context, links to its existing detail popup, and shows loading, permission, or missing-data states without combining readings into a score.

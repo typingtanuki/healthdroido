@@ -382,6 +382,7 @@ class MainActivity : ComponentActivity() {
                 metricsLoadError = metricsLoadError,
                 onRetryMetrics = { requestRefreshData(force = true) },
                 sleepDays = sleepDays,
+                dailyOverviewsAvailable = true,
                 detectedTabRequest = detectedTabRequest,
                 medicationTabRequest = medicationTabRequest,
                 medicationNotebookAvailable = true,
