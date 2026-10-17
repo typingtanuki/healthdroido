@@ -114,3 +114,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Invalidated in-flight weather requests on every opt-in change and rejected repeated Health Connect medication page tokens.
 - Added regression tests for weather-request invalidation and medication reminder delivery gates.
 - Added a Morning overview page for last sleep, latest available readings, and collected current weather.
+- Added a Night overview for day-to-date steps and Wellness totals, latest readings, and separately attributed workouts and on-device activities.

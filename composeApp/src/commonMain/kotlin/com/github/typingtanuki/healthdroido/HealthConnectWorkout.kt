@@ -10,4 +10,5 @@ data class HealthConnectWorkoutSummary(
     val distanceKilometers: Double?,
     val energyKilocalories: Double?,
     val source: String,
+    val startTimeMillis: Long,
 )

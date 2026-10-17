@@ -297,9 +297,10 @@ fun App(
             val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null)
             val reviewTabVisible = reviewWidgets.isNotEmpty()
             val reviewOffset = if (reviewTabVisible) 1 else 0
-            val overviewTabCount = if (dailyOverviewsAvailable) 1 else 0
+            val overviewTabCount = if (dailyOverviewsAvailable) 2 else 0
             val categoryOffset = reviewOffset + overviewTabCount
             val morningOverviewTab = reviewOffset
+            val nightOverviewTab = morningOverviewTab + 1
             val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible, overviewTabCount) {
                 mutableIntStateOf(
                     when {
@@ -387,6 +388,13 @@ fun App(
                         label = { Text("Morning", maxLines = 1, softWrap = false) },
                         colors = selectedChipColors,
                         modifier = if (selectedTab.intValue == morningOverviewTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
+                    )
+                    FilterChip(
+                        selected = selectedTab.intValue == nightOverviewTab,
+                        onClick = { selectedTab.intValue = nightOverviewTab },
+                        label = { Text("Night", maxLines = 1, softWrap = false) },
+                        colors = selectedChipColors,
+                        modifier = if (selectedTab.intValue == nightOverviewTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
                     )
                 }
                 tabCategories.forEachIndexed { index, category ->
@@ -532,12 +540,22 @@ fun App(
                             }
                         }
                     }
-                } else if (dailyOverviewsAvailable && selectedTab.intValue == morningOverviewTab) {
+                } else if (dailyOverviewsAvailable && selectedTab.intValue in morningOverviewTab..nightOverviewTab) {
+                    val period = if (selectedTab.intValue == morningOverviewTab) DailyOverviewPeriod.Morning else DailyOverviewPeriod.Night
                     val today = LocalDate.now()
-                    val sections = dailyOverviewSections(widgets, hiddenWidgetIds)
+                    val zone = ZoneId.systemDefault()
+                    val sections = dailyOverviewSections(widgets, period, hiddenWidgetIds)
+                    val todayActivities = autoActivities.filter { timestampFallsOnLocalDate(it.startMillis, today, zone) }
+                    val todayWorkouts = healthConnectWorkouts.filter { timestampFallsOnLocalDate(it.startTimeMillis, today, zone) }
+                    val workoutWidget = widgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Recent workouts" }
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
-                        Text("Morning overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
-                        Text("Last recorded sleep, latest available readings, and weather sampled in the last 24 hours. This is context, not a medical assessment.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                        Text("${if (period == DailyOverviewPeriod.Morning) "Morning" else "Night"} overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            if (period == DailyOverviewPeriod.Morning) "Last recorded sleep, latest available readings, and weather sampled in the last 24 hours. This is context, not a medical assessment."
+                            else "Day-to-date snapshot; readings and totals depend on source sync and permissions. Activity sources stay separate. This is not a medical assessment.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             sections.forEach { section ->
                                 item(key = "morning-${section.title}") {
@@ -569,6 +587,51 @@ fun App(
                                                 widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                                 widget.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                            if (period == DailyOverviewPeriod.Night) {
+                                item(key = "night-todays-exercise-header") {
+                                    Text("Today's workouts and activities", color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                                }
+                                item(key = "night-health-connect-workouts-header") {
+                                    Text("Health Connect workouts", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                }
+                                if (todayWorkouts.isEmpty()) {
+                                    item(key = "night-health-connect-workouts-empty") {
+                                        Text(
+                                            if (workoutWidget?.hasPermission == true) "No Health Connect workouts recorded today."
+                                            else "Health Connect workout access is not granted.",
+                                            color = SecondaryText,
+                                        )
+                                    }
+                                }
+                                items(todayWorkouts, key = { "night-workout-${it.id}" }) { workout ->
+                                    Card(
+                                        Modifier.fillMaxWidth().clickable { workoutDetailId.value = workout.id },
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(workout.title?.let { "${workout.type} · $it" } ?: workout.type, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                            Text("${workout.startLabel} · ${workout.durationMinutes} min · Health Connect · ${workout.source}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                item(key = "night-local-activities-header") {
+                                    Text("On-device activities", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                }
+                                if (todayActivities.isEmpty()) {
+                                    item(key = "night-local-activities-empty") { Text("No on-device activities recorded today.", color = SecondaryText) }
+                                }
+                                items(todayActivities, key = { "night-activity-${it.id}" }) { activity ->
+                                    Card(
+                                        Modifier.fillMaxWidth().clickable { activityDetailId.value = activity.id },
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("${activity.type}${if (activity.isManual) " · Manual" else " · Detected"}", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                            Text("${activity.startLabel} · ${(activity.endMillis - activity.startMillis) / 60_000} min · ${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${activity.status.label}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }

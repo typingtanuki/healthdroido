@@ -1097,6 +1097,7 @@ class MainActivity : ComponentActivity() {
                     sessionMetricValue(session, sessions, calorieMetrics)
                 } else null,
                 source = sourceLabel(source),
+                startTimeMillis = session.startTime.toEpochMilli(),
             )
         }
         val shown = sessions.take(3)

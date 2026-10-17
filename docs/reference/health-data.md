@@ -25,7 +25,7 @@ Recent workouts lists up to three ExerciseSession records in the selected date r
 
 ## Daily overviews
 
-Android's **Morning** tab summarizes the latest recorded sleep session, latest available vital and weight readings, and current weather when collection is enabled. Values reuse the dashboard widgets and open their existing detail views. Measurements retain their source and time information where available; a missing permission or record is not presented as zero. This snapshot is informational, not a medical assessment or composite readiness score. Weather appears only when hourly collection is enabled and a sample exists in the last 24 hours.
+Android's **Morning** tab summarizes the latest recorded sleep session, latest available vital and weight readings, and current weather when collection is enabled. **Night** summarizes today's steps and optional screen-time, notification, and media-listening totals, plus today's Health Connect workouts and on-device activities. Daily activities are matched by their local start date and Health Connect workouts remain separate from on-device detections. Values reuse dashboard data and open existing metric details where available. Measurements retain source and time information where available; missing permissions or records are not presented as zero. These snapshots are informational, not a medical assessment or composite readiness score. Weather appears only when hourly collection is enabled and a sample exists in the last 24 hours.
 
 ## Health journal
 

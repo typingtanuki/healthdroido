@@ -11,7 +11,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Android Settings separates Permissions, Targets, Widgets, and Tracking; Permissions contains location-based activity/weather opt-ins, while Tracking contains workout controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
-- Android's Morning overview summarizes the latest recorded sleep session, latest available readings, and current weather when collection is enabled.
+- Android Morning and Night overview pages summarize existing sleep, readings, weather, activity, workouts, and Wellness data without a composite body-state score.
 - The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, and scheduled medication reminders in flat daily cards, with full-day hourly metric sparklines and details opening in place.
 - A conditional first Review tab surfaces well-covered personal sleep and HRV changes, with links to supporting widgets and no composite score.
 - Android's お薬手帳 tab imports local JAHIS 2.6 prescription and OTC history, lets users explicitly mark records current or past, and supports opt-in reminders from user-entered schedules; memo-only payloads and real-world scanner compatibility remain under evaluation.
@@ -26,7 +26,6 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Dose logging for medication reminders](tasks/dose-logging.md): explicitly record scheduled doses without inferring from reminders.
 - [Japanese medication notebook import and tracking](tasks/japanese-medication-notebook.md): validate real-world QR compatibility; Health Connect FHIR sync is deferred pending a concrete use case.
 - [Monitor enabled and audible alarms](tasks/enabled-alarm-monitoring.md): first verify which alarm details Android exposes reliably.
-- [Night overview](tasks/night-overview.md): summarize today's activity and available current readings without a composite score.
 - [Screen-time and sleep comparison](tasks/screen-time-sleep-comparison.md): show an optional, coverage-aware descriptive comparison.
 
 ## Recently completed
@@ -42,6 +41,7 @@ Items are listed alphabetically and linked to implementation task briefs. They a
 - [Medication page-token guard](tasks/medication-page-token-guard.md)
 - [Missed medication reminders](tasks/missed-medication-reminders.md)
 - [Morning overview](tasks/morning-overview.md)
+- [Night overview](tasks/night-overview.md)
 - [Recover missed reminders after reboot](tasks/recover-missed-reminders-after-reboot.md)
 - [Reject stale weather samples after setting changes](tasks/weather-opt-out-generation.md)
 - [Review activity detection](tasks/review-activity-detection.md)
