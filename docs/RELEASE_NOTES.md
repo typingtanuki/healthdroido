@@ -117,3 +117,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Updated the Morning overview to show previous-night hourly vital sparklines instead of the latest readings.
 - Added a Tonight overview for day-to-date steps and Wellness totals, hourly vital sparklines, and separately attributed workouts and on-device activities.
 - Updated weather widgets immediately when background collection stores a new sample.
+
+## 2026-10-18
+
+- Added an optional coverage-aware screen-time and sleep comparison to the Wellness tab.

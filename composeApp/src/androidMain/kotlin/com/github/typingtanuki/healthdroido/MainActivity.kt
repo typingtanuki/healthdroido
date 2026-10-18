@@ -115,6 +115,12 @@ class MainActivity : ComponentActivity() {
     }
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
     private var wellnessWidgets = emptyList<HealthWidget>()
+    private var screenTimeSleepWidget by mutableStateOf(HealthWidget(
+        "Screen time + sleep · exploratory",
+        null,
+        "Requires Usage access and Health Connect sleep access.",
+        false,
+    ))
     private var healthConnectWorkouts by mutableStateOf(emptyList<HealthConnectWorkoutSummary>())
     private var weatherSleepWidget = HealthWidget(
         "Weather + sleep · exploratory",
@@ -392,7 +398,7 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         setContent {
             App(
-                widgets = widgets + (HealthCategory.Wellness to wellnessWidgets) +
+                widgets = widgets + (HealthCategory.Wellness to (wellnessWidgets + screenTimeSleepWidget)) +
                     (HealthCategory.Weather to (WeatherContextStore.widgets(this) + weatherSleepWidget)),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
@@ -897,6 +903,7 @@ class MainActivity : ComponentActivity() {
             ) + bodyDerivedWidgets(granted),
         ) + (HealthCategory.Wellness to wellnessWidgets)
         weatherSleepWidget = weatherSleepAssociationWidget(granted, zone)
+        screenTimeSleepWidget = screenTimeSleepComparisonWidget(granted, zone)
         widgets = loadedWidgets + (
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
         )
@@ -987,6 +994,55 @@ class MainActivity : ComponentActivity() {
             activityIntensityFeatureAvailable,
             reader,
             includePreviousDate,
+        )
+    }
+
+    private suspend fun screenTimeSleepComparisonWidget(
+        granted: Set<String>,
+        zone: ZoneId,
+    ): HealthWidget {
+        val title = "Screen time + sleep · exploratory"
+        if (!WellnessData.hasUsageAccess(this)) {
+            return HealthWidget(title, null, "Enable Usage access in Settings → Permissions to compare screen time with sleep.", false)
+        }
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (sleepPermission !in granted) {
+            return HealthWidget(title, null, "Allow Health Connect sleep access to compare screen time with sleep.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val today = LocalDate.now(zone)
+        val firstDate = today.minusDays(30)
+        val screenTimeByDate = withContext(Dispatchers.IO) {
+            WellnessData.screenTimeByDate(this@MainActivity, firstDate, today)
+        }
+        val sessions = readAllRecords(
+            client,
+            SleepSessionRecord::class,
+            TimeRangeFilter.between(firstDate.atStartOfDay(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
+        ).distinctBy { it.startTime to it.endTime }
+        val sleepMinutesByNight = sessions.groupBy { session ->
+            val start = session.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }.filterKeys { it >= firstDate && it < today }
+            .mapValues { (_, nights) -> sleepDuration(nights).toMinutes() }
+            .filterValues { it > 0L }
+        val comparison = compareScreenTimeAndSleep(screenTimeByDate, sleepMinutesByNight)
+        val range = comparison.firstDate?.let { "$it–${comparison.lastDate}" } ?: "$firstDate–${today.minusDays(1)}"
+        val coverage = "$range · ${comparison.pairedDays} paired days · ${comparison.screenTimeDays}/30 screen-time days · ${comparison.recordedSleepNights}/30 recorded sleep nights. Missing days aren't zero; Usage access can't confirm complete-day coverage."
+        val lower = comparison.lowerScreenTime
+        val higher = comparison.higherScreenTime
+        val supportingText = if (lower == null || higher == null) {
+            "No comparison shown: need at least 14 paired days, 50% coverage of the larger set, and 5 days in each screen-time group. $coverage."
+        } else {
+            "Lower screen-time days: ${formatUsageDuration(lower.meanScreenTimeMillis.toLong())} screen time, ${"%.1f".format(lower.meanSleepHours)} h sleep (n=${lower.days}); higher: ${formatUsageDuration(higher.meanScreenTimeMillis.toLong())} screen time, ${"%.1f".format(higher.meanSleepHours)} h sleep (n=${higher.days}). $coverage. Descriptive only; no cause inferred."
+        }
+        return HealthWidget(
+            title,
+            if (lower == null || higher == null) "Insufficient paired data" else "Exploratory comparison",
+            supportingText,
+            true,
+            source = "Android Usage Stats + Health Connect sleep",
+            hasData = lower != null && higher != null,
         )
     }
 

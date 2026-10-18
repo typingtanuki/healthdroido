@@ -7,7 +7,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target.
 - Direct-record cards show source and last-modified time when available. Record-based HRV, oxygen-saturation, and respiratory-rate histories show source by interval; Health Connect aggregate histories disclose when per-interval attribution is unavailable.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
-- Android-only Wellness tab shows screen time and notification summaries with optional system access; opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
+- Android-only Wellness tab shows screen time and notification summaries with optional system access; an optional local comparison pairs screen time and sleep when coverage permits. Opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
 - Android Settings separates Permissions, Targets, Widgets, and Tracking; Permissions contains location-based activity/weather opt-ins, while Tracking contains workout controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
@@ -33,12 +33,13 @@ Remaining roadmap work is tracked in Beads issues rather than this document. Run
 - [Medication page-token guard](tasks/medication-page-token-guard.md)
 - [Missed medication reminders](tasks/missed-medication-reminders.md)
 - [Morning overview](tasks/morning-overview.md)
-- [Tonight overview](tasks/night-overview.md)
 - [Recover missed reminders after reboot](tasks/recover-missed-reminders-after-reboot.md)
 - [Reject stale weather samples after setting changes](tasks/weather-opt-out-generation.md)
 - [Review activity detection](tasks/review-activity-detection.md)
+- [Screen-time and sleep comparison](tasks/screen-time-sleep-comparison.md)
 - [Settings permission consolidation](tasks/settings-permission-consolidation.md)
 - [Settings tab swipe navigation](tasks/settings-tab-swipe-navigation.md)
+- [Tonight overview](tasks/night-overview.md)
 - [Tracking service state](tasks/tracking-service-state.md)
 
 ## Product guardrails

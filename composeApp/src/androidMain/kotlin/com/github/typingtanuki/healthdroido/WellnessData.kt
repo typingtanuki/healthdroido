@@ -40,6 +40,22 @@ object WellnessData {
             .contains(expected)
     }
 
+    fun screenTimeByDate(context: Context, firstDate: LocalDate, endDate: LocalDate): Map<LocalDate, Long> {
+        if (!hasUsageAccess(context) || firstDate >= endDate) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        val start = firstDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = endDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        return runCatching {
+            context.getSystemService(UsageStatsManager::class.java)
+                .queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
+                .orEmpty()
+                .filter { it.packageName != context.packageName && it.totalTimeInForeground > 0L }
+                .groupBy { Instant.ofEpochMilli(it.firstTimeStamp).atZone(zone).toLocalDate() }
+                .filterKeys { it >= firstDate && it < endDate }
+                .mapValues { (_, stats) -> stats.sumOf { it.totalTimeInForeground } }
+        }.getOrDefault(emptyMap())
+    }
+
     fun widgets(context: Context): List<HealthWidget> {
         val usageAccess = hasUsageAccess(context)
         val notificationAccess = hasNotificationAccess(context)
