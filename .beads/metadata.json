@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "health",
+  "project_id": "b659b322-d8af-4ffd-b9ef-1170327efe3a"
+}
