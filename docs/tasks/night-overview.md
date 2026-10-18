@@ -1,11 +1,11 @@
-# Night overview
+# Tonight overview
 
-Provide an end-of-day summary of what was recorded today and the latest available personal health readings.
+Provide an end-of-day summary of what was recorded today, with hourly vital readings shown as journal-style sparklines rather than latest single readings.
 
 ## Scope
 
 - Summarize available daily activity, completed workouts, wellness summaries, and other relevant day events without conflating separate sources.
-- Present current-day readings as individual measurements with source, freshness, and coverage; do not invent a readiness score.
+- Show today's hourly vital readings as journal-style sparklines, with recorded-hour coverage; do not substitute the latest single reading or invent a readiness score.
 - Distinguish scheduled medication reminders from user-confirmed dose events if dose logging is implemented.
 - Reuse existing summaries and handle incomplete or still-changing days transparently.
 
@@ -18,4 +18,4 @@ Provide an end-of-day summary of what was recorded today and the latest availabl
 
 ## Implementation status
 
-Added an Android Night tab with today's Health Connect steps, optional Wellness totals, latest available readings, and activities dated by local start time. Health Connect workouts and on-device activities remain separately labeled, and all overview values reuse existing records/widgets.
+Added an Android Tonight tab with today's Health Connect steps, optional Wellness totals, hourly vital sparklines, and activities dated by local start time. Health Connect workouts and on-device activities remain separately labeled, and all overview values reuse existing records/widgets.

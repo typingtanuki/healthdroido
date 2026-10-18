@@ -3,6 +3,7 @@ package com.github.typingtanuki.healthdroido
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
@@ -127,11 +128,11 @@ class MainActivity : ComponentActivity() {
     private var historyDays = 14
     private var selectedJournalWeekStart by mutableStateOf(journalWeekStart(LocalDate.now()))
     private var journalDays by mutableStateOf(emptyList<JournalDay>())
-    private var morningOverviewDays by mutableStateOf(emptyList<JournalDay>())
-    private var morningOverviewLoading by mutableStateOf(false)
-    private var morningOverviewDate: LocalDate? = null
-    private var morningOverviewLoadGeneration = 0
-    private var morningOverviewJob: Job? = null
+    private var dailyOverviewDays by mutableStateOf(emptyList<JournalDay>())
+    private var dailyOverviewLoading by mutableStateOf(false)
+    private var dailyOverviewDate: LocalDate? = null
+    private var dailyOverviewLoadGeneration = 0
+    private var dailyOverviewJob: Job? = null
     private var loadedJournalWeek: LocalDate? = null
     private var journalPageRequested = false
     private var journalLoading by mutableStateOf(false)
@@ -158,6 +159,11 @@ class MainActivity : ComponentActivity() {
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
     private var journalRefreshJob: Job? = null
+    private val weatherSamplesListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "weather_samples") runOnUiThread {
+            if (!isFinishing && !isDestroyed) showApp()
+        }
+    }
     private var wellnessRefreshJob: Job? = null
     private var refreshAgain = false
     private var detectedTabRequest = 0
@@ -292,6 +298,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LocationTrackingStore.prefs(this).registerOnSharedPreferenceChangeListener(weatherSamplesListener)
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
         if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) medicationTabRequest = 1
         val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
@@ -308,6 +315,11 @@ class MainActivity : ComponentActivity() {
         } else {
             showApp()
         }
+    }
+
+    override fun onDestroy() {
+        LocationTrackingStore.prefs(this).unregisterOnSharedPreferenceChangeListener(weatherSamplesListener)
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -493,8 +505,8 @@ class MainActivity : ComponentActivity() {
                 journalDays = journalDays,
                 journalWeekStart = selectedJournalWeekStart,
                 journalLoading = journalLoading,
-                morningOverviewDays = morningOverviewDays,
-                morningOverviewLoading = morningOverviewLoading,
+                dailyOverviewDays = dailyOverviewDays,
+                dailyOverviewLoading = dailyOverviewLoading,
                 onJournalWeekChanged = { weekStart ->
                     if (weekStart <= journalWeekStart(LocalDate.now()) && weekStart != selectedJournalWeekStart) {
                         selectedJournalWeekStart = weekStart
@@ -507,7 +519,7 @@ class MainActivity : ComponentActivity() {
                     journalPageRequested = true
                     if (loadedJournalWeek != selectedJournalWeekStart) refreshJournalData()
                 },
-                onMorningOverviewOpened = { refreshMorningOverviewData() },
+                onDailyOverviewOpened = { refreshDailyOverviewData() },
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 activityIntensityFeatureAvailable = activityIntensityFeatureAvailable,
@@ -905,25 +917,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refreshMorningOverviewData() {
+    private fun refreshDailyOverviewData() {
         val today = LocalDate.now()
-        if (morningOverviewDate == today) return
-        morningOverviewJob?.cancel()
-        val generation = ++morningOverviewLoadGeneration
-        morningOverviewLoading = true
-        morningOverviewJob = lifecycleScope.launch {
+        if (dailyOverviewDate == today || dailyOverviewLoading) return
+        dailyOverviewJob?.cancel()
+        val generation = ++dailyOverviewLoadGeneration
+        dailyOverviewLoading = true
+        dailyOverviewJob = lifecycleScope.launch {
             try {
                 val client = healthClient
                 val granted = if (client == null) emptySet() else runCatching {
                     client.permissionController.getGrantedPermissions()
                 }.getOrElse { return@launch }
                 val days = loadJournalWeek(granted, journalWeekStart(today), includePreviousDate = true)
-                if (generation == morningOverviewLoadGeneration && today == LocalDate.now()) {
-                    morningOverviewDays = days
-                    morningOverviewDate = today
+                if (generation == dailyOverviewLoadGeneration && today == LocalDate.now()) {
+                    dailyOverviewDays = days
+                    dailyOverviewDate = today
                 }
             } finally {
-                if (generation == morningOverviewLoadGeneration) morningOverviewLoading = false
+                if (generation == dailyOverviewLoadGeneration) dailyOverviewLoading = false
             }
         }
     }

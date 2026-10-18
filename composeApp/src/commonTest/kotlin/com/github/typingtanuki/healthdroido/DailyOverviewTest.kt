@@ -39,12 +39,12 @@ class DailyOverviewTest {
             HealthCategory.Vitals to listOf(vitals),
         )
 
-        val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Night)
+        val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Tonight)
 
-        assertEquals(listOf("Today's activity", "Today's wellness", "Latest readings"), sections.map { it.title })
+        assertEquals(listOf("Today's activity", "Today's wellness"), sections.map { it.title })
         assertEquals(listOf(steps), sections[0].widgets.map { it.second })
         assertEquals(listOf(screenTime), sections[1].widgets.map { it.second })
-        assertEquals(listOf(vitals), sections[2].widgets.map { it.second })
+        assertEquals(emptyList(), sections.flatMap { it.widgets }.filter { it.second == vitals })
     }
 
     @Test
@@ -70,6 +70,24 @@ class DailyOverviewTest {
         assertEquals(12, overnight.sparkline.size)
         assertEquals(listOf(2.0, 3.0, 4.0, 5.0), overnight.sparkline.filterNotNull().map { it.average })
         assertEquals(6, journalOvernightLines(listOf(days.first()), nightDate).single().sparkline.size)
+    }
+
+    @Test
+    fun tonightOverviewUsesJournalStyleHourlyVitalLines() {
+        val today = LocalDate.parse("2026-05-02")
+        val line = JournalLine(
+            "Heart rate summary",
+            HealthCategory.Vitals,
+            "Heart rate",
+            listOf(JournalSparklinePoint(60.0, 62.0, 64.0), null, JournalSparklinePoint(58.0, 60.0, 62.0)),
+        )
+
+        val result = journalVitalLines(listOf(JournalDay(today, listOf(line))), today)
+
+        assertEquals(1, result.size)
+        assertEquals("Heart rate", result.single().text)
+        assertEquals(line.sparkline, result.single().sparkline)
+        assertEquals(emptyList(), journalVitalLines(listOf(JournalDay(today, listOf(line.copy(sparkline = listOf(line.sparkline.first()))))), today))
     }
 
     @Test

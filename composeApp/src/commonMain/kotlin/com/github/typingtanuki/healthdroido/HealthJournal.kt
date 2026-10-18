@@ -60,14 +60,20 @@ fun journalWeekStart(date: LocalDate): LocalDate =
 fun journalWeekDates(weekStart: LocalDate): List<LocalDate> =
     (0..6).map { weekStart.plusDays((6 - it).toLong()) }
 
+private val overnightVitalTitles = setOf("Heart rate", "Heart-rate variability", "Oxygen saturation", "Respiratory rate")
+
+fun journalVitalLines(days: List<JournalDay>, date: LocalDate): List<JournalLine> =
+    days.firstOrNull { it.date == date }?.lines.orEmpty().filter { line ->
+        line.category == HealthCategory.Vitals && line.widgetTitle in overnightVitalTitles && line.sparkline.count { it != null } >= 2
+    }.map { it.copy(text = it.widgetTitle.orEmpty()) }
+
 fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate): List<JournalLine> {
     val night = days.firstOrNull { it.date == nightDate }?.lines.orEmpty()
     val morning = days.firstOrNull { it.date == nightDate.plusDays(1) }?.lines.orEmpty()
-    val supported = setOf("Heart rate", "Heart-rate variability", "Oxygen saturation", "Respiratory rate")
     val nightLines = night.associateBy { it.category to it.widgetTitle }
     val morningLines = morning.associateBy { it.category to it.widgetTitle }
     return (nightLines.keys + morningLines.keys).mapNotNull { key ->
-        if (key.first != HealthCategory.Vitals || key.second !in supported) return@mapNotNull null
+        if (key.first != HealthCategory.Vitals || key.second !in overnightVitalTitles) return@mapNotNull null
         val prior = nightLines[key]
         val current = morningLines[key]
         val line = current ?: prior ?: return@mapNotNull null

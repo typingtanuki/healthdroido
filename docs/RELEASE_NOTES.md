@@ -115,4 +115,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added regression tests for weather-request invalidation and medication reminder delivery gates.
 - Added a Morning overview page for last sleep, latest available readings, and collected current weather.
 - Updated the Morning overview to show previous-night hourly vital sparklines instead of the latest readings.
-- Added a Night overview for day-to-date steps and Wellness totals, latest readings, and separately attributed workouts and on-device activities.
+- Added a Tonight overview for day-to-date steps and Wellness totals, hourly vital sparklines, and separately attributed workouts and on-device activities.
+- Updated weather widgets immediately when background collection stores a new sample.

@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class DailyOverviewPeriod { Morning, Night }
+enum class DailyOverviewPeriod { Morning, Tonight }
 
 data class DailyOverviewSection(
     val title: String,
@@ -21,14 +21,13 @@ fun dailyOverviewSections(
             "Last night" to listOf(HealthCategory.Sleep to "Last sleep"),
             "Today's weather" to listOf(HealthCategory.Weather to "Current conditions"),
         )
-        DailyOverviewPeriod.Night -> listOf(
+        DailyOverviewPeriod.Tonight -> listOf(
             "Today's activity" to listOf(HealthCategory.Activity to "Steps today"),
             "Today's wellness" to listOf(
                 HealthCategory.Wellness to "Screen time today",
                 HealthCategory.Wellness to "Notifications today",
                 HealthCategory.Wellness to "Media listening today",
             ),
-            "Latest readings" to latestReadingWidgets,
         )
     }
     return sections.map { (title, requested) ->
@@ -45,15 +44,3 @@ fun dailyOverviewSections(
 
 fun timestampFallsOnLocalDate(timeMillis: Long, date: LocalDate, zone: ZoneId): Boolean =
     Instant.ofEpochMilli(timeMillis).atZone(zone).toLocalDate() == date
-
-private val latestReadingWidgets = listOf(
-    HealthCategory.Vitals to "Heart rate",
-    HealthCategory.Vitals to "Heart-rate variability",
-    HealthCategory.Vitals to "Resting heart rate",
-    HealthCategory.Vitals to "Blood pressure",
-    HealthCategory.Vitals to "Blood glucose",
-    HealthCategory.Vitals to "Oxygen saturation",
-    HealthCategory.Vitals to "Respiratory rate",
-    HealthCategory.Vitals to "Body temperature",
-    HealthCategory.Body to "Weight",
-)
