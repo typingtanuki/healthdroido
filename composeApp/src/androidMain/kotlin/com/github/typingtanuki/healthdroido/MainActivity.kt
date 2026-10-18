@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
     private var historyDays = 14
     private var selectedJournalWeekStart by mutableStateOf(journalWeekStart(LocalDate.now()))
     private var journalDays by mutableStateOf(emptyList<JournalDay>())
+    private var dailyContextEntries by mutableStateOf(emptyMap<LocalDate, DailyContextEntry>())
     private var dailyOverviewDays by mutableStateOf(emptyList<JournalDay>())
     private var dailyOverviewLoading by mutableStateOf(false)
     private var dailyOverviewDate: LocalDate? = null
@@ -304,6 +305,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dailyContextEntries = DailyContextStore.entries(this)
         LocationTrackingStore.prefs(this).registerOnSharedPreferenceChangeListener(weatherSamplesListener)
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
         if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) medicationTabRequest = 1
@@ -509,6 +511,22 @@ class MainActivity : ComponentActivity() {
                 healthConnectStatus = healthConnectStatus,
                 historyDays = historyDays,
                 journalDays = journalDays,
+                dailyContextEntries = dailyContextEntries,
+                onSaveDailyContext = { entry ->
+                    DailyContextStore.save(this, entry).also { saved ->
+                        if (saved) dailyContextEntries = DailyContextStore.entries(this)
+                    }
+                },
+                onDeleteDailyContext = { date ->
+                    DailyContextStore.delete(this, date).also { deleted ->
+                        if (deleted) dailyContextEntries = DailyContextStore.entries(this)
+                    }
+                },
+                onClearDailyContext = {
+                    DailyContextStore.clear(this).also { cleared ->
+                        if (cleared) dailyContextEntries = emptyMap()
+                    }
+                },
                 journalWeekStart = selectedJournalWeekStart,
                 journalLoading = journalLoading,
                 dailyOverviewDays = dailyOverviewDays,

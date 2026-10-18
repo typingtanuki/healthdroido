@@ -229,6 +229,10 @@ fun App(
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
     journalDays: List<JournalDay> = emptyList(),
+    dailyContextEntries: Map<LocalDate, DailyContextEntry> = emptyMap(),
+    onSaveDailyContext: (DailyContextEntry) -> Boolean = { false },
+    onDeleteDailyContext: (LocalDate) -> Boolean = { false },
+    onClearDailyContext: () -> Boolean = { false },
     journalWeekStart: LocalDate = journalWeekStart(LocalDate.now()),
     journalLoading: Boolean = false,
     dailyOverviewDays: List<JournalDay> = emptyList(),
@@ -336,6 +340,11 @@ fun App(
             val reminderError = rememberSaveable { mutableStateOf<String?>(null) }
             val clearTrackingDataRequested = rememberSaveable { mutableStateOf(false) }
             val clearMusicListeningDataRequested = rememberSaveable { mutableStateOf(false) }
+            val editingDailyContextDate = remember { mutableStateOf<LocalDate?>(null) }
+            val deletingDailyContextDate = remember { mutableStateOf<LocalDate?>(null) }
+            val dailyContextDeleteError = remember { mutableStateOf<String?>(null) }
+            val clearDailyContextRequested = rememberSaveable { mutableStateOf(false) }
+            val clearDailyContextError = remember { mutableStateOf<String?>(null) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
@@ -693,6 +702,13 @@ fun App(
                             )
                             WhiteTextButton(onClick = { onJournalWeekChanged(journalWeekStart.plusWeeks(1)) }, enabled = journalWeekStart < currentWeekStart) { Text("Newer") }
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Optional context · stored on this device", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                            WhiteTextButton(onClick = {
+                                clearDailyContextError.value = null
+                                clearDailyContextRequested.value = true
+                            }) { Text("Clear all context") }
+                        }
                         if (journalLoading || metricsLoading) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
@@ -719,6 +735,25 @@ fun App(
                                                         }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
                                                     )
                                                     if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
+                                                }
+                                            }
+                                            val contextEntry = dailyContextEntries[day.date]
+                                            Text("Daily context", color = Gold, style = MaterialTheme.typography.titleSmall)
+                                            if (contextEntry == null) {
+                                                Text("No context recorded; this is unknown, not a No response.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                                if (!isFutureJournalDate(day.date, LocalDate.now())) {
+                                                    WhiteTextButton(onClick = { editingDailyContextDate.value = day.date }) { Text("Add context") }
+                                                }
+                                            } else {
+                                                dailyContextSummary(contextEntry).forEach { summary ->
+                                                    Text(summary, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                Row {
+                                                    WhiteTextButton(onClick = { editingDailyContextDate.value = day.date }) { Text("Edit") }
+                                                    WhiteTextButton(onClick = {
+                                                        dailyContextDeleteError.value = null
+                                                        deletingDailyContextDate.value = day.date
+                                                    }) { Text("Delete") }
                                                 }
                                             }
                                         }
@@ -1601,6 +1636,56 @@ fun App(
                     dismissButton = { WhiteTextButton(onClick = { editingActivityId.value = null }) { Text("Cancel") } },
                 )
             }
+            editingDailyContextDate.value?.let { date ->
+                DailyContextEditor(
+                    entry = dailyContextEntries[date] ?: DailyContextEntry(date),
+                    onDismiss = { editingDailyContextDate.value = null },
+                    onSave = { entry ->
+                        if (onSaveDailyContext(entry)) {
+                            editingDailyContextDate.value = null
+                            true
+                        } else false
+                    },
+                )
+            }
+            deletingDailyContextDate.value?.let { date ->
+                AlertDialog(
+                    onDismissRequest = { deletingDailyContextDate.value = null },
+                    title = { Text("Delete daily context?") },
+                    text = {
+                        Column {
+                            Text("This permanently deletes the context recorded for ${date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}.")
+                            dailyContextDeleteError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        }
+                    },
+                    confirmButton = {
+                        WhiteTextButton(onClick = {
+                            if (onDeleteDailyContext(date)) deletingDailyContextDate.value = null
+                            else dailyContextDeleteError.value = "The saved context could not be deleted."
+                        }) { Text("Delete") }
+                    },
+                    dismissButton = { WhiteTextButton(onClick = { deletingDailyContextDate.value = null }) { Text("Cancel") } },
+                )
+            }
+            if (clearDailyContextRequested.value) {
+                AlertDialog(
+                    onDismissRequest = { clearDailyContextRequested.value = false },
+                    title = { Text("Clear all context entries?") },
+                    text = {
+                        Column {
+                            Text("This permanently deletes all locally stored daily context entries. Health Connect records are not changed.")
+                            clearDailyContextError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        }
+                    },
+                    confirmButton = {
+                        WhiteTextButton(onClick = {
+                            if (onClearDailyContext()) clearDailyContextRequested.value = false
+                            else clearDailyContextError.value = "The saved context could not be cleared."
+                        }) { Text("Clear all") }
+                    },
+                    dismissButton = { WhiteTextButton(onClick = { clearDailyContextRequested.value = false }) { Text("Cancel") } },
+                )
+            }
             if (clearMusicListeningDataRequested.value) {
                 AlertDialog(
                     onDismissRequest = { clearMusicListeningDataRequested.value = false },
@@ -1700,6 +1785,78 @@ fun App(
                         }) { Text("Save reminders") }
                     },
                     dismissButton = { WhiteTextButton(onClick = { editingReminderId.value = null }) { Text("Cancel") } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyContextEditor(
+    entry: DailyContextEntry,
+    onDismiss: () -> Unit,
+    onSave: (DailyContextEntry) -> Boolean,
+) {
+    val illness = remember(entry) { mutableStateOf(entry.illness) }
+    val stress = remember(entry) { mutableStateOf(entry.stress) }
+    val caffeine = remember(entry) { mutableStateOf(entry.caffeine) }
+    val alcohol = remember(entry) { mutableStateOf(entry.alcohol) }
+    val unusualRoutine = remember(entry) { mutableStateOf(entry.unusualRoutine) }
+    val note = remember(entry) { mutableStateOf(entry.note.orEmpty()) }
+    val error = remember(entry) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Daily context · ${entry.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}") },
+        text = {
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                Text("Optional check-in. Not recorded is different from No. Context is not inferred from sensors or medication schedules.", color = SecondaryText)
+                DailyContextAnswer("Illness", illness.value) { illness.value = it }
+                DailyContextAnswer("Stress", stress.value) { stress.value = it }
+                DailyContextAnswer("Caffeine", caffeine.value) { caffeine.value = it }
+                DailyContextAnswer("Alcohol", alcohol.value) { alcohol.value = it }
+                DailyContextAnswer("Unusual routine", unusualRoutine.value) { unusualRoutine.value = it }
+                OutlinedTextField(
+                    value = note.value,
+                    onValueChange = { note.value = it.take(500) },
+                    label = { Text("Optional note · 500 characters max") },
+                    maxLines = 4,
+                )
+                error.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            WhiteTextButton(onClick = {
+                val updated = entry.copy(
+                    illness = illness.value,
+                    stress = stress.value,
+                    caffeine = caffeine.value,
+                    alcohol = alcohol.value,
+                    unusualRoutine = unusualRoutine.value,
+                    note = note.value.trim().takeIf(String::isNotEmpty),
+                )
+                if (!dailyContextHasContent(updated)) {
+                    error.value = "Record at least one answer or a note. Unanswered fields stay unknown."
+                } else if (onSave(updated)) {
+                    onDismiss()
+                } else {
+                    error.value = "The context entry could not be saved."
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { WhiteTextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun DailyContextAnswer(label: String, answer: Boolean?, onAnswer: (Boolean?) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(label, color = PrimaryText, style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf<Pair<String, Boolean?>>("Not recorded" to null, "No" to false, "Yes" to true).forEach { (text, value) ->
+                FilterChip(
+                    selected = answer == value,
+                    onClick = { onAnswer(value) },
+                    label = { Text(text) },
                 )
             }
         }

@@ -1,6 +1,6 @@
 # Architecture
 
-healthdroido has a shared Compose dashboard with Android and Linux desktop entry points. Android obtains user consent through Health Connect, reads dashboard records in `MainActivity`, and passes `HealthWidget` values to the shared UI. When the Journal page is opened, an Android-only journal loader reads only the selected local week and combines permitted Health Connect data with existing on-device activities, weather samples, and medication schedules. The Linux desktop target runs that shared UI as a shell without a health-data provider. Pure calculations live in common code.
+healthdroido has a shared Compose dashboard with Android and Linux desktop entry points. Android obtains user consent through Health Connect, reads dashboard records in `MainActivity`, and passes `HealthWidget` values to the shared UI. When the Journal page is opened, an Android-only journal loader reads only the selected local week and combines permitted Health Connect data with existing on-device activities, weather samples, medication schedules, and user-entered daily context. Daily context is stored locally by `DailyContextStore`; the shared UI presents it but does not derive health associations from it. The Linux desktop target runs that shared UI as a shell without a health-data provider. Pure calculations live in common code.
 
 ## System context
 
@@ -46,6 +46,7 @@ flowchart TB
         direction TB
         MainActivity["<strong>MainActivity</strong><br/>[Component]<br/><br/>Requests scoped permissions and reads dashboard records"]:::internalSystem
         JournalLoader["<strong>Journal loader</strong><br/>[Component]<br/><br/>Loads one selected local week from permitted records and local stores"]:::internalSystem
+        DailyContextStore["<strong>DailyContextStore</strong><br/>[Component]<br/><br/>Stores user-entered dated context locally"]:::internalSystem
         ComposeApp["<strong>Compose App</strong><br/>[Component]<br/><br/>Renders shared widgets, journal, and controls"]:::internalSystem
         TrackingService["<strong>LocationTrackingService</strong><br/>[Component]<br/><br/>Opt-in location tracking and activity detection"]:::internalSystem
         LocalData["<strong>On-device preferences</strong><br/>[Component]<br/><br/>Stores tracking, Wellness, and settings data"]:::internalSystem
@@ -55,6 +56,8 @@ flowchart TB
     MainActivity -->|Reads dashboard records| HealthConnect
     JournalLoader -->|Reads selected-week records| HealthConnect
     MainActivity -->|Provides dashboard and journal data| ComposeApp
+    MainActivity -->|Loads and saves context| DailyContextStore
+    DailyContextStore -->|Persists in app-local preferences| LocalData
     User -->|Starts or stops tracking| ComposeApp
     ComposeApp -->|Controls| TrackingService
     TrackingService -->|Stores samples and detections| LocalData

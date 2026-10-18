@@ -4,4 +4,5 @@
     <exclude domain="sharedpref" path="medication_notebook.xml" />
     <exclude domain="sharedpref" path="music_listening.xml" />
     <exclude domain="sharedpref" path="wellness_counts.xml" />
+    <exclude domain="sharedpref" path="daily_context.xml" />
 </full-backup-content>

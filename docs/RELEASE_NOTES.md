@@ -121,3 +121,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-18
 
 - Added an optional coverage-aware screen-time and sleep comparison to the Wellness tab.
+- Added an editable local daily context log to Journal with explicit Yes, No, and Not recorded responses and a clear-all control.
