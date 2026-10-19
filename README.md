@@ -33,6 +33,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [How-to: Use the Wellness tab](docs/how-to/use-wellness-tab.md)
 - [How-to: Use the medication notebook](docs/how-to/use-medication-notebook.md)
 - [How-to: Record daily context in the Journal](docs/how-to/use-health-journal.md)
+- [How-to: Review nearby readings from different sources](docs/how-to/compare-health-reading-sources.md)
 - [How-to: Customize dashboard widgets](docs/how-to/customize-widgets.md)
 - [How-to: Format and check code](docs/how-to/format-code.md)
 - [Reference: Health data and calculations](docs/reference/health-data.md)

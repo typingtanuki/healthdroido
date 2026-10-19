@@ -789,6 +789,8 @@ class MainActivity : ComponentActivity() {
             history: (suspend () -> List<HistoryBar>)? = null,
             historyLabel: String? = null,
             historySourcesAvailable: Boolean = false,
+            conversionNote: String? = null,
+            compareSources: Boolean = true,
             value: (T) -> String,
         ): HealthWidget {
             val hasPermission = permission in granted
@@ -805,7 +807,9 @@ class MainActivity : ComponentActivity() {
                 historySourceAttributionRelevant = history != null,
                 source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
                 updatedAt = record?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
-                otherSources = record?.let { sourcesNearLatest(type, timestamp, it) }.orEmpty(),
+                sourceComparisons = if (compareSources && record != null) {
+                    sourceComparisonReadings(type, timestamp, record, value, conversionNote, zone)
+                } else emptyList(),
             )
         }
 
@@ -816,17 +820,17 @@ class MainActivity : ComponentActivity() {
                 weeklyActivityWidget(granted),
                 widget("Distance", HealthPermission.getReadPermission(DistanceRecord::class), DistanceRecord::class, { it.endTime }, history = {
                     daily(DistanceRecord.DISTANCE_TOTAL) { it?.inKilometers?.toFloat() ?: 0f }
-                }, historyLabel = "Kilometres per day") {
+                }, historyLabel = "Kilometres per day", conversionNote = "converted to km; rounded to one decimal") {
                     "${"%.1f".format(it.distance.inKilometers)} km"
                 },
                 widget("Active calories", HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class), ActiveCaloriesBurnedRecord::class, { it.endTime }, history = {
                     daily(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL) { it?.inKilocalories?.toFloat() ?: 0f }
-                }, historyLabel = "Calories per day") {
+                }, historyLabel = "Calories per day", conversionNote = "converted to kcal; truncated to an integer") {
                     "${it.energy.inKilocalories.toInt()} kcal"
                 },
                 widget("Total calories", HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class), TotalCaloriesBurnedRecord::class, { it.endTime }, history = {
                     daily(TotalCaloriesBurnedRecord.ENERGY_TOTAL) { it?.inKilocalories?.toFloat() ?: 0f }
-                }, historyLabel = "Calories per day") {
+                }, historyLabel = "Calories per day", conversionNote = "converted to kcal; truncated to an integer") {
                     "${it.energy.inKilocalories.toInt()} kcal"
                 }.copy(goalText = bmrTarget?.let { "BMR reference: $it kcal/day" }),
                 widget("Floors climbed", HealthPermission.getReadPermission(FloorsClimbedRecord::class), FloorsClimbedRecord::class, { it.endTime }, history = {
@@ -836,12 +840,12 @@ class MainActivity : ComponentActivity() {
                 },
                 widget("Elevation gained", HealthPermission.getReadPermission(ElevationGainedRecord::class), ElevationGainedRecord::class, { it.endTime }, history = {
                     daily(ElevationGainedRecord.ELEVATION_GAINED_TOTAL) { it?.inMeters?.toFloat() ?: 0f }
-                }, historyLabel = "Metres per day") {
+                }, historyLabel = "Metres per day", conversionNote = "converted to meters; rounded to one decimal") {
                     "${"%.1f".format(it.elevation.inMeters)} m"
                 },
                 widget("Exercise", HealthPermission.getReadPermission(ExerciseSessionRecord::class), ExerciseSessionRecord::class, { it.endTime }, history = {
                     daily(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL) { it?.toMinutes()?.toFloat() ?: 0f }
-                }, historyLabel = "Minutes per day") {
+                }, historyLabel = "Minutes per day", compareSources = false) {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
                 recentWorkoutsWidget(granted, zone, timeFormat),
@@ -856,7 +860,7 @@ class MainActivity : ComponentActivity() {
                 activitySleepContextWidget(granted, zone),
             ),
             HealthCategory.Vitals to listOf(
-                widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
+                widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.samples.maxByOrNull { sample -> sample.time }?.time ?: it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
                     it.samples.maxByOrNull { sample -> sample.time }?.let { sample -> "${sample.beatsPerMinute} bpm" } ?: "No samples"
                 },
                 widget(
@@ -867,6 +871,7 @@ class MainActivity : ComponentActivity() {
                     history = { dailyHrvHistory() },
                     historyLabel = "Daily average RMSSD · milliseconds",
                     historySourcesAvailable = true,
+                    conversionNote = "milliseconds; rounded to a whole number",
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
@@ -877,13 +882,13 @@ class MainActivity : ComponentActivity() {
                 personalBaselineWidget("Resting heart-rate baseline", RestingHeartRateRecord::class, granted, zone) {
                     it.time to it.beatsPerMinute.toDouble()
                 },
-                widget("Blood pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }) {
+                widget("Blood pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }, conversionNote = "systolic and diastolic converted to mmHg; truncated to integers") {
                     "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg"
                 },
-                widget("Pulse pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }) {
+                widget("Pulse pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }, conversionNote = "derived as systolic minus diastolic in mmHg; truncated to an integer") {
                     "${calculatePulsePressure(it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury).toInt()} mmHg"
                 },
-                widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }) {
+                widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }, conversionNote = "converted to mmol/L; rounded to one decimal") {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
                 widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation", historySourcesAvailable = true) {
@@ -892,30 +897,30 @@ class MainActivity : ComponentActivity() {
                 widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min", historySourcesAvailable = true) {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },
-                widget("Body temperature", HealthPermission.getReadPermission(BodyTemperatureRecord::class), BodyTemperatureRecord::class, { it.time }) {
+                widget("Body temperature", HealthPermission.getReadPermission(BodyTemperatureRecord::class), BodyTemperatureRecord::class, { it.time }, conversionNote = "converted to °C; rounded to one decimal") {
                     "${"%.1f".format(it.temperature.inCelsius)} °C"
                 },
             ),
             HealthCategory.Body to listOf(
-                widget("Weight", HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class, { it.time }) {
+                widget("Weight", HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
                     "${"%.1f".format(it.weight.inKilograms)} kg"
                 },
-                widget("Height", HealthPermission.getReadPermission(HeightRecord::class), HeightRecord::class, { it.time }) {
+                widget("Height", HealthPermission.getReadPermission(HeightRecord::class), HeightRecord::class, { it.time }, conversionNote = "meters multiplied by 100 to display cm; rounded to an integer") {
                     "${"%.0f".format(it.height.inMeters * 100)} cm"
                 },
                 widget("Body fat", HealthPermission.getReadPermission(BodyFatRecord::class), BodyFatRecord::class, { it.time }) {
                     "${"%.1f".format(it.percentage.value)}%"
                 },
-                widget("Lean body mass", HealthPermission.getReadPermission(LeanBodyMassRecord::class), LeanBodyMassRecord::class, { it.time }) {
+                widget("Lean body mass", HealthPermission.getReadPermission(LeanBodyMassRecord::class), LeanBodyMassRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
                     "${"%.1f".format(it.mass.inKilograms)} kg"
                 },
-                widget("Bone mass", HealthPermission.getReadPermission(BoneMassRecord::class), BoneMassRecord::class, { it.time }) {
+                widget("Bone mass", HealthPermission.getReadPermission(BoneMassRecord::class), BoneMassRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
                     "${"%.1f".format(it.mass.inKilograms)} kg"
                 },
-                widget("Body water mass", HealthPermission.getReadPermission(BodyWaterMassRecord::class), BodyWaterMassRecord::class, { it.time }) {
+                widget("Body water mass", HealthPermission.getReadPermission(BodyWaterMassRecord::class), BodyWaterMassRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
                     "${"%.1f".format(it.mass.inKilograms)} kg"
                 },
-                widget("Basal metabolic rate", HealthPermission.getReadPermission(BasalMetabolicRateRecord::class), BasalMetabolicRateRecord::class, { it.time }) {
+                widget("Basal metabolic rate", HealthPermission.getReadPermission(BasalMetabolicRateRecord::class), BasalMetabolicRateRecord::class, { it.time }, conversionNote = "converted to kcal/day; truncated to an integer") {
                     "${it.basalMetabolicRate.inKilocaloriesPerDay.toInt()} kcal/day"
                 },
             ) + bodyDerivedWidgets(granted),
@@ -1652,7 +1657,7 @@ class MainActivity : ComponentActivity() {
             client,
             SleepSessionRecord::class,
             TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), now),
-        ).distinctBy { it.startTime to it.endTime }
+        )
         sleepDays = (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
             val nights = sessions.filter {
@@ -1676,7 +1681,7 @@ class MainActivity : ComponentActivity() {
             "Hours per night",
             source = latest?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
-            otherSources = latest?.let { recentSources(sessions, it) }.orEmpty(),
+            sourceComparisons = latest?.let { sleepSourceComparisons(sessions, it, zone) }.orEmpty(),
             barItems = stageItems,
             historySourceAttributionRelevant = true,
         )
@@ -1947,28 +1952,62 @@ class MainActivity : ComponentActivity() {
         if (historyAccessGranted) "No records were returned for $range; check whether the source app has synced."
         else "No records found in $range; older history may need permission. Check source-app sync too."
 
-    private suspend fun <T : Record> sourcesNearLatest(
+    private suspend fun <T : Record> sourceComparisonReadings(
         type: KClass<T>,
         timestamp: (T) -> Instant,
         latest: T,
-    ): List<String> {
+        value: (T) -> String,
+        conversionNote: String?,
+        zone: ZoneId,
+    ): List<HealthSourceReading> {
         val client = healthClient ?: return emptyList()
-        val latestSource = latest.metadata.dataOrigin.packageName
         val center = timestamp(latest)
-        val sources = readAllRecords(
-            client,
-            type,
-            TimeRangeFilter.between(center.minus(Duration.ofMinutes(5)), center.plus(Duration.ofMinutes(5))),
-        ).map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }
-        return sources.map(::sourceLabel)
+        val timestampFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
+        fun reading(record: T): HealthSourceReading {
+            val packageName = record.metadata.dataOrigin.packageName
+            val measuredAt = timestamp(record)
+            return HealthSourceReading(
+                sourceId = packageName,
+                sourceLabel = sourceLabel(packageName),
+                measuredAt = measuredAt,
+                value = value(record),
+                conversionNote = conversionNote,
+                timestampLabel = measuredAt.atZone(zone).format(timestampFormat),
+            )
+        }
+        val nearbyRecords = try {
+            readAllRecords(
+                client,
+                type,
+                TimeRangeFilter.between(center.minus(Duration.ofMinutes(5)), center.plus(Duration.ofMinutes(5))),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val nearby = nearbyRecords.map(::reading)
+        return nearbyHealthSourceReadings(reading(latest), nearby)
     }
 
-    private fun recentSources(sessions: List<SleepSessionRecord>, latest: SleepSessionRecord): List<String> {
-        val latestSource = latest.metadata.dataOrigin.packageName
-        return sessions.filter {
+    private fun sleepSourceComparisons(
+        sessions: List<SleepSessionRecord>,
+        latest: SleepSessionRecord,
+        zone: ZoneId,
+    ): List<HealthSourceReading> {
+        val timestampFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")
+        fun reading(session: SleepSessionRecord) = HealthSourceReading(
+            sourceId = session.metadata.dataOrigin.packageName,
+            sourceLabel = sourceLabel(session.metadata.dataOrigin.packageName),
+            measuredAt = session.startTime,
+            value = Duration.between(session.startTime, session.endTime).let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
+            timestampLabel = "${session.startTime.atZone(zone).format(timestampFormat)} – ${session.endTime.atZone(zone).format(timestampFormat)}",
+        )
+        val nearby = sessions.filter {
             Duration.between(it.startTime, latest.startTime).abs() <= Duration.ofMinutes(5) &&
                 Duration.between(it.endTime, latest.endTime).abs() <= Duration.ofMinutes(5)
-        }.map { it.metadata.dataOrigin.packageName }.distinct().filterNot { it == latestSource }.map(::sourceLabel)
+        }.map(::reading)
+        return nearbyHealthSourceReadings(reading(latest), nearby)
     }
 
     private fun sourceLabelOrNull(packageName: String) = packageName.takeIf(String::isNotBlank)?.let(::sourceLabel)

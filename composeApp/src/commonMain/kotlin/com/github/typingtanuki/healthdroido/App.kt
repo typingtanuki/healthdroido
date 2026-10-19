@@ -115,7 +115,7 @@ data class HealthWidget(
     val historyLabel: String? = null,
     val source: String? = null,
     val updatedAt: String? = null,
-    val otherSources: List<String> = emptyList(),
+    val sourceComparisons: List<HealthSourceReading> = emptyList(),
     val goalText: String? = null,
     val isLoading: Boolean = false,
     val barItems: List<WellnessBarItem> = emptyList(),
@@ -1491,8 +1491,25 @@ fun App(
                             widget.goalText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
-                            if (widget.otherSources.isNotEmpty()) {
-                                Text("Possible overlap (±5 min): ${widget.otherSources.joinToString()}", color = SecondaryText)
+                            if (widget.sourceComparisons.isNotEmpty()) {
+                                Text("Nearby readings of this metric (within 5 min):", color = SecondaryText)
+                                Text("Readings are kept separate; no source is selected as correct or medically preferred.", color = SecondaryText)
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    widget.sourceComparisons.forEach { reading ->
+                                        Column(
+                                            Modifier.width(190.dp).border(BorderStroke(1.dp, MutedGold), MaterialTheme.shapes.small).padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(reading.value, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                            Text("Source: ${reading.sourceLabel}", color = SecondaryText)
+                                            Text(reading.timestampLabel ?: reading.measuredAt.toString(), color = SecondaryText)
+                                            reading.conversionNote?.let { Text("Conversion: $it", color = SecondaryText) }
+                                        }
+                                    }
+                                }
                             }
                             if (widget.history.isNotEmpty() && widget.historySourcesAvailable) {
                                 Text("Source by interval (overlapping readings may combine):", color = SecondaryText)
