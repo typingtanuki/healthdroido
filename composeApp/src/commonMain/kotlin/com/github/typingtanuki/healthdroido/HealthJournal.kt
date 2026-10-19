@@ -20,8 +20,17 @@ data class JournalLine(
     val category: HealthCategory? = null,
     val widgetTitle: String? = null,
     val sparkline: List<JournalSparklinePoint?> = emptyList(),
+    val medicationDose: MedicationDoseOccurrence? = null,
 )
 data class JournalDay(val date: LocalDate, val lines: List<JournalLine>)
+data class MedicationDoseOccurrence(
+    val medicationId: String,
+    val date: LocalDate,
+    val time: String,
+    val status: MedicationDoseStatus,
+    val recorded: Boolean,
+    val scheduled: Boolean,
+)
 
 fun journalDetailWidget(widgets: List<Pair<HealthCategory, HealthWidget>>, line: JournalLine): Pair<HealthCategory, HealthWidget>? =
     line.widgetTitle?.let { title -> widgets.firstOrNull { it.first == line.category && it.second.title == title } }
@@ -84,8 +93,34 @@ fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate): List<Jo
     }
 }
 
-fun journalMedicationOccurrences(entry: MedicationEntry, date: LocalDate): List<String> =
-    if (medicationReminderEligible(entry, date)) entry.reminderPlan?.times.orEmpty() else emptyList()
+fun journalMedicationOccurrences(
+    entry: MedicationEntry,
+    date: LocalDate,
+    today: LocalDate = LocalDate.now(),
+): List<String> {
+    val plan = entry.reminderPlan ?: return emptyList()
+    val withinPlan = date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
+    return if (withinPlan && (date <= today || medicationReminderEligible(entry, date))) plan.times else emptyList()
+}
+
+fun journalMedicationDoseOccurrences(entry: MedicationEntry, date: LocalDate): List<MedicationDoseOccurrence> {
+    val scheduled = journalMedicationOccurrences(entry, date).toSet()
+    val logged = entry.doseEvents.filter { it.date == date.toString() }.map { it.time }
+    return (scheduled + logged).distinct().sorted().map { time ->
+        val inPlan = entry.reminderPlan?.let { plan ->
+            time in plan.times && date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
+        } == true
+        val savedStatus = entry.doseEvents.lastOrNull { it.date == date.toString() && it.time == time }
+        MedicationDoseOccurrence(
+            medicationId = entry.id,
+            date = date,
+            time = time,
+            status = savedStatus?.status ?: MedicationDoseStatus.Unconfirmed,
+            recorded = savedStatus != null,
+            scheduled = inPlan,
+        )
+    }
+}
 
 fun summarizeJournalMeasurements(values: Iterable<Double>): JournalMetricSummary? {
     val valid = values.filter(Double::isFinite)

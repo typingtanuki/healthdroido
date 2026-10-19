@@ -18,4 +18,4 @@ Provide an end-of-day summary of what was recorded today, with hourly vital read
 
 ## Implementation status
 
-Added an Android Tonight tab with today's Health Connect steps, optional Wellness totals, hourly vital sparklines, and activities dated by local start time. Health Connect workouts and on-device activities remain separately labeled, and all overview values reuse existing records/widgets.
+Added an Android Tonight tab with today's Health Connect steps, optional Wellness totals, hourly vital sparklines, activities dated by local start time, and user-entered medication schedules with recorded dose statuses. Health Connect workouts and on-device activities remain separately labeled; scheduled reminders never imply alert delivery or dose-taking. Overview values reuse existing records/widgets.

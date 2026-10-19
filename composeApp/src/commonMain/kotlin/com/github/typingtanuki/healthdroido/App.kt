@@ -209,6 +209,7 @@ fun App(
     onScanMedicationNotebook: () -> Unit = {},
     onDeleteMedicationEntry: (String) -> Unit = {},
     onUpdateMedicationEntry: (MedicationEntry) -> Unit = {},
+    onRecordMedicationDoseStatus: (MedicationDoseOccurrence, MedicationDoseStatus) -> Boolean = { _, _ -> false },
     onSaveMedicationReminder: (String, MedicationReminderPlan) -> String? = { _, _ -> null },
     medicationReminderNotificationsEnabled: Boolean = false,
     onRequestMedicationNotifications: () -> Unit = {},
@@ -324,6 +325,7 @@ fun App(
             val editingDailyContextDate = remember { mutableStateOf<LocalDate?>(null) }
             val deletingDailyContextDate = remember { mutableStateOf<LocalDate?>(null) }
             val dailyContextDeleteError = remember { mutableStateOf<String?>(null) }
+            val medicationDoseError = remember { mutableStateOf<String?>(null) }
             val clearDailyContextRequested = rememberSaveable { mutableStateOf(false) }
             val clearDailyContextError = remember { mutableStateOf<String?>(null) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
@@ -549,6 +551,8 @@ fun App(
                     }).filter { line ->
                         journalDetailWidget(allWidgets, line)?.let { widgetVisibilityKey(it.first, it.second) !in hiddenWidgetIds } == true
                     }
+                    val todayDoseLines = dailyOverviewDays.firstOrNull { it.date == today }?.lines.orEmpty()
+                        .filter { it.medicationDose != null }
                     val todayActivities = autoActivities.filter { timestampFallsOnLocalDate(it.startMillis, today, zone) }
                     val todayWorkouts = healthConnectWorkouts.filter { timestampFallsOnLocalDate(it.startTimeMillis, today, zone) }
                     val workoutWidget = widgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Recent workouts" }
@@ -556,7 +560,7 @@ fun App(
                         Text("${if (period == DailyOverviewPeriod.Morning) "Morning" else "Tonight"} overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                         Text(
                             if (period == DailyOverviewPeriod.Morning) "Last night's sleep and overnight readings, plus weather sampled in the last 24 hours. This is context, not a medical assessment."
-                            else "Today's snapshot; readings and totals depend on source sync and permissions. Activity sources stay separate. This is not a medical assessment.",
+                            else "Today's snapshot; readings and totals depend on source sync and permissions. Activity sources stay separate. Reminder schedules do not confirm alert delivery or dose-taking. This is not a medical assessment.",
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -625,6 +629,23 @@ fun App(
                                     }
                                 }
                             if (period == DailyOverviewPeriod.Tonight) {
+                                item(key = "night-medication-header") {
+                                    Text("Today's medication reminders", color = Gold, style = MaterialTheme.typography.titleMedium)
+                                    Text("Schedules are user-entered; alert delivery never sets dose status.", color = SecondaryText)
+                                }
+                                if (dailyOverviewLoading) {
+                                    item(key = "night-medication-loading") {
+                                        CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                    }
+                                } else if (todayDoseLines.isEmpty()) {
+                                    item(key = "night-medication-empty") {
+                                        Text("No scheduled reminders or user-recorded dose statuses today.", color = SecondaryText)
+                                    }
+                                } else {
+                                    items(todayDoseLines, key = { "night-dose-${it.medicationDose?.medicationId}-${it.medicationDose?.time}" }) { line ->
+                                        Text(line.text, color = PrimaryText)
+                                    }
+                                }
                                 item(key = "night-todays-exercise-header") {
                                     Text("Today's workouts and activities", color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                                 }
@@ -690,6 +711,12 @@ fun App(
                                 clearDailyContextRequested.value = true
                             }) { Text("Clear all context") }
                         }
+                        Text(
+                            "Reminder schedules do not show whether an alert arrived or a dose was taken.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        medicationDoseError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         if (journalLoading || metricsLoading) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
@@ -716,6 +743,25 @@ fun App(
                                                         }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
                                                     )
                                                     if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
+                                                    line.medicationDose?.takeUnless { isFutureJournalDate(day.date, LocalDate.now()) }?.let { occurrence ->
+                                                        Row(
+                                                            Modifier.horizontalScroll(rememberScrollState()),
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            MedicationDoseStatus.entries.forEach { status ->
+                                                                FilterChip(
+                                                                    selected = occurrence.recorded && status == occurrence.status,
+                                                                    onClick = {
+                                                                        medicationDoseError.value = if (
+                                                                            onRecordMedicationDoseStatus(occurrence, status)
+                                                                        ) null else "Dose status could not be saved."
+                                                                    },
+                                                                    label = { Text(status.label) },
+                                                                    colors = selectedChipColors,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                             val contextEntry = dailyContextEntries[day.date]
@@ -842,7 +888,8 @@ fun App(
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("お薬手帳 · Medication history", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "Imported records stay on this device and do not confirm current use or provide dosing advice. Reminders can be delayed or missed and do not track doses.",
+                            "Imported records stay on this device and do not confirm current use or provide dosing advice. " +
+                                "Reminders can be delayed or missed; record dose statuses yourself in Journal.",
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -1770,7 +1817,7 @@ fun App(
                 AlertDialog(
                     onDismissRequest = { deletingMedicationId.value = null },
                     title = { Text("Delete imported record?") },
-                    text = { Text("This removes ${entry.name} from this device.") },
+                    text = { Text("This removes ${entry.name} and its recorded dose statuses from this device.") },
                     confirmButton = {
                         WhiteTextButton(onClick = {
                             onDeleteMedicationEntry(entry.id)

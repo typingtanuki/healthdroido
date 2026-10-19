@@ -223,8 +223,20 @@ internal suspend fun loadHealthJournalWeek(
         }
     medications.forEach { entry ->
         dates.forEach { date ->
-            journalMedicationOccurrences(entry, date).forEach { time ->
-                add(date, JournalLine("${entry.name} · scheduled ${time}"))
+            journalMedicationDoseOccurrences(entry, date).forEach { occurrence ->
+                val label = when {
+                    occurrence.scheduled && occurrence.recorded ->
+                        "scheduled ${occurrence.time} · user recorded ${occurrence.status.label}"
+                    occurrence.scheduled -> "scheduled ${occurrence.time} · no dose status recorded"
+                    else -> "user-recorded dose ${occurrence.time} · ${occurrence.status.label}"
+                }
+                add(
+                    date,
+                    JournalLine(
+                        "${entry.name} · $label",
+                        medicationDose = occurrence,
+                    ),
+                )
             }
         }
     }

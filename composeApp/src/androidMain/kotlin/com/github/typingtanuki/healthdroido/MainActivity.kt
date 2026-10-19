@@ -427,6 +427,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         medicationScanMessage = "Saved medication data could not be read; nothing was deleted."
                     }
+                    dailyOverviewDate = null
                     refreshJournalData()
                 },
                 onUpdateMedicationEntry = { updated ->
@@ -437,7 +438,21 @@ class MainActivity : ComponentActivity() {
                     } else {
                         medicationScanMessage = "Saved medication data could not be updated."
                     }
+                    dailyOverviewDate = null
                     refreshJournalData()
+                },
+                onRecordMedicationDoseStatus = { occurrence, status ->
+                    val entry = MedicationNotebookStore.entries(this).firstOrNull { it.id == occurrence.medicationId }
+                    val updated = entry?.let {
+                        recordMedicationDoseStatus(it, occurrence.date, occurrence.time, status)
+                    }
+                    if (!occurrence.date.isAfter(LocalDate.now()) && updated != null &&
+                        MedicationNotebookStore.update(this, updated)
+                    ) {
+                        dailyOverviewDate = null
+                        refreshJournalData()
+                        true
+                    } else false
                 },
                 onSaveMedicationReminder = { id, plan ->
                     val old = MedicationNotebookStore.entries(this).firstOrNull { it.id == id }
@@ -450,6 +465,7 @@ class MainActivity : ComponentActivity() {
                         return@App "The reminder schedule could not be saved."
                     }
                     MedicationReminderScheduler.sync(this, old, updated)
+                    dailyOverviewDate = null
                     refreshJournalData()
                     null
                 },

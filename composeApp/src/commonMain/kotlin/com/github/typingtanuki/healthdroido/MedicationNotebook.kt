@@ -22,10 +22,13 @@ data class MedicationEntry(
     val useEndDate: String? = null,
     val recordedBy: String? = null,
     val productCode: String? = null,
+    val doseEvents: List<MedicationDoseEvent> = emptyList(),
 )
 
 enum class MedicationUseStatus { Unknown, Current, Past }
 enum class MedicationRecordType { Prescription, OverTheCounter }
+enum class MedicationDoseStatus(val label: String) { Taken("Taken"), Skipped("Skipped"), Unconfirmed("Unconfirmed") }
+data class MedicationDoseEvent(val date: String, val time: String, val status: MedicationDoseStatus)
 
 data class HealthConnectMedicationSummary(
     val id: String,
@@ -83,6 +86,31 @@ fun medicationReminderEligible(entry: MedicationEntry, date: LocalDate): Boolean
     val plan = entry.reminderPlan ?: return false
     if (entry.useStatus != MedicationUseStatus.Current || entry.remindersPaused) return false
     return date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
+}
+
+fun medicationDoseStatus(entry: MedicationEntry, date: LocalDate, time: String): MedicationDoseStatus =
+    entry.doseEvents.lastOrNull { it.date == date.toString() && it.time == time }?.status
+        ?: MedicationDoseStatus.Unconfirmed
+
+fun recordMedicationDoseStatus(
+    entry: MedicationEntry,
+    date: LocalDate,
+    time: String,
+    status: MedicationDoseStatus,
+): MedicationEntry? {
+    if (!time.matches(Regex("[0-2][0-9]:[0-5][0-9]")) || runCatching { LocalTime.parse(time) }.isFailure) return null
+    val dateKey = date.toString()
+    val isScheduled = entry.reminderPlan?.let { plan ->
+        runCatching {
+            date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate) && time in plan.times
+        }.getOrDefault(false)
+    } == true
+    val isLogged = entry.doseEvents.any { it.date == dateKey && it.time == time }
+    if (!isScheduled && !isLogged) return null
+
+    val updated = entry.doseEvents.filterNot { it.date == dateKey && it.time == time } +
+        MedicationDoseEvent(dateKey, time, status)
+    return entry.copy(doseEvents = updated.sortedWith(compareBy(MedicationDoseEvent::date, MedicationDoseEvent::time)))
 }
 
 fun medicationEntriesNotAlreadySaved(

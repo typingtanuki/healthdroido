@@ -66,9 +66,25 @@ object MedicationNotebookStore {
                 useEndDate = item.optString("useEndDate").takeIf(String::isNotEmpty),
                 recordedBy = item.optString("recordedBy").takeIf(String::isNotEmpty),
                 productCode = item.optString("productCode").takeIf(String::isNotEmpty),
+                doseEvents = readDoseEvents(item),
             )
         }.sortedByDescending { it.dispensedOn ?: it.useStartDate.orEmpty() }
     }.getOrNull()
+
+    private fun readDoseEvents(item: JSONObject): List<MedicationDoseEvent> =
+        item.optJSONArray("doseEvents")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                runCatching {
+                    val event = array.getJSONObject(index)
+                    val date = event.getString("date")
+                    val time = event.getString("time")
+                    require(java.time.LocalDate.parse(date).toString() == date)
+                    require(time.matches(Regex("[0-2][0-9]:[0-5][0-9]")))
+                    require(java.time.LocalTime.parse(time).toString() == time)
+                    MedicationDoseEvent(date, time, MedicationDoseStatus.valueOf(event.getString("status")))
+                }.getOrNull()
+            }.distinctBy { it.date to it.time }
+        }.orEmpty()
 
     private fun serialize(entries: List<MedicationEntry>) = JSONArray().apply {
         entries.forEach { entry ->
@@ -85,6 +101,11 @@ object MedicationNotebookStore {
                     entry.productCode?.let { put("productCode", it) }
                     put("useStatus", entry.useStatus.name)
                     put("remindersPaused", entry.remindersPaused)
+                    put("doseEvents", JSONArray().apply {
+                        entry.doseEvents.forEach { event ->
+                            put(JSONObject().put("date", event.date).put("time", event.time).put("status", event.status.name))
+                        }
+                    })
                     entry.reminderPlan?.let { plan ->
                         put("reminder", JSONObject().put("startDate", plan.startDate).put("endDate", plan.endDate)
                             .put("times", JSONArray(plan.times)))

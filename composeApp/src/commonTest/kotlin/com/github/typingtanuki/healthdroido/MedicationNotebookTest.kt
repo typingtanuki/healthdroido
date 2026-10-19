@@ -6,6 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MedicationNotebookTest {
@@ -120,10 +121,48 @@ class MedicationNotebookTest {
             listOf(LocalDate.parse("2026-10-14") to "09:30"),
             missedMedicationReminderOccurrences(entry, now, zone),
         )
+        assertTrue(entry.doseEvents.isEmpty())
         assertTrue(missedMedicationReminderOccurrences(entry.copy(remindersPaused = true), now, zone).isEmpty())
         assertTrue(
             missedMedicationReminderOccurrences(entry.copy(reminderPlan = createMedicationReminderPlan("2026-10-10", "2026-10-13", "09:30")), now, zone).isEmpty(),
         )
+    }
+
+    @Test
+    fun scheduledDoseStatusIsExplicitCorrectableAndNeverInferred() {
+        val plan = createMedicationReminderPlan("2026-10-14", "2026-10-20", "08:00, 20:00")
+        val date = LocalDate.parse("2026-10-15")
+        val entry = MedicationEntry(
+            id = "medicine",
+            name = "Medicine",
+            amount = null,
+            unit = null,
+            directions = "take as directed",
+            dispensedOn = null,
+            pharmacy = null,
+            useStatus = MedicationUseStatus.Current,
+            reminderPlan = plan,
+        )
+
+        assertEquals(MedicationDoseStatus.Unconfirmed, medicationDoseStatus(entry, date, "08:00"))
+        assertTrue(entry.doseEvents.isEmpty())
+        val taken = recordMedicationDoseStatus(entry, date, "08:00", MedicationDoseStatus.Taken)!!
+        val corrected = recordMedicationDoseStatus(taken, date, "08:00", MedicationDoseStatus.Skipped)!!
+        val explicitUnconfirmed = recordMedicationDoseStatus(
+            corrected,
+            date,
+            "08:00",
+            MedicationDoseStatus.Unconfirmed,
+        )!!
+
+        assertEquals(MedicationDoseStatus.Unconfirmed, medicationDoseStatus(explicitUnconfirmed, date, "08:00"))
+        assertEquals(1, explicitUnconfirmed.doseEvents.size)
+        assertNull(recordMedicationDoseStatus(entry, date, "09:00", MedicationDoseStatus.Taken))
+        assertNull(
+            recordMedicationDoseStatus(entry, LocalDate.parse("2026-10-21"), "08:00", MedicationDoseStatus.Taken),
+        )
+        assertNull(recordMedicationDoseStatus(entry, date, "8:00", MedicationDoseStatus.Taken))
+        assertNull(recordMedicationDoseStatus(entry, date, "08:00:00", MedicationDoseStatus.Taken))
     }
 
     @Test

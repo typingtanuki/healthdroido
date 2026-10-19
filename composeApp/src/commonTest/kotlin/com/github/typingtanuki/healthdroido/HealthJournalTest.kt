@@ -5,7 +5,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class HealthJournalTest {
     @Test
@@ -75,6 +77,43 @@ class HealthJournalTest {
     }
 
     @Test
+    fun journalKeepsDoseStatusesSeparateFromReminderSchedulesAndShowsCorrections() {
+        val date = LocalDate.parse("2025-03-04")
+        val entry = MedicationEntry(
+            id = "med",
+            name = "Medicine",
+            amount = null,
+            unit = null,
+            directions = null,
+            dispensedOn = null,
+            pharmacy = null,
+            useStatus = MedicationUseStatus.Current,
+            reminderPlan = MedicationReminderPlan("2025-03-03", "2025-03-05", listOf("08:00", "20:00")),
+            doseEvents = listOf(MedicationDoseEvent(date.toString(), "08:00", MedicationDoseStatus.Taken)),
+        )
+
+        val occurrences = journalMedicationDoseOccurrences(entry, date)
+
+        assertEquals(listOf("08:00", "20:00"), occurrences.map { it.time })
+        assertEquals(
+            listOf(MedicationDoseStatus.Taken, MedicationDoseStatus.Unconfirmed),
+            occurrences.map { it.status },
+        )
+        assertEquals(listOf(true, false), occurrences.map { it.recorded })
+        assertTrue(occurrences.all { it.scheduled })
+        val afterScheduleEdit = journalMedicationDoseOccurrences(
+            entry.copy(reminderPlan = MedicationReminderPlan("2025-03-04", "2025-03-05", listOf("09:00"))),
+            date,
+        )
+        assertEquals(listOf("08:00", "09:00"), afterScheduleEdit.map { it.time })
+        assertEquals(listOf(false, true), afterScheduleEdit.map { it.scheduled })
+        val afterScheduleStop = journalMedicationDoseOccurrences(entry.copy(reminderPlan = null), date)
+        assertEquals(listOf("08:00"), afterScheduleStop.map { it.time })
+        assertFalse(afterScheduleStop.single().scheduled)
+        assertTrue(afterScheduleStop.single().recorded)
+    }
+
+    @Test
     fun journalIncludesOnlyScheduledOccurrencesOnEligibleDates() {
         val entry = MedicationEntry(
             id = "med",
@@ -87,8 +126,16 @@ class HealthJournalTest {
             useStatus = MedicationUseStatus.Current,
             reminderPlan = MedicationReminderPlan("2025-03-03", "2025-03-05", listOf("08:00", "20:00")),
         )
-        assertEquals(listOf("08:00", "20:00"), journalMedicationOccurrences(entry, LocalDate.parse("2025-03-04")))
-        assertEquals(emptyList(), journalMedicationOccurrences(entry, LocalDate.parse("2025-03-06")))
-        assertEquals(emptyList(), journalMedicationOccurrences(entry.copy(remindersPaused = true), LocalDate.parse("2025-03-04")))
+        val today = LocalDate.parse("2025-03-04")
+        assertEquals(listOf("08:00", "20:00"), journalMedicationOccurrences(entry, today, today))
+        assertEquals(emptyList(), journalMedicationOccurrences(entry, LocalDate.parse("2025-03-06"), today))
+        assertEquals(
+            listOf("08:00", "20:00"),
+            journalMedicationOccurrences(entry.copy(remindersPaused = true), today, today),
+        )
+        assertEquals(
+            emptyList(),
+            journalMedicationOccurrences(entry.copy(remindersPaused = true), today.plusDays(1), today),
+        )
     }
 }
