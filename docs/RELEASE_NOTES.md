@@ -123,3 +123,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added an optional coverage-aware screen-time and sleep comparison to the Wellness tab.
 - Added an editable local daily context log to Journal with explicit Yes, No, and Not recorded responses and a clear-all control.
 - Added side-by-side nearby same-type health-source readings in direct metric and sleep details, with timestamps, units, and conversion notes.
+
+## 2026-10-19
+
+- Reworked the Android and desktop UI and medication QR scanner to use the requested blue, navy, amber, and orange palette.

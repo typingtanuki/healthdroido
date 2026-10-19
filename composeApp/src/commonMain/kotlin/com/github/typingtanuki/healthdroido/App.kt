@@ -49,7 +49,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,15 +74,15 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val Gold = Color(0xFFFFC107)
-private val MutedGold = Color(0xFFA67C1E)
-private val BrightGold = Color(0xFFFFD166)
-private val BlackGold = Color(0xFF04120C)
-private val CardGold = Color(0xFF121212)
-private val ButtonGold = Color(0xFFE5A93C)
-private val WidgetGold = Color(0xFF211805)
-private val PrimaryText = Color(0xFFE0E0E0)
-private val SecondaryText = Color(0xFFB8B8B8)
+private val Gold = HealthPalette.amber
+private val MutedGold = HealthPalette.cyan
+private val BrightGold = HealthPalette.sky
+private val BlackGold = HealthPalette.navy
+private val CardGold = HealthPalette.card
+private val ButtonGold = HealthPalette.orange
+private val WidgetGold = HealthPalette.widget
+private val PrimaryText = HealthPalette.sky
+private val SecondaryText = HealthPalette.secondaryText
 
 enum class HealthConnectStatus { Available, Unavailable, UpdateRequired, AndroidOnly }
 
@@ -261,25 +259,7 @@ fun App(
     onRequestUsageAccess: () -> Unit = {},
     onRequestNotificationAccess: () -> Unit = {},
 ) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Gold,
-            onPrimary = BlackGold,
-            secondary = BrightGold,
-            onSecondary = BlackGold,
-            background = BlackGold,
-            onBackground = PrimaryText,
-            surface = CardGold,
-            onSurface = PrimaryText,
-            surfaceVariant = CardGold,
-            onSurfaceVariant = SecondaryText,
-            primaryContainer = ButtonGold,
-            onPrimaryContainer = BlackGold,
-            outline = MutedGold,
-            outlineVariant = MutedGold.copy(alpha = 0.55f),
-            error = Color.White,
-        ),
-    ) {
+    HealthTheme {
         val selectedChipColors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = Gold,
             selectedLabelColor = BlackGold,
@@ -1292,12 +1272,12 @@ fun App(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f),
-                                colors = CardDefaults.cardColors(containerColor = Gold),
+                                colors = CardDefaults.cardColors(containerColor = BlackGold),
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxSize().padding(3.dp)
                                         .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(8.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .border(8.dp, HealthPalette.cyan, MaterialTheme.shapes.medium)
                                         .padding(8.dp),
                                 ) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
@@ -1353,12 +1333,12 @@ fun App(
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
                                 modifier = cardModifier.clickable { expandedWidgetId.value = widgetId },
-                                colors = CardDefaults.cardColors(containerColor = Gold),
+                                colors = CardDefaults.cardColors(containerColor = BlackGold),
                             ) {
                                 Box(
                                     Modifier.fillMaxSize().padding(3.dp)
                                         .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(8.dp, BlackGold, MaterialTheme.shapes.medium)
+                                        .border(8.dp, HealthPalette.cyan, MaterialTheme.shapes.medium)
                                         .padding(8.dp),
                                 ) {
                                     if (category == HealthCategory.Weather) {

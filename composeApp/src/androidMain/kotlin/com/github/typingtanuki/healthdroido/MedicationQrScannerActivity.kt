@@ -31,14 +31,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -75,24 +73,15 @@ class MedicationQrScannerActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
         setContent {
-            val black = Color(0xFF080B08)
-            val gold = Color(0xFFFFC84A)
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = gold,
-                    onPrimary = black,
-                    background = black,
-                    onBackground = Color.White,
-                    surface = black,
-                    onSurface = Color.White,
-                ),
-            ) {
+            val navy = HealthPalette.navy
+            val amber = HealthPalette.amber
+            HealthTheme {
                 Box(Modifier.fillMaxSize()) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
                     Column(
                         Modifier.align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .background(black.copy(alpha = 0.88f))
+                            .background(navy.copy(alpha = 0.88f))
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -104,7 +93,7 @@ class MedicationQrScannerActivity : ComponentActivity() {
                                 sawOtherQr -> "No JAHIS header found. Start with the first printed symbol."
                                 else -> cameraMessage
                             },
-                            color = gold,
+                            color = amber,
                         )
                         if (ContextCompat.checkSelfPermission(this@MedicationQrScannerActivity, Manifest.permission.CAMERA) !=
                             PackageManager.PERMISSION_GRANTED
@@ -122,7 +111,7 @@ class MedicationQrScannerActivity : ComponentActivity() {
                                 onClick = ::returnScannedPayloads,
                                 enabled = scannedPayloads.isNotEmpty(),
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = black),
+                                colors = ButtonDefaults.buttonColors(containerColor = HealthPalette.orange, contentColor = navy),
                             ) { Text(if (scannedPayloads.size == 1) "Use 1 code" else "Use ${scannedPayloads.size} codes") }
                         }
                     }
