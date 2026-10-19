@@ -125,6 +125,7 @@ data class HealthWidget(
     val historySourcesAvailable: Boolean = false,
     val historySourceAttributionRelevant: Boolean = false,
     val reviewNote: String? = null,
+    val vitalHistory: List<VitalMeasurementDay>? = null,
 )
 data class ReviewWidget(val category: HealthCategory, val widget: HealthWidget, val reason: String)
 
@@ -469,7 +470,7 @@ fun App(
                     }
                 }
                 Text(
-                    "Daily charts and sleep use this range; hourly charts remain on 24 hours.",
+                    "Daily charts, sleep, and blood pressure/glucose history use this range; hourly charts remain on 24 hours.",
                     color = SecondaryText,
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -1471,6 +1472,46 @@ fun App(
                             widget.goalText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
+                            if (widget.title in setOf("Blood pressure", "Blood glucose") && !widget.hasPermission) {
+                                Text(
+                                    "Grant this record's read permission under Settings → Permissions → Vitals to see its history.",
+                                    color = SecondaryText,
+                                )
+                            }
+                            widget.vitalHistory?.let { days ->
+                                Text(
+                                    "Recent ${days.size}-day history · local dates, oldest first",
+                                    color = SecondaryText,
+                                )
+                                Text(
+                                    "Each entry is an individual reading. Missing dates mean no reading was returned; values are not averaged or interpolated.",
+                                    color = SecondaryText,
+                                )
+                                Text(
+                                    "Health Connect may limit older records by its history-access permission. " +
+                                        "If supported, use Settings → Permissions → Allow older history access when expected readings are missing.",
+                                    color = SecondaryText,
+                                )
+                                days.forEach { day ->
+                                    Text(
+                                        day.date.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
+                                        color = PrimaryText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    if (day.measurements.isEmpty()) {
+                                        Text("No recorded readings", color = SecondaryText)
+                                    } else {
+                                        day.measurements.forEach { measurement ->
+                                            val time = measurement.measuredAt.atZone(ZoneId.systemDefault())
+                                                .format(DateTimeFormatter.ofPattern("HH:mm:ss z"))
+                                            Text(
+                                                "$time · ${measurement.value} · ${measurement.source}",
+                                                color = SecondaryText,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (widget.sourceComparisons.isNotEmpty()) {
                                 Text("Nearby readings of this metric (within 5 min):", color = SecondaryText)
                                 Text("Readings are kept separate; no source is selected as correct or medically preferred.", color = SecondaryText)

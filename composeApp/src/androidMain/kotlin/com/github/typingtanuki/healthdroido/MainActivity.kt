@@ -787,25 +787,34 @@ class MainActivity : ComponentActivity() {
             type: KClass<T>,
             timestamp: (T) -> Instant,
             history: (suspend () -> List<HistoryBar>)? = null,
+            measurementHistory: (suspend () -> List<VitalMeasurementDay>?)? = null,
             historyLabel: String? = null,
             historySourcesAvailable: Boolean = false,
             conversionNote: String? = null,
+            noRecordRange: String? = null,
             compareSources: Boolean = true,
             value: (T) -> String,
         ): HealthWidget {
             val hasPermission = permission in granted
             val record = if (hasPermission) latest(type, timestamp) else null
+            val vitalHistory = if (hasPermission) measurementHistory?.invoke() else null
+            val latestHistoryMeasurement = vitalHistory?.asReversed()
+                ?.firstNotNullOfOrNull { it.measurements.lastOrNull() }
             return HealthWidget(
                 title = title,
-                value = record?.let(value),
+                value = record?.let(value) ?: latestHistoryMeasurement?.value,
                 supportingText = record?.let { timestamp(it).atZone(zone).format(timeFormat) }
-                    ?: if (hasPermission) noRecordHint() else null,
+                    ?: latestHistoryMeasurement?.measuredAt?.atZone(zone)?.format(timeFormat)
+                    ?: if (hasPermission) noRecordRange?.let(::noRecordHint) ?: noRecordHint() else null,
                 hasPermission = hasPermission,
+                hasData = record != null || latestHistoryMeasurement != null,
                 history = if (hasPermission) history?.invoke().orEmpty() else emptyList(),
+                vitalHistory = vitalHistory,
                 historyLabel = historyLabel,
                 historySourcesAvailable = historySourcesAvailable,
                 historySourceAttributionRelevant = history != null,
-                source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel),
+                source = record?.metadata?.dataOrigin?.packageName?.let(::sourceLabel)
+                    ?: latestHistoryMeasurement?.source,
                 updatedAt = record?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
                 sourceComparisons = if (compareSources && record != null) {
                     sourceComparisonReadings(type, timestamp, record, value, conversionNote, zone)
@@ -882,13 +891,43 @@ class MainActivity : ComponentActivity() {
                 personalBaselineWidget("Resting heart-rate baseline", RestingHeartRateRecord::class, granted, zone) {
                     it.time to it.beatsPerMinute.toDouble()
                 },
-                widget("Blood pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }, conversionNote = "systolic and diastolic converted to mmHg; truncated to integers") {
+                widget(
+                    "Blood pressure",
+                    HealthPermission.getReadPermission(BloodPressureRecord::class),
+                    BloodPressureRecord::class,
+                    { it.time },
+                    measurementHistory = {
+                        vitalHistory(
+                            BloodPressureRecord::class,
+                            { it.time },
+                            { "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg" },
+                            zone,
+                        )
+                    },
+                    conversionNote = "systolic and diastolic converted to mmHg; truncated to integers",
+                    noRecordRange = "the selected $historyDays-day range",
+                ) {
                     "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg"
                 },
                 widget("Pulse pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }, conversionNote = "derived as systolic minus diastolic in mmHg; truncated to an integer") {
                     "${calculatePulsePressure(it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury).toInt()} mmHg"
                 },
-                widget("Blood glucose", HealthPermission.getReadPermission(BloodGlucoseRecord::class), BloodGlucoseRecord::class, { it.time }, conversionNote = "converted to mmol/L; rounded to one decimal") {
+                widget(
+                    "Blood glucose",
+                    HealthPermission.getReadPermission(BloodGlucoseRecord::class),
+                    BloodGlucoseRecord::class,
+                    { it.time },
+                    measurementHistory = {
+                        vitalHistory(
+                            BloodGlucoseRecord::class,
+                            { it.time },
+                            { "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L" },
+                            zone,
+                        )
+                    },
+                    conversionNote = "converted to mmol/L; rounded to one decimal",
+                    noRecordRange = "the selected $historyDays-day range",
+                ) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
                 widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation", historySourcesAvailable = true) {
@@ -1946,6 +1985,26 @@ class MainActivity : ComponentActivity() {
             ),
         )
         HealthRecordsPage(response.records, response.pageToken)
+    }
+
+    private suspend fun <T : Record> vitalHistory(
+        type: KClass<T>,
+        timestamp: (T) -> Instant,
+        value: (T) -> String,
+        zone: ZoneId,
+    ): List<VitalMeasurementDay>? {
+        val client = healthClient ?: return null
+        val days = historyDays
+        val today = LocalDate.now(zone)
+        val start = today.minusDays((days - 1).toLong()).atStartOfDay(zone).toInstant()
+        val measurements = readAllRecords(client, type, TimeRangeFilter.between(start, Instant.now())).map { record ->
+            VitalMeasurement(
+                measuredAt = timestamp(record),
+                value = value(record),
+                source = sourceLabel(record.metadata.dataOrigin.packageName),
+            )
+        }
+        return vitalMeasurementHistory(measurements, today, days, zone)
     }
 
     private fun noRecordHint(range: String = "the recent 29-day window") =

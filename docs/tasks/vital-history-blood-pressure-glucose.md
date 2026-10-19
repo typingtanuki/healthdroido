@@ -14,3 +14,7 @@ Make existing Health Connect blood-pressure and blood-glucose readings easier to
 - Sparse days and missing history remain explicit; no interpolation implies measurements that were not recorded.
 - Permission, history-window, and empty states are clear.
 - The feature uses existing Health Connect consent and does not persist a duplicate copy of records.
+
+## Implementation status
+
+Added chronological per-measurement lists to the blood-pressure and glucose detail views for the selected 7-, 14-, or 30-local-date window. Entries retain timestamps, converted units, and source labels; unrecorded dates remain explicit, and Health Connect's history-access limitation is described. Reads remain on demand from Health Connect and are not copied to local storage.

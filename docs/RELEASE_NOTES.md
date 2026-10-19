@@ -127,3 +127,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-19
 
 - Reworked the Android and desktop UI and medication QR scanner to use the requested blue, navy, amber, and orange palette.
+- Added chronological, source-attributed blood pressure and glucose histories to Vitals details, with explicit no-reading dates and selectable 7-, 14-, or 30-day windows.
