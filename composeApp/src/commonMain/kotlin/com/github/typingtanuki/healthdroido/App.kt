@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -237,9 +239,11 @@ fun App(
     journalLoading: Boolean = false,
     dailyOverviewDays: List<JournalDay> = emptyList(),
     dailyOverviewLoading: Boolean = false,
+    nextAlarmStatus: NextAlarmStatus = NextAlarmStatus.Unavailable,
     onJournalWeekChanged: (LocalDate) -> Unit = {},
     onJournalTabOpened: () -> Unit = {},
     onDailyOverviewOpened: () -> Unit = {},
+    onNightOverviewOpened: () -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
     widgetVisibilitySettingsAvailable: Boolean = false,
     permissionSettingsAvailable: Boolean = false,
@@ -303,6 +307,7 @@ fun App(
             LaunchedEffect(selectedTab.intValue) {
                 tabBringIntoViewRequester.bringIntoView()
                 if (selectedTab.intValue in morningOverviewTab..nightOverviewTab) onDailyOverviewOpened()
+                if (selectedTab.intValue == nightOverviewTab) onNightOverviewOpened()
             }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
@@ -544,6 +549,15 @@ fun App(
                     val zone = ZoneId.systemDefault()
                     val sections = dailyOverviewSections(widgets, period, hiddenWidgetIds)
                     val isMorning = period == DailyOverviewPeriod.Morning
+                    val nowMillis = remember { mutableLongStateOf(System.currentTimeMillis()) }
+                    LaunchedEffect(period) {
+                        if (period == DailyOverviewPeriod.Tonight) {
+                            while (true) {
+                                nowMillis.longValue = System.currentTimeMillis()
+                                delay(60_000)
+                            }
+                        }
+                    }
                     val reportLines = (if (isMorning) {
                         journalOvernightLines(dailyOverviewDays, today.minusDays(1))
                     } else {
@@ -565,6 +579,34 @@ fun App(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (period == DailyOverviewPeriod.Tonight) {
+                                item(key = "tonight-next-alarm") {
+                                    Card(
+                                        Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
+                                    ) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Time until next reported alarm", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                            Text(
+                                                when (val alarm = nextAlarmStatus) {
+                                                    NextAlarmStatus.Loading -> "Checking Android for an upcoming alarm…"
+                                                    NextAlarmStatus.Unavailable -> "The next alarm could not be checked."
+                                                    NextAlarmStatus.NoneReported -> "No upcoming alarm-clock event reported."
+                                                    is NextAlarmStatus.Reported -> formatNextAlarmCountdown(alarm.triggerAtMillis, nowMillis.longValue)
+                                                        ?: "No upcoming alarm-clock event reported."
+                                                },
+                                                color = Gold,
+                                                style = MaterialTheme.typography.titleMedium,
+                                            )
+                                            Text(
+                                                "This is a time window, not a sleep prediction. Android may not report every app’s alarm or whether one will sound.",
+                                                color = SecondaryText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             sections.forEach { section ->
                                 item(key = "morning-${section.title}") {
                                     Text(section.title, color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))

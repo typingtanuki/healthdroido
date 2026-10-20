@@ -1,8 +1,12 @@
 package com.github.typingtanuki.healthdroido
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -138,6 +142,8 @@ class MainActivity : ComponentActivity() {
     private var dailyOverviewDays by mutableStateOf(emptyList<JournalDay>())
     private var dailyOverviewLoading by mutableStateOf(false)
     private var dailyOverviewDate: LocalDate? = null
+    private var nextAlarmStatus by mutableStateOf<NextAlarmStatus>(NextAlarmStatus.Loading)
+    private var nextAlarmReceiverRegistered = false
     private var dailyOverviewLoadGeneration = 0
     private var dailyOverviewJob: Job? = null
     private var loadedJournalWeek: LocalDate? = null
@@ -169,6 +175,11 @@ class MainActivity : ComponentActivity() {
     private val weatherSamplesListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "weather_samples") runOnUiThread {
             if (!isFinishing && !isDestroyed) showApp()
+        }
+    }
+    private val nextAlarmClockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) refreshNextAlarmClock()
         }
     }
     private var wellnessRefreshJob: Job? = null
@@ -330,8 +341,29 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(nextAlarmClockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(nextAlarmClockReceiver, filter)
+        }
+        nextAlarmReceiverRegistered = true
+    }
+
+    override fun onStop() {
+        if (nextAlarmReceiverRegistered) {
+            unregisterReceiver(nextAlarmClockReceiver)
+            nextAlarmReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        refreshNextAlarmClock()
         if (LocationTrackingStore.enabled(this) || WeatherContextStore.enabled(this)) {
             LocationTrackingStore.syncService(this)
         }
@@ -550,6 +582,7 @@ class MainActivity : ComponentActivity() {
                 journalLoading = journalLoading,
                 dailyOverviewDays = dailyOverviewDays,
                 dailyOverviewLoading = dailyOverviewLoading,
+                nextAlarmStatus = nextAlarmStatus,
                 onJournalWeekChanged = { weekStart ->
                     if (weekStart <= journalWeekStart(LocalDate.now()) && weekStart != selectedJournalWeekStart) {
                         selectedJournalWeekStart = weekStart
@@ -563,6 +596,7 @@ class MainActivity : ComponentActivity() {
                     if (loadedJournalWeek != selectedJournalWeekStart) refreshJournalData()
                 },
                 onDailyOverviewOpened = { refreshDailyOverviewData() },
+                onNightOverviewOpened = ::refreshNextAlarmClock,
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
                 activityIntensityFeatureAvailable = activityIntensityFeatureAvailable,
@@ -1002,6 +1036,15 @@ class MainActivity : ComponentActivity() {
             } finally {
                 if (generation == journalLoadGeneration) journalLoading = false
             }
+        }
+    }
+
+    private fun refreshNextAlarmClock() {
+        nextAlarmStatus = try {
+            val alarm = getSystemService(AlarmManager::class.java).nextAlarmClock
+            alarm?.let { NextAlarmStatus.Reported(it.triggerTime) } ?: NextAlarmStatus.NoneReported
+        } catch (_: RuntimeException) {
+            NextAlarmStatus.Unavailable
         }
     }
 

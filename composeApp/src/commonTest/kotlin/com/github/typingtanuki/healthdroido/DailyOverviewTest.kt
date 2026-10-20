@@ -6,6 +6,23 @@ import kotlin.test.assertEquals
 
 class DailyOverviewTest {
     @Test
+    fun nextAlarmCountdownRoundsUpAndFormatsLongWindows() {
+        val now = 1_000_000L
+
+        assertEquals("1 minute", formatNextAlarmCountdown(now + 1, now))
+        assertEquals("1 hour 1 minute", formatNextAlarmCountdown(now + 60 * 60_000 + 1, now))
+        assertEquals("1 day 1 minute", formatNextAlarmCountdown(now + 24 * 60 * 60_000 + 1, now))
+    }
+
+    @Test
+    fun nextAlarmCountdownIsAbsentForPastOrCurrentTriggers() {
+        val now = 1_000_000L
+
+        assertEquals(null, formatNextAlarmCountdown(now, now))
+        assertEquals(null, formatNextAlarmCountdown(now - 1, now))
+    }
+
+    @Test
     fun morningOverviewReusesLastSleepReadingsAndWeatherAndRespectsHiddenWidgets() {
         val sleep = HealthWidget("Last sleep", "7h 30m", "23:00–06:30", true)
         val heartRate = HealthWidget("Heart rate", "62 bpm", "8:00", true)

@@ -134,3 +134,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Restarted opted-in location and weather tracking when the app returns to the foreground after a service stop.
 - Added bounded retries for transient Open-Meteo request failures and kept the latest successful weather conditions visible when a later attempt fails.
+- Added the time until Android's next reported alarm-clock event to Tonight, clearly separated from predicted sleep duration or alarm audibility.

@@ -6,6 +6,27 @@ import java.time.ZoneId
 
 enum class DailyOverviewPeriod { Morning, Tonight }
 
+sealed interface NextAlarmStatus {
+    data object Loading : NextAlarmStatus
+    data object Unavailable : NextAlarmStatus
+    data object NoneReported : NextAlarmStatus
+    data class Reported(val triggerAtMillis: Long) : NextAlarmStatus
+}
+
+fun formatNextAlarmCountdown(triggerAtMillis: Long, nowMillis: Long): String? {
+    val remainingMillis = triggerAtMillis - nowMillis
+    if (remainingMillis <= 0) return null
+    val totalMinutes = remainingMillis / 60_000 + if (remainingMillis % 60_000 == 0L) 0 else 1
+    val days = totalMinutes / (24 * 60)
+    val hours = totalMinutes / 60 % 24
+    val minutes = totalMinutes % 60
+    return buildList {
+        if (days > 0) add("$days day${if (days == 1L) "" else "s"}")
+        if (hours > 0) add("$hours hour${if (hours == 1L) "" else "s"}")
+        if (minutes > 0 || isEmpty()) add("$minutes minute${if (minutes == 1L) "" else "s"}")
+    }.joinToString(" ")
+}
+
 data class DailyOverviewSection(
     val title: String,
     val widgets: List<Pair<HealthCategory, HealthWidget>>,
