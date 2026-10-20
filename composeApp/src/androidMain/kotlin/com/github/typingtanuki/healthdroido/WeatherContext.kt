@@ -1,6 +1,8 @@
 package com.github.typingtanuki.healthdroido
 
 import android.content.Context
+import android.util.Log
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -13,7 +15,30 @@ import kotlin.math.round
 
 private const val WEATHER_SAMPLES_KEY = "weather_samples"
 private const val WEATHER_RETENTION_MILLIS = 90L * 24 * 60 * 60 * 1000
+private val WEATHER_RETRY_DELAYS_MILLIS = longArrayOf(1_000, 2_000)
 private val weatherWriteLock = Any()
+
+fun <T> retryWeatherNetworkRequest(
+    wait: (Long) -> Unit = { delay ->
+        try {
+            Thread.sleep(delay)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("Weather request retry interrupted", interrupted)
+        }
+    },
+    request: () -> T,
+): T {
+    var retries = 0
+    while (true) {
+        try {
+            return request()
+        } catch (error: IOException) {
+            if (retries == WEATHER_RETRY_DELAYS_MILLIS.size) throw error
+            wait(WEATHER_RETRY_DELAYS_MILLIS[retries++])
+        }
+    }
+}
 
 fun weatherRequestCanCommit(enabled: Boolean, requestGeneration: Long, currentGeneration: Long): Boolean =
     enabled && requestGeneration == currentGeneration
@@ -139,21 +164,31 @@ object WeatherContextStore {
         val latitudeRounded = round(latitude * 100) / 100
         val longitudeRounded = round(longitude * 100) / 100
         val weather = runCatching {
-            val url = URL(
-                "https://api.open-meteo.com/v1/forecast?latitude=$latitudeRounded&longitude=$longitudeRounded" +
-                    "&current=temperature_2m,surface_pressure,weather_code&timezone=auto",
-            )
-            val connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
-            try {
-                connection.inputStream.bufferedReader().use { reader ->
-                    JSONObject(reader.readText()).getJSONObject("current")
+            retryWeatherNetworkRequest {
+                val url = URL(
+                    "https://api.open-meteo.com/v1/forecast?latitude=$latitudeRounded&longitude=$longitudeRounded" +
+                        "&current=temperature_2m,surface_pressure,weather_code&timezone=auto",
+                )
+                val connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 5_000
+                connection.readTimeout = 5_000
+                try {
+                    val responseCode = connection.responseCode
+                    if (responseCode !in 200..299) {
+                        if (responseCode == 408 || responseCode == 429 || responseCode >= 500) {
+                            throw IOException("Transient weather HTTP $responseCode")
+                        }
+                        throw IllegalStateException("Weather HTTP $responseCode")
+                    }
+                    connection.inputStream.bufferedReader().use { reader ->
+                        JSONObject(reader.readText()).getJSONObject("current")
+                    }
+                } finally {
+                    connection.disconnect()
                 }
-            } finally {
-                connection.disconnect()
             }
-        }.getOrNull()
+        }.onFailure { Log.w("WeatherContext", "Weather request failed (${it.javaClass.simpleName})") }
+            .getOrNull()
         synchronized(weatherWriteLock) {
             if (!weatherRequestCanCommit(enabled(context), generation, prefs.getLong("weather_data_generation", 0L))) return
             save(

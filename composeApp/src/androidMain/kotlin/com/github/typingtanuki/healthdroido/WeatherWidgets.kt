@@ -17,7 +17,7 @@ fun weatherWidgets(
 
     val start = nowMillis - Duration.ofHours(24).toMillis()
     val samples = allSamples.filter { it.timeMillis in start..nowMillis }.sortedBy { it.timeMillis }
-    val latest = samples.lastOrNull()
+    val latestAttempt = samples.lastOrNull()
     val timeFormat = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
     val temperature = samples.lastOrNull { it.temperatureC != null }
     val pressure = samples.lastOrNull { it.pressureHpa != null }
@@ -36,7 +36,10 @@ fun weatherWidgets(
         pressure.pressureIsDeviceMeasured -> "Device barometer"
         else -> "Open-Meteo modeled estimate"
     }
-    val current = latest?.takeIf { it.weatherAvailable || it.temperatureC != null }
+    val current = samples.lastOrNull { it.weatherAvailable || it.temperatureC != null }
+    val latestAttemptFailed = latestAttempt?.let {
+        it.timeMillis != current?.timeMillis && !it.weatherAvailable && it.temperatureC == null
+    } == true
     return listOf(
         HealthWidget(
             "Current conditions",
@@ -47,6 +50,7 @@ fun weatherWidgets(
                     it.temperatureC?.let { value -> "${"%.1f".format(value)} °C" },
                     it.timeMillis.let { time -> "Sampled ${timeFormat.format(Instant.ofEpochMilli(time))}" },
                     if (it.weatherAvailable) "Open-Meteo modeled" else "Weather provider unavailable",
+                    if (latestAttemptFailed) "Latest weather attempt unavailable" else null,
                 ).joinToString(" · ")
             } ?: "No successful weather sample in the last 24 hours",
             true,

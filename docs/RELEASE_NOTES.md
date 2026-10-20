@@ -129,3 +129,8 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Reworked the Android and desktop UI and medication QR scanner to use the requested blue, navy, amber, and orange palette.
 - Added chronological, source-attributed blood pressure and glucose histories to Vitals details, with explicit no-reading dates and selectable 7-, 14-, or 30-day windows.
 - Added user-entered Taken, Skipped, and Unconfirmed medication dose statuses to scheduled Journal occurrences and the Tonight overview; reminder delivery never infers dose status.
+
+## 2026-10-20
+
+- Restarted opted-in location and weather tracking when the app returns to the foreground after a service stop.
+- Added bounded retries for transient Open-Meteo request failures and kept the latest successful weather conditions visible when a later attempt fails.

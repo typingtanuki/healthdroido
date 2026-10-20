@@ -1,5 +1,6 @@
 package com.github.typingtanuki.healthdroido
 
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -46,12 +47,70 @@ class WeatherContextTest {
     }
 
     @Test
+    fun failedLatestAttemptDoesNotHideRecentSuccessfulConditions() {
+        val now = 100 * 60 * 60_000L
+        val widgets = weatherWidgets(
+            listOf(
+                WeatherSample(now - 2 * 60 * 60_000L, 40.0, -73.0, 12.0, 1002.0, false, 1, true),
+                WeatherSample(now - 60 * 60_000L, 40.0, -73.0, null, 1000.0, true, null, false),
+            ),
+            enabled = true,
+            nowMillis = now,
+        )
+
+        assertEquals("mainly clear or partly cloudy", widgets[0].value)
+        assertContains(widgets[0].supportingText!!, "Latest weather attempt unavailable")
+        assertEquals("Open-Meteo", widgets[0].source)
+    }
+
+    @Test
     fun disabledWeatherWidgetsExplainHowToEnableCollection() {
         val widgets = weatherWidgets(emptyList(), enabled = false, nowMillis = 0L)
 
         assertEquals(3, widgets.size)
         assertTrue(widgets.all { it.supportingText!!.contains("Enable hourly weather context") })
         assertTrue(widgets.all { it.history.isEmpty() })
+    }
+
+    @Test
+    fun retriesNetworkFailuresWithBoundedBackoff() {
+        var attempts = 0
+        val delays = mutableListOf<Long>()
+        val result = retryWeatherNetworkRequest(wait = delays::add) {
+            attempts++
+            if (attempts < 3) throw IOException("offline")
+            "weather"
+        }
+
+        assertEquals("weather", result)
+        assertEquals(3, attempts)
+        assertEquals(listOf(1_000L, 2_000L), delays)
+    }
+
+    @Test
+    fun stopsAfterThreeNetworkAttemptsAndDoesNotRetryOtherFailures() {
+        var attempts = 0
+        val delays = mutableListOf<Long>()
+        val failed = runCatching {
+            retryWeatherNetworkRequest(wait = delays::add) {
+                attempts++
+                throw IOException("offline")
+            }
+        }
+
+        assertTrue(failed.isFailure)
+        assertEquals(3, attempts)
+        assertEquals(listOf(1_000L, 2_000L), delays)
+
+        attempts = 0
+        val invalid = runCatching {
+            retryWeatherNetworkRequest(wait = delays::add) {
+                attempts++
+                throw IllegalArgumentException("invalid response")
+            }
+        }
+        assertTrue(invalid.isFailure)
+        assertEquals(1, attempts)
     }
 
     @Test
