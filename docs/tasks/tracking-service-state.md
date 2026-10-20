@@ -16,4 +16,4 @@ Make the tracking status reflect whether Android's location service is actually 
 
 ## Implementation status
 
-Starting tracking now leaves `running` false until the service starts successfully. Service startup failures clear the enabled state, and sticky restarts restore `running` only after location updates are registered.
+Starting tracking leaves `running` false until the service starts successfully. Startup failures clear the activity-tracking setting, and sticky restarts set `running` only after location updates are registered. When the app returns to the foreground, it re-syncs the service if activity or weather tracking remains opted in; this recovers after stops that do not trigger a sticky restart. A force-stop or reboot still requires the user to open the app, and manufacturer battery policies can still interrupt collection.

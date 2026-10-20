@@ -12,9 +12,9 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
 - Android Morning and Tonight overview pages summarize existing sleep, hourly readings, weather, activity, workouts, and Wellness data without a composite body-state score.
-- The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, scheduled medication reminders, and optional editable daily context in flat cards, with full-day hourly metric sparklines and details opening in place.
+- The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, scheduled medication reminders with user-recorded dose statuses, and optional editable daily context in flat cards, with full-day hourly metric sparklines and details opening in place.
 - A conditional first Review tab surfaces well-covered personal sleep and HRV changes, with links to supporting widgets and no composite score.
-- Android's お薬手帳 tab imports local JAHIS 2.6 prescription and OTC history, lets users explicitly mark records current or past, and supports opt-in reminders from user-entered schedules; memo-only payloads and real-world scanner compatibility remain under evaluation.
+- Android's お薬手帳 tab imports local JAHIS 2.4–2.6 prescription and OTC history, lets users explicitly mark records current or past, supports opt-in reminders from user-entered schedules and user-recorded dose statuses, and offers read-only Health Connect Medical Records summaries; memo-only payloads and real-world scanner compatibility remain under evaluation.
 
 ## Prioritized improvements
 

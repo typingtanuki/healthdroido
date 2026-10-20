@@ -332,6 +332,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (LocationTrackingStore.enabled(this) || WeatherContextStore.enabled(this)) {
+            LocationTrackingStore.syncService(this)
+        }
         MedicationReminderScheduler.rescheduleAll(this)
         if (healthClient != null) requestRefreshData() else showApp()
         refreshWellnessData()
