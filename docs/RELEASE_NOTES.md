@@ -133,6 +133,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-21
 
 - Added opt-in, periodic Health Connect checks for daily step targets and a once-per-local-day notification, with background-read permission handling and documented Android scheduling limits.
+- Corrected Wellness notification counts to count each active notification once, excluding repeated updates, ongoing notifications, and below-default-importance posts.
 
 ## 2026-10-20
 

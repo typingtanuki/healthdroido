@@ -1,6 +1,7 @@
 package com.github.typingtanuki.healthdroido
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
@@ -106,7 +107,7 @@ object WellnessData {
         val notificationWidget = HealthWidget(
             "Notifications today",
             notifications?.let { "$it notifications" },
-            if (notificationAccess) "Non-silent posts counted while access is enabled" else "Allow notification access to count non-silent posts",
+            if (notificationAccess) "New default-or-higher-importance notifications; updates count once" else "Allow notification access to count notification events",
             notificationAccess,
         )
         val topApps = HealthWidget(
@@ -252,6 +253,7 @@ private object NotificationCountStore {
 }
 
 class WellnessNotificationListener : NotificationListenerService() {
+    private val activeNotificationKeys = mutableSetOf<String>()
     private val playbackAccumulator = MusicPlaybackAccumulator()
     private val controllerCallbacks = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private var mediaSessionManager: MediaSessionManager? = null
@@ -261,6 +263,8 @@ class WellnessNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         currentInstance = this
+        activeNotificationKeys.clear()
+        activeNotifications.orEmpty().forEach { activeNotificationKeys.add(it.key) }
         mediaSessionManager = getSystemService(MediaSessionManager::class.java)
         activeSessionsListener = MediaSessionManager.OnActiveSessionsChangedListener(::updateControllers)
         if (MusicListeningStore.isEnabled(this)) startMusicTracking()
@@ -273,10 +277,23 @@ class WellnessNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        val isNew = isNewNotificationKey(activeNotificationKeys, sbn.key)
         val ranking = Ranking()
-        if (rankingMap.getRanking(sbn.key, ranking) && shouldCountNotification(ranking.isAmbient)) {
+        if (rankingMap.getRanking(sbn.key, ranking) && shouldCountNotification(
+                isAmbient = ranking.isAmbient,
+                isOngoing = sbn.isOngoing,
+                importance = ranking.importance,
+                minimumImportance = NotificationManager.IMPORTANCE_DEFAULT,
+                alreadyActive = !isNew,
+            )
+        ) {
             NotificationCountStore.record(this, sbn.packageName, sbn.postTime)
         }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
+        activeNotificationKeys.remove(sbn.key)
+        super.onNotificationRemoved(sbn, rankingMap, reason)
     }
 
     private fun startMusicTracking() {

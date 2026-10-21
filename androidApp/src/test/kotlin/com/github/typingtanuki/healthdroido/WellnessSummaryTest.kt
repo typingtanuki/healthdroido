@@ -65,9 +65,30 @@ class WellnessSummaryTest {
     }
 
     @Test
-    fun skipsAmbientNotifications() {
-        assertEquals(false, shouldCountNotification(isAmbient = true))
-        assertEquals(true, shouldCountNotification(isAmbient = false))
+    fun countsOnlyNewNormalOrHigherImportanceNonOngoingNotifications() {
+        fun shouldCount(
+            ambient: Boolean = false,
+            ongoing: Boolean = false,
+            importance: Int = 3,
+            alreadyActive: Boolean = false,
+        ) = shouldCountNotification(ambient, ongoing, importance, minimumImportance = 3, alreadyActive = alreadyActive)
+
+        assertEquals(true, shouldCount())
+        assertEquals(false, shouldCount(alreadyActive = true))
+        assertEquals(false, shouldCount(ambient = true))
+        assertEquals(false, shouldCount(ongoing = true))
+        assertEquals(false, shouldCount(importance = 2))
+        assertEquals(false, shouldCount(importance = 1))
+    }
+
+    @Test
+    fun notificationKeySetCountsOneActiveLifecycleButAllowsRepostAfterRemoval() {
+        val activeKeys = mutableSetOf<String>()
+
+        assertEquals(true, isNewNotificationKey(activeKeys, "app|42"))
+        assertEquals(false, isNewNotificationKey(activeKeys, "app|42"))
+        activeKeys.remove("app|42")
+        assertEquals(true, isNewNotificationKey(activeKeys, "app|42"))
     }
 
     @Test

@@ -15,7 +15,15 @@ data class HealthSourceReading(
 data class AppUsageSummary(val packageName: String, val timeMillis: Long)
 data class AppCountSummary(val packageName: String, val count: Int)
 
-fun shouldCountNotification(isAmbient: Boolean): Boolean = !isAmbient
+fun isNewNotificationKey(activeKeys: MutableSet<String>, key: String): Boolean = activeKeys.add(key)
+
+fun shouldCountNotification(
+    isAmbient: Boolean,
+    isOngoing: Boolean,
+    importance: Int,
+    minimumImportance: Int,
+    alreadyActive: Boolean,
+): Boolean = !isAmbient && !isOngoing && importance >= minimumImportance && !alreadyActive
 
 fun nearbyHealthSourceReadings(primary: HealthSourceReading, candidates: List<HealthSourceReading>): List<HealthSourceReading> {
     val matching = candidates.filter {
