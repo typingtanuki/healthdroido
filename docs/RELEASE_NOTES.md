@@ -130,6 +130,10 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added chronological, source-attributed blood pressure and glucose histories to Vitals details, with explicit no-reading dates and selectable 7-, 14-, or 30-day windows.
 - Added user-entered Taken, Skipped, and Unconfirmed medication dose statuses to scheduled Journal occurrences and the Tonight overview; reminder delivery never infers dose status.
 
+## 2026-10-21
+
+- Added opt-in, periodic Health Connect checks for daily step targets and a once-per-local-day notification, with background-read permission handling and documented Android scheduling limits.
+
 ## 2026-10-20
 
 - Restarted opted-in location and weather tracking when the app returns to the foreground after a service stop.

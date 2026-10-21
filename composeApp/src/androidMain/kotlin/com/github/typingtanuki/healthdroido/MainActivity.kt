@@ -161,6 +161,10 @@ class MainActivity : ComponentActivity() {
     private var historyAccessGranted = false
     private var activityIntensityFeatureAvailable = false
     private var activityIntensityPermissionGranted = false
+    private var stepTargetBackgroundReadAvailable by mutableStateOf(false)
+    private var stepTargetStepPermissionGranted by mutableStateOf(false)
+    private var stepTargetBackgroundPermissionGranted by mutableStateOf(false)
+    private var stepTargetNotificationsEnabled by mutableStateOf(false)
     private val activityIntensityReadPermission by lazy {
         HealthPermission.getReadPermission(ActivityIntensityRecord::class)
     }
@@ -196,6 +200,11 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         medicationNotificationPermissionDenied = !granted
         showApp()
+    }
+    private val stepTargetNotificationPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) requestStepTargetHealthPermissions() else showApp()
     }
     private val healthConnectMedicationPermissionRequest = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
@@ -240,6 +249,27 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
         else requestLocationPermission()
+    }
+
+    private fun requestStepTargetNotificationPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            stepTargetNotificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            requestStepTargetHealthPermissions()
+        }
+    }
+
+    private fun requestStepTargetHealthPermissions() {
+        val client = healthClient ?: return showApp()
+        if (!stepTargetBackgroundReadAvailable) return showApp()
+        lifecycleScope.launch {
+            val stepPermission = HealthPermission.getReadPermission(StepsRecord::class)
+            val required = setOf(stepPermission, HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+            val missing = required - client.permissionController.getGrantedPermissions()
+            if (missing.isNotEmpty()) permissionRequest.launch(missing) else requestRefreshData(force = true)
+        }
     }
 
     private fun requestMedicationNotifications() {
@@ -322,6 +352,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) medicationTabRequest = 1
         val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
         stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
+        stepTargetNotificationsEnabled = settings.getBoolean(StepTargetNotificationWorker.KEY_ENABLED, false)
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
@@ -332,6 +363,7 @@ class MainActivity : ComponentActivity() {
             healthClient = HealthConnectClient.getOrCreate(this)
             requestRefreshData()
         } else {
+            StepTargetNotificationScheduler.sync(this, shouldRun = false)
             showApp()
         }
     }
@@ -656,12 +688,35 @@ class MainActivity : ComponentActivity() {
                     requestRefreshData(force = true)
                 },
                 stepTarget = stepTarget,
+                stepTargetNotificationsEnabled = stepTargetNotificationsEnabled,
+                stepTargetNotificationBackgroundReadAvailable = healthClient != null && stepTargetBackgroundReadAvailable,
+                stepTargetStepPermissionGranted = stepTargetStepPermissionGranted,
+                stepTargetBackgroundPermissionGranted = stepTargetBackgroundPermissionGranted,
+                stepTargetNotificationNotificationsAllowed = StepTargetNotificationWorker.notificationsAllowed(this),
+                onStepTargetNotificationsChanged = { enabled ->
+                    stepTargetNotificationsEnabled = enabled
+                    getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                        .putBoolean(StepTargetNotificationWorker.KEY_ENABLED, enabled).apply()
+                    if (enabled) requestStepTargetNotificationPermissions()
+                    else {
+                        StepTargetNotificationScheduler.sync(this, shouldRun = false)
+                        showApp()
+                    }
+                },
+                onRequestStepTargetPermissions = ::requestStepTargetNotificationPermissions,
+                onOpenStepTargetNotificationSettings = {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                    )
+                },
                 onStepTargetChanged = { target ->
                     if (target == null || validateStepTarget(target) == null) {
                         stepTarget = target
                         getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit().apply {
                             if (target == null) remove("daily_steps_target") else putLong("daily_steps_target", target)
                         }.apply()
+                        if (target == null || healthClient == null) StepTargetNotificationScheduler.sync(this, shouldRun = false)
                         if (healthClient == null) showApp() else requestRefreshData(force = true)
                     }
                 },
@@ -826,6 +881,17 @@ class MainActivity : ComponentActivity() {
             HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         activityIntensityPermissionGranted = activityIntensityReadPermission in granted
+        stepTargetBackgroundReadAvailable = client.features.getFeatureStatus(
+            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
+        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        stepTargetStepPermissionGranted = HealthPermission.getReadPermission(StepsRecord::class) in granted
+        stepTargetBackgroundPermissionGranted = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted
+        StepTargetNotificationScheduler.sync(
+            this,
+            shouldRun = stepTargetNotificationsEnabled && stepTarget != null &&
+                stepTargetBackgroundReadAvailable && stepTargetStepPermissionGranted &&
+                stepTargetBackgroundPermissionGranted && StepTargetNotificationWorker.notificationsAllowed(this),
+        )
         val zone = ZoneId.systemDefault()
         val timeFormat = DateTimeFormatter.ofPattern("M/d HH:mm")
         val bmrPermission = HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)

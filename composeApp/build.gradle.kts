@@ -22,6 +22,7 @@ kotlin {
         val desktopMain by getting
         androidMain.dependencies {
             implementation(libs.health.connect)
+            implementation(libs.work.runtime.ktx)
             implementation(libs.activity.compose)
             implementation(libs.camera.camera2)
             implementation(libs.camera.lifecycle)

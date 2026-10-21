@@ -4,12 +4,14 @@ compose = "1.11.1"
 agp = "9.1.1"
 ktlintPlugin = "14.2.0"
 healthConnect = "1.2.0-alpha06"
+work = "2.12.0"
 activityCompose = "1.13.0"
 cameraX = "1.6.2"
 zxing = "3.5.3"
 
 [libraries]
 health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
+work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cameraX" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "cameraX" }

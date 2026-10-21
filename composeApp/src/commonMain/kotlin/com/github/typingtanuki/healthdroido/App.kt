@@ -255,6 +255,14 @@ fun App(
     hiddenWidgetIds: Set<String> = emptySet(),
     onWidgetVisibilityChanged: (Set<String>) -> Unit = {},
     stepTarget: Long? = null,
+    stepTargetNotificationsEnabled: Boolean = false,
+    stepTargetNotificationBackgroundReadAvailable: Boolean = false,
+    stepTargetStepPermissionGranted: Boolean = false,
+    stepTargetBackgroundPermissionGranted: Boolean = false,
+    stepTargetNotificationNotificationsAllowed: Boolean = true,
+    onStepTargetNotificationsChanged: (Boolean) -> Unit = {},
+    onRequestStepTargetPermissions: () -> Unit = {},
+    onOpenStepTargetNotificationSettings: () -> Unit = {},
     onStepTargetChanged: (Long?) -> Unit = {},
     wellnessAvailable: Boolean = false,
     wellnessUsageAccessGranted: Boolean = false,
@@ -1274,6 +1282,37 @@ fun App(
                                     stepTargetInput.value = ""
                                     stepTargetError.value = null
                                 }) { Text("Clear target") }
+                                Text("Step target notification", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Notify me when today's target is reached", color = PrimaryText, modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = stepTargetNotificationsEnabled,
+                                        enabled = (stepTargetNotificationBackgroundReadAvailable && stepTarget != null) || stepTargetNotificationsEnabled,
+                                        onCheckedChange = onStepTargetNotificationsChanged,
+                                    )
+                                }
+                                Text(
+                                    "When enabled, healthdroido reads today's Health Connect step total about every 30 minutes. Android may delay background checks; this is not an exact schedule.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                when {
+                                    !stepTargetNotificationBackgroundReadAvailable -> Text(
+                                        "Health Connect background reads are unavailable on this device or provider.",
+                                        color = SecondaryText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    stepTarget == null -> Text("Set a daily step target to enable notifications.", color = SecondaryText)
+                                    stepTargetNotificationsEnabled && !stepTargetNotificationNotificationsAllowed -> {
+                                        Text("Step target notifications are disabled in Android notification settings.", color = SecondaryText)
+                                        WhiteTextButton(onClick = onOpenStepTargetNotificationSettings) { Text("Open notification settings") }
+                                    }
+                                    stepTargetNotificationsEnabled && (!stepTargetStepPermissionGranted || !stepTargetBackgroundPermissionGranted) -> {
+                                        Text("Health Connect step and background-read access are required.", color = SecondaryText)
+                                        WhiteTextButton(onClick = onRequestStepTargetPermissions) { Text("Grant Health Connect access") }
+                                    }
+                                    stepTargetNotificationsEnabled -> Text("Enabled. Checks may be delayed by Android, and at most one alert is sent per local day.", color = SecondaryText)
+                                }
                             }
                             "Widgets" -> if (widgetVisibilitySettingsAvailable) Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                                 Text("Widget visibility", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
