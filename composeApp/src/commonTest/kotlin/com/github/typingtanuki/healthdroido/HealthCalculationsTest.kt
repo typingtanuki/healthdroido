@@ -15,6 +15,27 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun dailyRangeBarsShowFiniteMinAverageMaxAndLeaveMissingDatesBlank() {
+        val firstDay = java.time.LocalDate.parse("2026-10-01")
+        val bars = dailyRangeBars(
+            firstDay,
+            3,
+            mapOf(
+                firstDay to listOf(20f, 40f, 30f),
+                firstDay.plusDays(2) to listOf(Float.NaN, 70f, 90f),
+            ),
+        )
+
+        assertEquals(20f, bars[0].min)
+        assertEquals(30f, bars[0].average)
+        assertEquals(40f, bars[0].max)
+        assertEquals(false, bars[1].hasValue)
+        assertEquals(70f, bars[2].min)
+        assertEquals(80f, bars[2].average)
+        assertEquals(90f, bars[2].max)
+    }
+
+    @Test
     fun calculatesAdultBmiAndReferenceWeightRange() {
         assertEquals(22.22, calculateBmi(72.0, 1.8)!!, 0.01)
         val range = calculateHealthyWeightRange(1.8)!!

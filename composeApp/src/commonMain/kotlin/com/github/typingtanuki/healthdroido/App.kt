@@ -1527,11 +1527,16 @@ fun App(
                                             Modifier.fillMaxWidth().weight(1f),
                                             widget.historyTarget,
                                             widget.scaleHistoryToDataRange,
+                                            showBinAverageMarkers = widget.title == "Heart-rate variability",
                                         )
                                         widget.historyLabel?.let {
+                                            val hasAverageLabel = it.contains("avg", ignoreCase = true) || it.contains("mean", ignoreCase = true)
                                             Text(
-                                                if (widget.historyTarget == null) "$it · avg"
-                                                else "$it · avg · muted gold below ${widget.historyTarget.roundToInt()} target, bright gold above",
+                                                when {
+                                                    widget.historyTarget != null -> "$it · avg · muted gold below ${widget.historyTarget.roundToInt()} target, bright gold above"
+                                                    hasAverageLabel -> it
+                                                    else -> "$it · avg"
+                                                },
                                                 color = SecondaryText,
                                                 style = MaterialTheme.typography.labelSmall,
                                             )
@@ -1660,7 +1665,25 @@ fun App(
                             }
                             if (widget.history.isNotEmpty()) {
                                 Text(widget.historyLabel.orEmpty(), color = SecondaryText)
-                                Histogram(widget.history, Modifier.fillMaxWidth().height(180.dp), widget.historyTarget, widget.scaleHistoryToDataRange)
+                                Histogram(
+                                    widget.history,
+                                    Modifier.fillMaxWidth().height(180.dp),
+                                    widget.historyTarget,
+                                    widget.scaleHistoryToDataRange,
+                                    showBinAverageMarkers = widget.title == "Heart-rate variability",
+                                )
+                            }
+                            if (widget.title == "Heart-rate variability" && widget.history.isNotEmpty()) {
+                                Text(
+                                    "Previous ${widget.history.size} complete local dates · daily RMSSD min / average / max in milliseconds. Missing dates are not filled.",
+                                    color = SecondaryText,
+                                )
+                                widget.history.forEach { bar ->
+                                    val summary = if (bar.hasValue) {
+                                        "${"%.0f".format(bar.min)} / ${"%.0f".format(bar.average)} / ${"%.0f".format(bar.max)} ms"
+                                    } else "No recorded readings"
+                                    Text("${bar.label}: $summary", color = SecondaryText)
+                                }
                             }
                         }
                     },
@@ -2128,6 +2151,7 @@ private fun Histogram(
     modifier: Modifier,
     target: Float? = null,
     scaleToDataRange: Boolean = false,
+    showBinAverageMarkers: Boolean = false,
 ) {
     val measured = values.filter { it.hasValue }
     val range = historyRange(values, scaleToDataRange)
@@ -2194,6 +2218,17 @@ private fun Histogram(
                     end = Offset(size.width, averageY),
                     strokeWidth = 1.dp.toPx(),
                 )
+            }
+            if (showBinAverageMarkers) {
+                val markerSpacing = 6.dp.toPx()
+                val markerWidth = (size.width - markerSpacing * (values.size - 1)) / values.size
+                values.forEachIndexed { index, bar ->
+                    if (bar.hasValue && bar.average.isFinite()) {
+                        val y = size.height * (1f - ((bar.average.coerceIn(minimum, maximum) - minimum) / (maximum - minimum)))
+                        val x = index * (markerWidth + markerSpacing)
+                        drawLine(Gold, Offset(x + markerWidth * 0.2f, y), Offset(x + markerWidth * 0.8f, y), 2.dp.toPx())
+                    }
+                }
             }
             if (target != null && values.isNotEmpty()) {
                 val spacing = 6.dp.toPx()

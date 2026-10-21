@@ -931,7 +931,7 @@ class MainActivity : ComponentActivity() {
                     HeartRateVariabilityRmssdRecord::class,
                     { it.time },
                     history = { dailyHrvHistory() },
-                    historyLabel = "Daily average RMSSD · milliseconds",
+                    historyLabel = "Daily RMSSD min/avg/max · milliseconds",
                     historySourcesAvailable = true,
                     conversionNote = "milliseconds; rounded to a whole number",
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
@@ -1888,14 +1888,15 @@ class MainActivity : ComponentActivity() {
     private suspend fun dailyHrvHistory(): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
         val today = LocalDate.now()
-        val firstDay = today.minusDays((historyDays - 1).toLong())
+        val lastDay = today.minusDays(1)
+        val firstDay = lastDay.minusDays((historyDays - 1).toLong())
         val zone = ZoneId.systemDefault()
         val records = readAllRecords(
             client,
             HeartRateVariabilityRmssdRecord::class,
-            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), Instant.now()),
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
         ).groupBy { it.time.atZone(zone).toLocalDate() }
-        return dailyAverageBars(
+        return dailyRangeBars(
             firstDay,
             historyDays,
             records.mapValues { (_, measurements) -> measurements.map { it.heartRateVariabilityMillis.toFloat() } },

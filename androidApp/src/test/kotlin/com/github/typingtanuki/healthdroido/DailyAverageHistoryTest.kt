@@ -8,9 +8,9 @@ import kotlin.test.assertTrue
 
 class DailyAverageHistoryTest {
     @Test
-    fun averagesRecordedDaysAndKeepsMissingAndZeroDaysDistinct() {
+    fun rangesRecordedDaysAndKeepsMissingAndZeroDaysDistinct() {
         val firstDay = LocalDate.of(2026, 10, 1)
-        val bars = dailyAverageBars(
+        val bars = dailyRangeBars(
             firstDay,
             3,
             mapOf(
@@ -19,8 +19,12 @@ class DailyAverageHistoryTest {
             ),
         )
 
-        assertEquals(30f, bars[0].max)
+        assertEquals(20f, bars[0].min)
+        assertEquals(30f, bars[0].average)
+        assertEquals(40f, bars[0].max)
         assertFalse(bars[1].hasValue)
+        assertEquals(0f, bars[2].min)
+        assertEquals(0f, bars[2].average)
         assertEquals(0f, bars[2].max)
         assertTrue(bars[2].hasValue)
     }
