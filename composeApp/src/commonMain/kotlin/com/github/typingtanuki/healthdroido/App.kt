@@ -146,6 +146,10 @@ fun collectReviewWidgets(
 
 fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String = "${category.name}:${widget.title}"
 
+private fun HealthWidget.hasDisplayableContent(): Boolean =
+    value != null || supportingText != null || history.isNotEmpty() || barItems.isNotEmpty() ||
+        weightTrend != null || !vitalHistory.isNullOrEmpty()
+
 fun availableSettingsPages(
     permissions: Boolean,
     targets: Boolean,
@@ -287,6 +291,9 @@ fun App(
                 HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = PrimaryText)
                 HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = PrimaryText)
                 HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = PrimaryText)
+            }
+            if (metricsLoading && widgets.values.any { entries -> entries.any { it.hasDisplayableContent() } }) {
+                Text("Showing saved dashboard data while refreshing.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
             }
             metricsLoadError?.let { message ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -457,7 +464,7 @@ fun App(
                 metricsLoading && currentWidgets.isEmpty() -> category?.loadingWidgetTitles().orEmpty().map {
                     HealthWidget(it, null, null, true, isLoading = true)
                 }
-                metricsLoading -> currentWidgets.map { it.copy(isLoading = true) }
+                metricsLoading -> currentWidgets
                 else -> currentWidgets
             }
             val displayedWidgets = categoryWidgets.filterNot { widget ->
@@ -490,7 +497,7 @@ fun App(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
-            if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
+            if (!metricsLoading && healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather && permissionsGranted[category] != true
             ) {
                 GoldButton(
@@ -637,7 +644,7 @@ fun App(
                                         ) {
                                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(widget.title, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
-                                                if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness)) {
+                                                if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness) && !widget.hasDisplayableContent()) {
                                                     CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
                                                 } else {
                                                     Text(widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed", color = Gold, style = MaterialTheme.typography.titleLarge)
@@ -1496,7 +1503,7 @@ fun App(
                                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                             }
                                         }
-                                        if (widget.isLoading || (metricsLoading && category != HealthCategory.Weather && widget.value == null)) {
+                                        if (widget.isLoading || (metricsLoading && category != HealthCategory.Weather && !widget.hasDisplayableContent())) {
                                             Box(
                                                 Modifier.fillMaxWidth().weight(1f),
                                                 contentAlignment = Alignment.Center,

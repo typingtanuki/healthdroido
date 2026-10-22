@@ -1,0 +1,53 @@
+package com.github.typingtanuki.healthdroido
+
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+class DashboardWidgetCacheTest {
+    @Test
+    fun roundTripsDashboardValuesAndNestedHistoryData() {
+        val date = LocalDate.parse("2026-10-21")
+        val widget = HealthWidget(
+            title = "Blood pressure",
+            value = "120/80 mmHg",
+            supportingText = "09:30",
+            hasPermission = true,
+            history = listOf(HistoryBar(70f, 120f, average = 95f, label = "Today", sourceSummary = "Monitor")),
+            historyLabel = "Daily range",
+            source = "Monitor",
+            updatedAt = "09:30",
+            sourceComparisons = listOf(
+                HealthSourceReading("source-2", "Other", Instant.parse("2026-10-21T09:30:00Z"), "121/81 mmHg"),
+            ),
+            goalText = "Reference only",
+            barItems = listOf(WellnessBarItem("Systolic", "120 mmHg", 0.5f)),
+            historyTarget = 100f,
+            scaleHistoryToDataRange = true,
+            atAGlanceText = "Trend",
+            weightTrend = WeightTrend(1, 2, listOf(WeightTrendPoint(1, 60.5, "Scale"))),
+            historySourcesAvailable = true,
+            historySourceAttributionRelevant = true,
+            reviewNote = "Review note",
+            vitalHistory = listOf(
+                VitalMeasurementDay(date, listOf(VitalMeasurement(Instant.parse("2026-10-21T09:30:00Z"), "120/80 mmHg", "Monitor"))),
+            ),
+        )
+        val sleepDays = listOf(SleepDay("21", 7.5f, true), SleepDay("22", 0f, false))
+
+        val encoded = assertNotNull(DashboardWidgetCache.encodeSnapshot(mapOf(HealthCategory.Vitals to listOf(widget)), sleepDays, 30))
+        val decoded = DashboardWidgetCache.decodeSnapshot(encoded)
+
+        assertEquals(mapOf(HealthCategory.Vitals to listOf(widget)), decoded.widgets)
+        assertEquals(sleepDays, decoded.sleepDays)
+        assertEquals(30, decoded.historyDays)
+    }
+
+    @Test
+    fun malformedOrUnsupportedSnapshotsAreDiscarded() {
+        assertEquals(CachedDashboard(emptyMap(), emptyList()), DashboardWidgetCache.decodeSnapshot("not json"))
+        assertEquals(CachedDashboard(emptyMap(), emptyList()), DashboardWidgetCache.decodeSnapshot("{\"version\":99}"))
+    }
+}

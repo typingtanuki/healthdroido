@@ -6,4 +6,5 @@
     <exclude domain="sharedpref" path="wellness_counts.xml" />
     <exclude domain="sharedpref" path="daily_context.xml" />
     <exclude domain="sharedpref" path="step_target_notifications_state.xml" />
+    <exclude domain="sharedpref" path="dashboard_cache.xml" />
 </full-backup-content>

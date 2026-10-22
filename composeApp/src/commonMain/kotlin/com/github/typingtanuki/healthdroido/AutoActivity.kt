@@ -138,12 +138,21 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         val end = recent[indices.last()]
         val duration = end.timeMillis - start.timeMillis
         if (duration < 10 * 60_000 || nowMillis - end.timeMillis < 30 * 60_000) return@mapNotNull null
-        val distance = indices.zipWithNext().sumOf { (a, b) -> distanceMeters(recent[a], recent[b]) }
+        val segments = indices.zipWithNext().map { (a, b) ->
+            val previous = recent[a]
+            val current = recent[b]
+            val elapsedSeconds = (current.timeMillis - previous.timeMillis) / 1_000.0
+            val distance = distanceMeters(previous, current)
+            distance to if (elapsedSeconds > 0.0) distance / elapsedSeconds else null
+        }
+        val distance = segments.sumOf { it.first }
         if (distance < 300.0) return@mapNotNull null
-        val speedKmh = distance / duration * 3_600.0
+        val speeds = segments.mapNotNull { it.second }.sorted()
+        if (speeds.isEmpty()) return@mapNotNull null
+        val typicalSpeedKmh = speeds[(speeds.size - 1) / 2] * 3.6
         val type = when {
-            speedKmh < 7.0 -> "Walk"
-            speedKmh < 15.0 -> "Run"
+            typicalSpeedKmh < 8.5 -> "Walk"
+            typicalSpeedKmh < 15.0 -> "Run"
             else -> "Cycle"
         }
         val altitudes = indices.map { recent[it].altitudeMeters }
@@ -154,11 +163,7 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         }
         val graphSamples = indices.mapIndexed { index, pointIndex ->
             val point = recent[pointIndex]
-            val speed = if (index == 0) null else {
-                val previous = recent[indices[index - 1]]
-                val elapsedSeconds = (point.timeMillis - previous.timeMillis) / 1_000.0
-                if (elapsedSeconds > 0.0) distanceMeters(previous, point) / elapsedSeconds else null
-            }
+            val speed = if (index == 0) null else segments.getOrNull(index - 1)?.second
             AutoActivityGraphSample(point.timeMillis, speed, point.altitudeMeters)
         }
         AutoActivity(

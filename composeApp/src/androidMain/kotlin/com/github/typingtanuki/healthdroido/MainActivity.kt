@@ -351,6 +351,10 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_DETECTED_TAB, false)) detectedTabRequest = 1
         if (intent.getBooleanExtra(EXTRA_OPEN_MEDICATION_TAB, false)) medicationTabRequest = 1
         val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+        val cachedDashboard = DashboardWidgetCache.read(this)
+        widgets = cachedDashboard.widgets
+        sleepDays = cachedDashboard.sleepDays
+        historyDays = cachedDashboard.historyDays
         stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
         stepTargetNotificationsEnabled = settings.getBoolean(StepTargetNotificationWorker.KEY_ENABLED, false)
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
@@ -1088,6 +1092,7 @@ class MainActivity : ComponentActivity() {
         widgets = loadedWidgets + (
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
         )
+        withContext(Dispatchers.IO) { DashboardWidgetCache.write(this@MainActivity, widgets, sleepDays, historyDays) }
         if (journalPageRequested) {
             journalRefreshJob?.cancel()
             val generation = ++journalLoadGeneration

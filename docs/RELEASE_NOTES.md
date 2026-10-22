@@ -134,6 +134,8 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Added opt-in, periodic Health Connect checks for daily step targets and a once-per-local-day notification, with background-read permission handling and documented Android scheduling limits.
 - Corrected Wellness notification counts to count each active notification once, excluding repeated updates, ongoing notifications, and below-default-importance posts.
+- Added a private, backup-excluded dashboard cache so previous widget values and charts remain visible with refresh indicators while Health Connect data reloads.
+- Reduced walk-to-run/cycle misclassification by basing activity type on conservative median interval speed instead of total-track average speed.
 
 ## 2026-10-20
 

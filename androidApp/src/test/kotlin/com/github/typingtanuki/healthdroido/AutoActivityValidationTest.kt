@@ -84,7 +84,7 @@ class AutoActivityValidationTest {
     }
 
     @Test
-    fun detectsWalkRunAndCycleFromAverageSpeed() {
+    fun detectsWalkRunAndCycleFromTypicalIntervalSpeed() {
         fun detectType(degreesPerFiveMinutes: Double) = detectFinishedActivities(
             (0..2).map { index ->
                 TrackPoint(index * degreesPerFiveMinutes, 0.0, index * 5 * 60_000L)
@@ -92,8 +92,8 @@ class AutoActivityValidationTest {
             nowMillis = 40 * 60_000L,
         ).single().type
 
-        assertEquals("Walk", detectType(0.005))
-        assertEquals("Run", detectType(0.006))
+        assertEquals("Walk", detectType(0.006))
+        assertEquals("Run", detectType(0.007))
         assertEquals("Cycle", detectType(0.012))
     }
 

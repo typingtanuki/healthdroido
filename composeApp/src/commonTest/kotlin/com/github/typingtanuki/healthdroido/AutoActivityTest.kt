@@ -32,6 +32,17 @@ class AutoActivityTest {
     }
 
     @Test
+    fun isolatedGpsDistanceOutlierDoesNotClassifyAWalkAsRunningOrCycling() {
+        val points = listOf(0.0, 0.003, 0.006, 0.060, 0.063).mapIndexed { index, latitude ->
+            TrackPoint(latitude, 0.0, index * 5 * 60_000L)
+        }
+
+        val activity = detectFinishedActivities(points, nowMillis = 50 * 60_000L).single()
+
+        assertEquals("Walk", activity.type)
+    }
+
+    @Test
     fun detectsMultiKilometerWalkWithModeratelyImpreciseLocationAndRejectsStationaryJitter() {
         val walk = (0..8).map { index ->
             TrackPoint(
