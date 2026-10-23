@@ -12,4 +12,4 @@ Keep text/background pairings readable, use the strongest contrast combinations 
 
 ## Implementation status
 
-Applied a shared dark palette to the Android and desktop app surfaces and the Android QR scanner. Navy remains the base and is now also the widget-card background; cyan provides surfaces and widget outlines, sky blue is text, amber is the main accent, and orange is used for filled actions/errors. The launcher background now matches the navy. No light theme or interaction changes were added.
+Applied a shared dark palette to the Android and desktop app surfaces and the Android QR scanner. Navy remains the base; cyan provides subtle widget surfaces, sky blue is primary text, neutral light gray is secondary text, amber highlights key values, and orange marks filled actions and errors. The launcher background matches the navy. No light theme was added.

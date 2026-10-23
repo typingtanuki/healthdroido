@@ -13,8 +13,8 @@ object HealthPalette {
     val orange = Color(0xFFFB8500)
 
     val card = cyan.copy(alpha = 0.12f)
-    val widget = navy
-    val secondaryText = sky.copy(alpha = 0.88f)
+    val widget = card
+    val secondaryText = Color(0xFFC7D3DA)
 
     val colorScheme = darkColorScheme(
         primary = amber,

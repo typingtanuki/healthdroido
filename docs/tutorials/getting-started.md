@@ -22,10 +22,10 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
 ## Grant access and explore
 
-1. Open one of the Activity, Sleep, Vitals, or Body tabs.
-2. Select that tab's permission button. Health Connect presents the requested read permissions; approve only the data you want the app to access.
+1. Use the bottom navigation to open Activity, Sleep, or Vitals. Open **More → Body** for body measurements.
+2. Select that page's permission button. Health Connect presents the requested read permissions; approve only the data you want the app to access.
 3. Return to the dashboard. Cards show the latest available records and, where supported, recent charts or calculated summaries.
-4. Swipe left or right across the cards to move between tabs, or select a tab directly.
+4. Use **Overview** to switch between Morning and Tonight; open **More** for Weather, Journal, Movement, medication history, Settings, and any available Review page.
 
 For example, granting Body access enables available weight and height records. When both are present within the readable date window, the dashboard can calculate BMI and an adult reference weight range. Calculated values are informational, not medical advice.
 

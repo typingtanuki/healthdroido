@@ -4,16 +4,17 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Current capabilities
 
+- Android uses five bottom-navigation destinations—Overview, Activity, Sleep, Vitals, and More. Overview switches between Morning and Tonight; More groups Body, Wellness, Weather, Journal, Movement, medication, Settings, and any conditional Review page.
 - Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target.
 - Direct-record cards show source and last-modified time when available, and detail views compare nearby same-type readings across sources without merging them. Record-based HRV, oxygen-saturation, and respiratory-rate histories show source by interval; Health Connect aggregate histories disclose when per-interval attribution is unavailable.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
 - Android-only Wellness tab shows screen time and notification summaries with optional system access; an optional local comparison pairs screen time and sleep when coverage permits. Opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
 - Android Settings separates Permissions, Targets, Widgets, and Tracking; Permissions contains location-based activity/weather opt-ins, while Tracking contains workout controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
-- The Movement tab shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
+- The Movement page under More shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
 - Android Morning and Tonight overview pages summarize existing sleep, hourly readings, weather, activity, workouts, and Wellness data without a composite body-state score. Tonight also shows the time until Android's next reported alarm-clock event without predicting sleep or alarm audibility.
 - The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, scheduled medication reminders with user-recorded dose statuses, and optional editable daily context in flat cards, with full-day hourly metric sparklines and details opening in place.
-- A conditional first Review tab surfaces well-covered personal sleep and HRV changes, with links to supporting widgets and no composite score.
+- A conditional Review page under More surfaces well-covered personal sleep and HRV changes, with links to supporting widgets and no composite score.
 - Android's お薬手帳 tab imports local JAHIS 2.4–2.6 prescription and OTC history, lets users explicitly mark records current or past, supports opt-in reminders from user-entered schedules and user-recorded dose statuses, and offers read-only Health Connect Medical Records summaries; memo-only payloads and real-world scanner compatibility remain under evaluation.
 
 ## Prioritized improvements

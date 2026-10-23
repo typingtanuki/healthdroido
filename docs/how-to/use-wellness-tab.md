@@ -1,15 +1,15 @@
 # Use the Wellness tab
 
-The Android **Wellness** tab shows today's total screen time and a count of new notifications, one **Top apps today** widget listing up to five apps by foreground time, and weekly screen-time and noisiest-app summaries. When enabled, it also tracks active media sessions (commonly music or podcast players) and shows today's total playback time plus the top creators. Other media apps may also expose active sessions. Creator percentages are each creator's share of playback with available creator metadata; they are listening summaries, not wellness scores. Top-app lists are ordered from most to least time or notification count; weekly summaries cover the last seven calendar days, including today.
+The Android **More → Wellness** page shows today's total screen time and a count of new notifications, one **Top apps today** widget listing up to five apps by foreground time, and weekly screen-time and noisiest-app summaries. When enabled, it also tracks active media sessions (commonly music or podcast players) and shows today's total playback time plus the top creators. Other media apps may also expose active sessions. Creator percentages are each creator's share of playback with available creator metadata; they are listening summaries, not wellness scores. Top-app lists are ordered from most to least time or notification count; weekly summaries cover the last seven calendar days, including today.
 
 ## Grant optional access
 
-1. Open **Wellness**.
+1. Open **More → Wellness**.
 2. Choose **Allow usage access** and enable healthdroido in Android's Usage access settings to see total and per-app screen time.
 3. Choose **Allow notification access** and enable healthdroido in Notification access settings to count new notifications at default-or-higher importance.
 4. Return to the app; it refreshes the widgets when resumed.
 
-Both grants are optional and can be revoked in Android settings. App usage is read from Android's daily usage statistics. Notification counts begin only after notification access is enabled; earlier notifications are not available. Media tracking is off by default and also requires notification access. Turn on **Track active media sessions** in **Settings → Permissions** to start collecting playback durations; disabling it ends the active interval. Clear listening history from Wellness.
+Both grants are optional and can be revoked in Android settings. App usage is read from Android's daily usage statistics. Notification counts begin only after notification access is enabled; earlier notifications are not available. Media tracking is off by default and also requires notification access. Turn on **Track active media sessions** in **More → Settings → Permissions** to start collecting playback durations; disabling it ends the active interval. Clear listening history from Wellness.
 
 ## Optional screen-time and sleep comparison
 

@@ -130,6 +130,13 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added chronological, source-attributed blood pressure and glucose histories to Vitals details, with explicit no-reading dates and selectable 7-, 14-, or 30-day windows.
 - Added user-entered Taken, Skipped, and Unconfirmed medication dose statuses to scheduled Journal occurrences and the Tonight overview; reminder delivery never infers dose status.
 
+## 2026-10-20
+
+- Restarted opted-in location and weather tracking when the app returns to the foreground after a service stop.
+- Added bounded retries for transient Open-Meteo request failures and kept the latest successful weather conditions visible when a later attempt fails.
+- Added the time until Android's next reported alarm-clock event to Tonight, clearly separated from predicted sleep duration or alarm audibility.
+- Added per-day RMSSD minimum, mean, and maximum to the HRV history for selected completed-date windows, with daily mean markers and missing-date gaps.
+
 ## 2026-10-21
 
 - Added opt-in, periodic Health Connect checks for daily step targets and a once-per-local-day notification, with background-read permission handling and documented Android scheduling limits.
@@ -137,9 +144,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added a private, backup-excluded dashboard cache so previous widget values and charts remain visible with refresh indicators while Health Connect data reloads.
 - Reduced walk-to-run/cycle misclassification by basing activity type on conservative median interval speed instead of total-track average speed.
 
-## 2026-10-20
+## 2026-10-23
 
-- Restarted opted-in location and weather tracking when the app returns to the foreground after a service stop.
-- Added bounded retries for transient Open-Meteo request failures and kept the latest successful weather conditions visible when a later attempt fails.
-- Added the time until Android's next reported alarm-clock event to Tonight, clearly separated from predicted sleep duration or alarm audibility.
-- Added per-day RMSSD minimum, mean, and maximum to the HRV history for selected completed-date windows, with daily mean markers and missing-date gaps.
+- Replaced the crowded top chip strip with bottom navigation for Overview, Activity, Sleep, Vitals, and More; Overview switches between Morning and Tonight.
+- Reduced dashboard card borders, moved chart explanations into tappable details, and improved secondary-text contrast and chart-date wording.

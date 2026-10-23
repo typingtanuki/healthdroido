@@ -18,4 +18,4 @@ Provide a concise start-of-day view combining the previous night's sleep and ove
 
 ## Implementation status
 
-The Android Morning tab shows the latest recorded sleep and weather, plus journal-style hourly sparklines for previous-local-night heart rate, HRV, oxygen saturation, and respiratory rate. It omits the latest daytime reading and shows permission or missing-data states without combining readings into a score.
+The Android Morning view in Overview shows the latest recorded sleep and weather, plus journal-style hourly sparklines for previous-local-night heart rate, HRV, oxygen saturation, and respiratory rate. It omits the latest daytime reading and shows permission or missing-data states without combining readings into a score.

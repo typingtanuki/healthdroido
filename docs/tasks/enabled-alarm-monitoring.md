@@ -18,7 +18,7 @@ Investigate whether Android can reliably report the user's enabled alarms and wh
 
 ## Feasibility decision
 
-A complete enabled/audible alarm monitor is not possible with this API. The Tonight overview implements only a partial **time until next reported alarm** display using the platform-reported trigger time. It refreshes on app resume, Tonight-tab entry, and while the started activity is registered for the change broadcast. The timestamp remains in memory only; no alarm permission, private app storage, or audio access is used. The UI explicitly says this is not a sleep prediction and does not establish that the alarm will sound.
+A complete enabled/audible alarm monitor is not possible with this API. The Tonight overview implements only a partial **time until next reported alarm** display using the platform-reported trigger time. It refreshes on app resume, when Tonight is selected in Overview, and while the started activity is registered for the change broadcast. The timestamp remains in memory only; no alarm permission, private app storage, or audio access is used. The UI explicitly says this is not a sleep prediction and does not establish that the alarm will sound.
 
 ## Sources
 
