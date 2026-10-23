@@ -45,6 +45,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -162,6 +164,7 @@ fun availableSettingsPages(
     if (targets) add("Targets")
     if (widgets) add("Widgets")
     if (tracking) add("Tracking")
+    add("Navigation")
 }
 
 fun widgetKeysWithoutData(
@@ -285,7 +288,7 @@ fun App(
             selectedTrailingIconColor = BlackGold,
         )
         Column(modifier = Modifier.fillMaxSize().background(BlackGold).padding(16.dp)) {
-            Text("healthdroido", color = PrimaryText, style = MaterialTheme.typography.headlineMedium)
+            Text("healthdroido", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
             when (healthConnectStatus) {
                 HealthConnectStatus.Available -> Unit
                 HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = PrimaryText)
@@ -314,15 +317,14 @@ fun App(
                     when {
                         medicationTabRequest > 0 -> tabCategories.size + categoryOffset + 2
                         detectedTabRequest > 0 -> tabCategories.size + categoryOffset + 1
-                        else -> 0
+                        dailyOverviewsAvailable -> morningOverviewTab
+                        else -> categoryOffset
                     },
                 )
             }
-            val tabBringIntoViewRequester = remember { BringIntoViewRequester() }
             LaunchedEffect(selectedTab.intValue) {
-                tabBringIntoViewRequester.bringIntoView()
-                if (selectedTab.intValue in morningOverviewTab..nightOverviewTab) onDailyOverviewOpened()
-                if (selectedTab.intValue == nightOverviewTab) onNightOverviewOpened()
+                if (dailyOverviewsAvailable && selectedTab.intValue in morningOverviewTab..nightOverviewTab) onDailyOverviewOpened()
+                if (dailyOverviewsAvailable && selectedTab.intValue == nightOverviewTab) onNightOverviewOpened()
             }
             val editingActivityId = rememberSaveable { mutableStateOf<String?>(null) }
             val editorType = rememberSaveable { mutableStateOf("Walk") }
@@ -386,77 +388,43 @@ fun App(
             val activeSettingsPage = settingsPage.value.takeIf { it in settingsPages } ?: settingsPages.firstOrNull().orEmpty()
             val settingsAvailable = settingsPages.isNotEmpty()
             val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (reviewTabVisible) {
-                    FilterChip(
-                        selected = selectedTab.intValue == 0,
-                        onClick = { selectedTab.intValue = 0 },
-                        label = { Text("Review · ${reviewWidgets.size}", maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == 0) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                }
-                if (dailyOverviewsAvailable) {
-                    FilterChip(
-                        selected = selectedTab.intValue == morningOverviewTab,
-                        onClick = { selectedTab.intValue = morningOverviewTab },
-                        label = { Text("Morning", maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == morningOverviewTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                    FilterChip(
-                        selected = selectedTab.intValue == nightOverviewTab,
-                        onClick = { selectedTab.intValue = nightOverviewTab },
-                        label = { Text("Tonight", maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == nightOverviewTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                }
-                tabCategories.forEachIndexed { index, category ->
-                    FilterChip(
-                        selected = selectedTab.intValue == index + categoryOffset,
-                        onClick = { selectedTab.intValue = index + categoryOffset },
-                        label = { Text(category.title, maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == index + categoryOffset) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                }
-                FilterChip(
-                    selected = selectedTab.intValue == journalTab,
-                    onClick = { selectedTab.intValue = journalTab; onJournalTabOpened() },
-                    label = { Text("Journal", maxLines = 1, softWrap = false) },
-                    colors = selectedChipColors,
-                    modifier = if (selectedTab.intValue == journalTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                )
-                FilterChip(
-                    selected = selectedTab.intValue == activityTab,
-                    onClick = { selectedTab.intValue = activityTab },
-                    label = { Text("Movement", maxLines = 1, softWrap = false) },
-                    colors = selectedChipColors,
-                    modifier = if (selectedTab.intValue == activityTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                )
-                if (medicationNotebookAvailable) {
-                    FilterChip(
-                        selected = selectedTab.intValue == medicationTab,
-                        onClick = { selectedTab.intValue = medicationTab },
-                        label = { Text("お薬手帳", maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == medicationTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                }
-                if (settingsAvailable) {
-                    FilterChip(
-                        selected = selectedTab.intValue == settingsTab,
-                        onClick = { selectedTab.intValue = settingsTab },
-                        label = { Text("Settings", maxLines = 1, softWrap = false) },
-                        colors = selectedChipColors,
-                        modifier = if (selectedTab.intValue == settingsTab) Modifier.bringIntoViewRequester(tabBringIntoViewRequester) else Modifier,
-                    )
-                }
+            val moreLandingTab = settingsTab + 1
+            val categoryTab = { value: HealthCategory ->
+                tabCategories.indexOf(value).takeIf { it >= 0 }?.let { categoryOffset + it }
             }
+            val activityCategoryTab = categoryTab(HealthCategory.Activity) ?: categoryOffset
+            val sleepCategoryTab = categoryTab(HealthCategory.Sleep) ?: categoryOffset
+            val vitalsCategoryTab = categoryTab(HealthCategory.Vitals) ?: categoryOffset
+            val overviewTabs = if (dailyOverviewsAvailable) morningOverviewTab..nightOverviewTab else IntRange.EMPTY
+            val selectedDestination = dashboardDestinationForTab(
+                selectedTab.intValue,
+                overviewTabs,
+                activityCategoryTab,
+                sleepCategoryTab,
+                vitalsCategoryTab,
+            )
+            val moreDestinations = buildList {
+                if (dailyOverviewsAvailable) add("Overview" to morningOverviewTab)
+                add("Activity" to activityCategoryTab)
+                add("Sleep" to sleepCategoryTab)
+                add("Vitals" to vitalsCategoryTab)
+                if (reviewTabVisible) add("For review" to 0)
+                tabCategories.forEachIndexed { index, value ->
+                    if (value != HealthCategory.Activity && value != HealthCategory.Sleep && value != HealthCategory.Vitals) {
+                        add(value.title to (categoryOffset + index))
+                    }
+                }
+                add("Journal" to journalTab)
+                add("Movement" to activityTab)
+                if (medicationNotebookAvailable) add("お薬手帳 · Medication" to medicationTab)
+                if (settingsAvailable) add("Settings" to settingsTab)
+            }
+            val allDestinations = moreDestinations
+            val footerSelection = rememberSaveable { mutableStateOf("") }
+            val defaultFooterIds = listOf("Overview", "Activity", "Sleep", "Vitals")
+            val selectedFooterNames = (footerSelection.value.takeIf { it.isNotEmpty() }?.split("|") ?: defaultFooterIds)
+                .filter { name -> allDestinations.any { it.first == name } }.distinct()
+            val footerDestinations = selectedFooterNames.mapNotNull { name -> allDestinations.firstOrNull { it.first == name } }
             val category = tabCategories.getOrNull(selectedTab.intValue - categoryOffset)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val categoryWidgets = when {
@@ -492,9 +460,9 @@ fun App(
                     }
                 }
                 Text(
-                    "Daily charts, sleep, and blood pressure/glucose history use this range; hourly charts remain on 24 hours.",
+                    "History range: $historyDays days. Hourly charts always show 24 hours.",
                     color = SecondaryText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (!metricsLoading && healthConnectStatus == HealthConnectStatus.Available && category != null &&
@@ -515,12 +483,13 @@ fun App(
                     Text("Manage optional Wellness access in Settings → Permissions.", color = SecondaryText)
                 }
             }
+            if (selectedDestination == DashboardDestination.More && selectedTab.intValue != moreLandingTab) {
+                WhiteTextButton(onClick = { selectedTab.intValue = moreLandingTab }) { Text("← More") }
+            }
             SwipeableTabPage(
                 selectedTabIndex = selectedTab.intValue,
-                lastTabIndex = settingsTab.takeIf { settingsAvailable }
-                    ?: medicationTab.takeIf { medicationNotebookAvailable }
-                    ?: activityTab,
-                swipeEnabled = !settingsAvailable || selectedTab.intValue != settingsTab,
+                lastTabIndex = moreLandingTab,
+                swipeEnabled = false,
                 onSelectedTabChange = {
                     selectedTab.intValue = it
                     if (it == journalTab) onJournalTabOpened()
@@ -549,7 +518,7 @@ fun App(
                                         finding.widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
                                         Row {
                                             WhiteTextButton(onClick = {
-                                                selectedTab.intValue = tabCategories.indexOf(finding.category) + reviewOffset
+                                                selectedTab.intValue = tabCategories.indexOf(finding.category) + categoryOffset
                                             }) { Text("Open ${finding.category.title}") }
                                             WhiteTextButton(onClick = { expandedWidgetId.value = widgetId }) { Text("Details") }
                                         }
@@ -586,6 +555,20 @@ fun App(
                     val todayWorkouts = healthConnectWorkouts.filter { timestampFallsOnLocalDate(it.startTimeMillis, today, zone) }
                     val workoutWidget = widgets[HealthCategory.Activity].orEmpty().firstOrNull { it.title == "Recent workouts" }
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = period == DailyOverviewPeriod.Morning,
+                                onClick = { selectedTab.intValue = morningOverviewTab },
+                                label = { Text("Morning") },
+                                colors = selectedChipColors,
+                            )
+                            FilterChip(
+                                selected = period == DailyOverviewPeriod.Tonight,
+                                onClick = { selectedTab.intValue = nightOverviewTab },
+                                label = { Text("Tonight") },
+                                colors = selectedChipColors,
+                            )
+                        }
                         Text("${if (period == DailyOverviewPeriod.Morning) "Morning" else "Tonight"} overview · ${today.format(DateTimeFormatter.ofPattern("EEE, MMM d"))}", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
                         Text(
                             if (period == DailyOverviewPeriod.Morning) "Last night's sleep and overnight readings, plus weather sampled in the last 24 hours. This is context, not a medical assessment."
@@ -1146,6 +1129,32 @@ fun App(
                             }
                         }
                         when (activeSettingsPage) {
+                            "Navigation" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                Text("Footer pages", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                Text("Choose pages and their order. All pages remain available in More.", color = SecondaryText)
+                                (selectedFooterNames.mapNotNull { selected -> allDestinations.firstOrNull { it.first == selected } } +
+                                    allDestinations.filter { it.first !in selectedFooterNames }).forEach { (name, _) ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = name in selectedFooterNames,
+                                            onCheckedChange = { enabled ->
+                                                val updated = if (enabled) selectedFooterNames + name else selectedFooterNames - name
+                                                footerSelection.value = updated.joinToString("|")
+                                            },
+                                        )
+                                        Text(name, color = PrimaryText, modifier = Modifier.weight(1f))
+                                        val index = selectedFooterNames.indexOf(name)
+                                        if (index > 0) WhiteTextButton(onClick = {
+                                            val updated = selectedFooterNames.toMutableList().also { it.add(index - 1, it.removeAt(index)) }
+                                            footerSelection.value = updated.joinToString("|")
+                                        }) { Text("↑") }
+                                        if (index >= 0 && index < selectedFooterNames.lastIndex) WhiteTextButton(onClick = {
+                                            val updated = selectedFooterNames.toMutableList().also { it.add(index + 1, it.removeAt(index)) }
+                                            footerSelection.value = updated.joinToString("|")
+                                        }) { Text("↓") }
+                                    }
+                                }
+                            }
                             "Permissions" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
                                 Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                 if (healthConnectStatus == HealthConnectStatus.Available) {
@@ -1383,6 +1392,31 @@ fun App(
                             }
                         }
                     }
+                } else if (selectedTab.intValue == moreLandingTab) {
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("More", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        Text("Body metrics, weather, logs, medication, and settings.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                        LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(moreDestinations, key = { it.first }) { (title, tabIndex) ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedTab.intValue = tabIndex
+                                        if (tabIndex == journalTab) onJournalTabOpened()
+                                    },
+                                    colors = CardDefaults.cardColors(containerColor = CardGold),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(title, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                        Text("›", color = SecondaryText, style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize().padding(top = 12.dp),
@@ -1408,14 +1442,9 @@ fun App(
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Card(
                                 modifier = Modifier.fillMaxWidth().aspectRatio(2f),
-                                colors = CardDefaults.cardColors(containerColor = BlackGold),
+                                colors = CardDefaults.cardColors(containerColor = WidgetGold),
                             ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize().padding(3.dp)
-                                        .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(8.dp, HealthPalette.cyan, MaterialTheme.shapes.medium)
-                                        .padding(8.dp),
-                                ) {
+                                Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                     Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                     if (metricsLoading && sleepDays.isEmpty()) {
                                         CircularProgressIndicator(
@@ -1469,14 +1498,9 @@ fun App(
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
                                 modifier = cardModifier.clickable { expandedWidgetId.value = widgetId },
-                                colors = CardDefaults.cardColors(containerColor = BlackGold),
+                                colors = CardDefaults.cardColors(containerColor = WidgetGold),
                             ) {
-                                Box(
-                                    Modifier.fillMaxSize().padding(3.dp)
-                                        .background(WidgetGold, MaterialTheme.shapes.medium)
-                                        .border(8.dp, HealthPalette.cyan, MaterialTheme.shapes.medium)
-                                        .padding(8.dp),
-                                ) {
+                                Box(Modifier.fillMaxSize()) {
                                     if (category == HealthCategory.Weather) {
                                         Text(
                                             weatherBackgroundIcon(widget),
@@ -1494,11 +1518,12 @@ fun App(
                                             Text(
                                                 widget.title,
                                                 color = PrimaryText,
-                                                style = MaterialTheme.typography.titleSmall,
+                                                style = MaterialTheme.typography.titleMedium,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
                                             )
+                                            Text("ⓘ", color = SecondaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics {})
                                             if ((metricsLoading && category != HealthCategory.Weather) || widget.isLoading) {
                                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                             }
@@ -1518,7 +1543,7 @@ fun App(
                                                 modifier = Modifier.padding(top = 4.dp),
                                             )
                                             widget.supportingText?.let {
-                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                             if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
                                                 !activityIntensityPermissionGranted
@@ -1561,7 +1586,7 @@ fun App(
                                                 Text("+ ${widget.barItems.size - 3} more · tap for details", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
                                             }
                                             widget.goalText?.let {
-                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -1575,18 +1600,6 @@ fun App(
                                             widget.scaleHistoryToDataRange,
                                             showBinAverageMarkers = widget.title == "Heart-rate variability",
                                         )
-                                        widget.historyLabel?.let {
-                                            val hasAverageLabel = it.contains("avg", ignoreCase = true) || it.contains("mean", ignoreCase = true)
-                                            Text(
-                                                when {
-                                                    widget.historyTarget != null -> "$it · avg · muted gold below ${widget.historyTarget.roundToInt()} target, bright gold above"
-                                                    hasAverageLabel -> it
-                                                    else -> "$it · avg"
-                                                },
-                                                color = SecondaryText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                            )
-                                        }
                                     }
                                     }
                                 }
@@ -1594,6 +1607,44 @@ fun App(
                         }
                     }
                 }
+            }
+            NavigationBar(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = BlackGold,
+                tonalElevation = 0.dp,
+            ) {
+                footerDestinations.forEach { (name, tabIndex) ->
+                    NavigationBarItem(
+                        selected = selectedTab.intValue == tabIndex,
+                        onClick = { selectedTab.intValue = tabIndex },
+                        icon = {
+                            Text(
+                                when (name) {
+                                    "Overview" -> "⌂"
+                                    "Activity", "Movement" -> "↗"
+                                    "Sleep" -> "☾"
+                                    "Vitals" -> "♡"
+                                    "For review" -> "✓"
+                                    "Body" -> "◉"
+                                    "Wellness" -> "✦"
+                                    "Weather" -> "☀"
+                                    "Journal" -> "▤"
+                                    "お薬手帳 · Medication" -> "＋"
+                                    "Settings" -> "⚙"
+                                    else -> "◇"
+                                },
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        },
+                        label = { Text(name) },
+                    )
+                }
+                NavigationBarItem(
+                    selected = selectedDestination == DashboardDestination.More,
+                    onClick = { selectedTab.intValue = moreLandingTab },
+                    icon = { Text("⋯", modifier = Modifier.clearAndSetSemantics {}) },
+                    label = { Text("More") },
+                )
             }
             val expandedWidget = allWidgets.firstOrNull { (widgetCategory, widget) ->
                 widgetVisibilityKey(widgetCategory, widget) == expandedWidgetId.value
@@ -1710,7 +1761,16 @@ fun App(
                                 }
                             }
                             if (widget.history.isNotEmpty()) {
-                                Text(widget.historyLabel.orEmpty(), color = SecondaryText)
+                                widget.historyLabel?.let { label ->
+                                    val includesAverage = label.contains("avg", ignoreCase = true) || label.contains("mean", ignoreCase = true)
+                                    Text(
+                                        if (widget.historyTarget == null && !includesAverage) "$label · thin line marks the average" else label,
+                                        color = SecondaryText,
+                                    )
+                                }
+                                if (widget.historyTarget != null) {
+                                    Text("Dimmer sections are below your ${widget.historyTarget.roundToInt()} target; brighter sections are above. A thin line marks the average.", color = SecondaryText)
+                                }
                                 Histogram(
                                     widget.history,
                                     Modifier.fillMaxWidth().height(180.dp),
@@ -2290,11 +2350,14 @@ private fun Histogram(
             }
         }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(values.firstOrNull()?.label.orEmpty(), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-            Text("· no reading", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-            Text(values.lastOrNull()?.label.orEmpty(), color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-        }
+        val firstLabel = values.firstOrNull()?.label?.takeIf { it.isNotBlank() }
+        val lastLabel = values.lastOrNull()?.label?.takeIf { it.isNotBlank() }
+        val dateRange = if (firstLabel != null && lastLabel != null) "$firstLabel to $lastLabel" else "Selected date range"
+        Text(
+            dateRange + if (values.any { !it.hasValue }) " · gaps indicate no reading was returned" else "",
+            color = SecondaryText,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -2311,15 +2374,9 @@ private fun GoldButton(
         modifier = modifier,
         enabled = enabled,
         colors = colors,
-        border = BorderStroke(3.dp, Gold),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Box(
-            Modifier.fillMaxWidth().border(4.dp, BlackGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(content = content)
-        }
+        Row(content = content)
     }
 }
 
@@ -2329,15 +2386,9 @@ private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, conten
         enabled = enabled,
         onClick = onClick,
         colors = ButtonDefaults.textButtonColors(contentColor = PrimaryText),
-        border = BorderStroke(3.dp, Gold),
-        contentPadding = PaddingValues(4.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
-        Box(
-            Modifier.border(4.dp, BlackGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp, vertical = 2.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
+        content()
     }
 }
 

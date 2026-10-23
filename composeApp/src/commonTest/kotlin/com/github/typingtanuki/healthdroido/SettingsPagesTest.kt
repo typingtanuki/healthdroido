@@ -7,7 +7,7 @@ class SettingsPagesTest {
     @Test
     fun listsOnlyAvailableSettingsPagesInNavigationOrder() {
         assertEquals(
-            listOf("Permissions", "Targets", "Widgets", "Tracking"),
+            listOf("Permissions", "Targets", "Widgets", "Tracking", "Navigation"),
             availableSettingsPages(
                 permissions = true,
                 targets = true,
@@ -17,7 +17,7 @@ class SettingsPagesTest {
                 historyAccessGranted = false,
             ),
         )
-        assertEquals(listOf("Permissions"), availableSettingsPages(false, false, false, false, true, false))
-        assertEquals(emptyList(), availableSettingsPages(false, false, false, false, false, false))
+        assertEquals(listOf("Permissions", "Navigation"), availableSettingsPages(false, false, false, false, true, false))
+        assertEquals(listOf("Navigation"), availableSettingsPages(false, false, false, false, false, false))
     }
 }
