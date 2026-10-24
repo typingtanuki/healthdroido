@@ -12,6 +12,29 @@ data class DailyContextEntry(
     val note: String? = null,
 )
 
+data class ContextSleepGroup(val nights: Int, val meanSleepHours: Double, val dates: List<LocalDate> = emptyList())
+data class ContextSleepComparison(val yes: ContextSleepGroup, val no: ContextSleepGroup)
+
+fun compareContextAndSleep(
+    contextByDate: Map<LocalDate, DailyContextEntry>,
+    sleepHoursByDate: Map<LocalDate, Double>,
+    answer: (DailyContextEntry) -> Boolean?,
+): ContextSleepComparison? {
+    val paired = sleepHoursByDate.mapNotNull { (date, hours) ->
+        val entry = contextByDate[date] ?: return@mapNotNull null
+        val response = answer(entry) ?: return@mapNotNull null
+        if (!hours.isFinite() || hours <= 0.0) return@mapNotNull null
+        Triple(date, response, hours)
+    }
+    val yes = paired.filter { it.second }
+    val no = paired.filterNot { it.second }
+    if (yes.size < 5 || no.size < 5) return null
+    return ContextSleepComparison(
+        ContextSleepGroup(yes.size, yes.map { it.third }.average(), yes.map { it.first }.sorted()),
+        ContextSleepGroup(no.size, no.map { it.third }.average(), no.map { it.first }.sorted()),
+    )
+}
+
 fun dailyContextHasContent(entry: DailyContextEntry): Boolean =
     listOf(entry.illness, entry.stress, entry.caffeine, entry.alcohol, entry.unusualRoutine).any { it != null } ||
         !entry.note.isNullOrBlank()

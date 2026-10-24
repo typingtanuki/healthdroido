@@ -48,6 +48,51 @@ class HealthJournalTest {
     }
 
     @Test
+    fun cacheRefreshReplacesOnlySyncedMetricsAndKeepsOtherCachedData() {
+        val date = LocalDate.parse("2025-03-04")
+        val oldSleep = JournalLine("Sleep: 7h", HealthCategory.Sleep, "Last sleep")
+        val oldSteps = JournalLine("Steps: 5000", HealthCategory.Activity, "Steps today")
+        val prior = JournalDay(
+            date,
+            listOf(oldSleep, oldSteps),
+            sleepMinutes = 420,
+            workoutMetrics = listOf(
+                WorkoutMetricObservation("Cycling", "watch", "Power (W)", date, 1, 210.0),
+                WorkoutMetricObservation("Running", "watch", "Speed (m/s)", date, 1, 3.0),
+                WorkoutMetricObservation("Running", "watch", "Running cadence (steps/min)", date, 1, 170.0),
+            ),
+            bodyMetrics = listOf(BodyMetricObservation("Weight", 1, 70.0, "watch")),
+        )
+        val incoming = JournalDay(
+            date,
+            listOf(JournalLine("Sleep: 8h", HealthCategory.Sleep, "Last sleep")),
+            sleepMinutes = 480,
+            workoutMetrics = listOf(
+                WorkoutMetricObservation("Cycling", "watch", "Power (W)", date, 2, 215.0),
+                WorkoutMetricObservation("Running", "watch", "Speed (m/s)", date, 2, 3.2),
+                WorkoutMetricObservation("Running", "watch", "Running cadence (steps/min)", date, 2, 175.0),
+            ),
+            bodyMetrics = listOf(BodyMetricObservation("Weight", 2, 69.0, "watch")),
+        )
+
+        val refreshed = mergeCachedJournalDay(prior, incoming, setOf("Last sleep", "Workout power", "Workout speed", "Running cadence", "Weight"))
+
+        assertEquals(listOf("Steps: 5000", "Sleep: 8h"), refreshed.lines.map { it.text })
+        assertEquals(480, refreshed.sleepMinutes)
+        assertEquals(420, mergeCachedJournalDay(prior, incoming, emptySet()).sleepMinutes)
+        assertEquals(
+            mapOf("Power (W)" to 215.0, "Speed (m/s)" to 3.2, "Running cadence (steps/min)" to 175.0),
+            refreshed.workoutMetrics.associate { it.metric to it.value },
+        )
+        assertEquals(
+            mapOf("Power (W)" to 210.0, "Speed (m/s)" to 3.0, "Running cadence (steps/min)" to 170.0),
+            mergeCachedJournalDay(prior, incoming, emptySet()).workoutMetrics.associate { it.metric to it.value },
+        )
+        assertEquals(69.0, refreshed.bodyMetrics.single().value)
+        assertEquals(70.0, mergeCachedJournalDay(prior, incoming, emptySet()).bodyMetrics.single().value)
+    }
+
+    @Test
     fun metricFormattingUsesOneUnitAndFutureDatesAreIdentified() {
         val today = LocalDate.parse("2026-10-15")
         val summary = JournalMetricSummary(46.0, 55.0, 77.0)

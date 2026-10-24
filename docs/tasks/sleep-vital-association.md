@@ -1,0 +1,3 @@
+# Sleep and next-morning vital comparison
+
+Pair overnight sleep sessions starting from 18:00–06:00 local time, assigned to a night using the 06:00 boundary, with the first HRV and resting-heart-rate records, separately, between 06:00 and 12:00 local time the following date, provided the measurement is after sleep ends. Compare below-median and at/above-median sleep-duration groups only when there are at least 14 paired nights, 50% coverage of recorded sleep nights, and 5 nights in each group. Show the date window, sample counts, and sources. This is descriptive and must not become a sleep-quality, readiness, causal, or medical claim.

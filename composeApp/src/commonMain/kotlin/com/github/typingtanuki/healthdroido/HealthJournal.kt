@@ -22,7 +22,32 @@ data class JournalLine(
     val sparkline: List<JournalSparklinePoint?> = emptyList(),
     val medicationDose: MedicationDoseOccurrence? = null,
 )
-data class JournalDay(val date: LocalDate, val lines: List<JournalLine>)
+data class JournalDay(
+    val date: LocalDate,
+    val lines: List<JournalLine>,
+    val sleepMinutes: Long? = null,
+    val workoutMetrics: List<WorkoutMetricObservation> = emptyList(),
+    val bodyMetrics: List<BodyMetricObservation> = emptyList(),
+)
+
+fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTitles: Set<String>): JournalDay {
+    fun metricTitle(metric: String) = when (metric) {
+        "Power (W)" -> "Workout power"
+        "Cadence (rpm)" -> "Cycling cadence"
+        "Speed (m/s)" -> "Workout speed"
+        "Running cadence (steps/min)" -> "Running cadence"
+        else -> null
+    }
+    return JournalDay(
+        incoming.date,
+        prior?.lines.orEmpty().filterNot { it.widgetTitle in refreshedTitles } + incoming.lines.filter { it.widgetTitle in refreshedTitles },
+        if ("Last sleep" in refreshedTitles) incoming.sleepMinutes else prior?.sleepMinutes,
+        prior?.workoutMetrics.orEmpty().filterNot { metricTitle(it.metric) in refreshedTitles } +
+            incoming.workoutMetrics.filter { metricTitle(it.metric) in refreshedTitles },
+        prior?.bodyMetrics.orEmpty().filterNot { it.title in refreshedTitles } +
+            incoming.bodyMetrics.filter { it.title in refreshedTitles },
+    )
+}
 data class MedicationDoseOccurrence(
     val medicationId: String,
     val date: LocalDate,

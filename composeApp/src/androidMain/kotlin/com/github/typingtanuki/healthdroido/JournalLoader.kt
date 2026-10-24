@@ -3,25 +3,45 @@ package com.github.typingtanuki.healthdroido
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActivityIntensityRecord
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.BasalMetabolicRateRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.FloorsClimbedRecord
+import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 
-private suspend fun <T> journalReadOrNull(block: suspend () -> T): T? = try {
+private suspend fun <T> journalReadOrNull(strict: Boolean = false, block: suspend () -> T): T? = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
-} catch (_: Exception) {
+} catch (error: Exception) {
+    if (strict) throw error
     null
 }
 
@@ -45,17 +65,37 @@ internal suspend fun loadHealthJournalWeek(
     activityIntensitySupported: Boolean,
     reader: JournalRecordReader,
     includePreviousDate: Boolean = false,
+    strictReads: Boolean = false,
+    requestedDates: List<LocalDate>? = null,
 ): List<JournalDay> {
-    val dates = (if (includePreviousDate) listOf(weekStart.minusDays(1)) else emptyList()) + journalWeekDates(weekStart)
+    val dates = requestedDates ?: (if (includePreviousDate) listOf(weekStart.minusDays(1)) else emptyList()) + journalWeekDates(weekStart)
     val content = dates.associateWith { mutableListOf<JournalLine>() }.toMutableMap()
+    val sleepMinutesByDate = mutableMapOf<LocalDate, Long?>()
     val vitalSamples = mutableMapOf<Pair<LocalDate, String>, MutableList<Pair<java.time.Instant, Double>>>()
     val activitySamples = mutableMapOf<Pair<LocalDate, String>, MutableMap<java.time.Instant, Double>>()
+    val workoutMetricsByDate = mutableMapOf<LocalDate, MutableList<WorkoutMetricObservation>>()
+    val bodyMetricsByDate = mutableMapOf<LocalDate, MutableList<BodyMetricObservation>>()
     fun add(date: LocalDate, line: JournalLine) { content[date]?.add(line) }
     fun addVital(instant: java.time.Instant, name: String, value: Double) {
         vitalSamples.getOrPut(instant.atZone(zone).toLocalDate() to name) { mutableListOf() }.add(instant to value)
     }
-    val rangeStart = (if (includePreviousDate) weekStart.minusDays(1) else weekStart).atStartOfDay(zone).toInstant()
-    val rangeEnd = weekStart.plusDays(7).atStartOfDay(zone).toInstant()
+    fun addMeasurement(
+        instant: java.time.Instant,
+        title: String,
+        category: HealthCategory,
+        value: String,
+        source: String,
+        numericValue: Double? = null,
+    ) {
+        val date = instant.atZone(zone).toLocalDate()
+        add(date, JournalLine("$title: $value · $source", category, title))
+        if (category == HealthCategory.Body && numericValue?.isFinite() == true) {
+            bodyMetricsByDate.getOrPut(date) { mutableListOf() }
+                .add(BodyMetricObservation(title, instant.toEpochMilli(), numericValue, source))
+        }
+    }
+    val rangeStart = dates.min().atStartOfDay(zone).toInstant()
+    val rangeEnd = dates.max().plusDays(1).atStartOfDay(zone).toInstant()
     val range = TimeRangeFilter.between(rangeStart, rangeEnd)
 
     localActivities.filter { it.startMillis >= rangeStart.toEpochMilli() && it.startMillis < rangeEnd.toEpochMilli() }
@@ -67,12 +107,13 @@ internal suspend fun loadHealthJournalWeek(
     if (client != null) {
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         val sleepSessions = if (sleepPermission in granted) {
-            journalReadOrNull { reader.read(SleepSessionRecord::class, range) }.orEmpty()
+            journalReadOrNull(strictReads) { reader.read(SleepSessionRecord::class, range) }.orEmpty()
         } else emptyList()
         dates.forEach { date ->
             val intervals = sleepSessions.map { it.startTime to it.endTime }
                 .filter { it.first.atZone(zone).toLocalDate() == date }
             val minutes = sumNonOverlappingDurations(intervals).toMinutes()
+            sleepMinutesByDate[date] = minutes.takeIf { it > 0 }
             if (minutes > 0) {
                 val sparkline = journalTimeSlices(date, zone).map { (sliceStart, sliceEnd) ->
                     val overlap = intervals.mapNotNull { (start, end) ->
@@ -87,14 +128,82 @@ internal suspend fun loadHealthJournalWeek(
             }
         }
         val sessionPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
-        if (sessionPermission in granted) journalReadOrNull {
-            reader.read(ExerciseSessionRecord::class, range).forEach { session ->
-                val start = session.startTime.atZone(zone)
-                add(start.toLocalDate(), JournalLine("Workout · ${java.time.Duration.between(session.startTime, session.endTime).toMinutes()} min · Health Connect"))
+        val exerciseSessions = if (sessionPermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(ExerciseSessionRecord::class, range) }.orEmpty()
+        } else emptyList()
+        exerciseSessions.forEach { session ->
+            val start = session.startTime.atZone(zone)
+            add(start.toLocalDate(), JournalLine("Workout · ${java.time.Duration.between(session.startTime, session.endTime).toMinutes()} min · Health Connect"))
+        }
+        val powerPermission = HealthPermission.getReadPermission(PowerRecord::class)
+        val powerRecords = if (powerPermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(PowerRecord::class, range) }.orEmpty()
+        } else emptyList()
+        val cadencePermission = HealthPermission.getReadPermission(CyclingPedalingCadenceRecord::class)
+        val cadenceRecords = if (cadencePermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(CyclingPedalingCadenceRecord::class, range) }.orEmpty()
+        } else emptyList()
+        val speedPermission = HealthPermission.getReadPermission(SpeedRecord::class)
+        val speedRecords = if (speedPermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(SpeedRecord::class, range) }.orEmpty()
+        } else emptyList()
+        val runningCadencePermission = HealthPermission.getReadPermission(StepsCadenceRecord::class)
+        val runningCadenceRecords = if (runningCadencePermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(StepsCadenceRecord::class, range) }.orEmpty()
+        } else emptyList()
+        fun belongsToSingleWorkout(recordStart: java.time.Instant, recordEnd: java.time.Instant, source: String, session: ExerciseSessionRecord) =
+            exerciseSessions.filter {
+                it.metadata.dataOrigin.packageName == source && recordStart >= it.startTime && recordEnd <= it.endTime
+            }.singleOrNull() == session
+        exerciseSessions.forEach { session ->
+            val source = session.metadata.dataOrigin.packageName
+            val activity = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
+                ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
+            val date = session.startTime.atZone(zone).toLocalDate()
+            powerRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                .flatMap { it.samples }.map { it.power.inWatts }.filter(Double::isFinite).average()
+                .takeIf(Double::isFinite)?.let {
+                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                        .add(WorkoutMetricObservation(activity, source, "Power (W)", date, session.startTime.toEpochMilli(), it))
+                }
+            speedRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                .flatMap { it.samples }.map { it.speed.inMetersPerSecond }.filter(Double::isFinite).average()
+                .takeIf(Double::isFinite)?.let {
+                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                        .add(WorkoutMetricObservation(activity, source, "Speed (m/s)", date, session.startTime.toEpochMilli(), it))
+                }
+            if (session.exerciseType in setOf(
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
+                )
+            ) {
+                cadenceRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                    .flatMap { it.samples }.map { it.revolutionsPerMinute }.filter(Double::isFinite).average()
+                    .takeIf(Double::isFinite)?.let {
+                        workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                            .add(WorkoutMetricObservation(activity, source, "Cadence (rpm)", date, session.startTime.toEpochMilli(), it))
+                    }
+            }
+            if (session.exerciseType in setOf(
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+                )
+            ) {
+                runningCadenceRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                    .flatMap { it.samples }.map { it.rate }.filter(Double::isFinite).average()
+                    .takeIf(Double::isFinite)?.let {
+                        workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                            .add(WorkoutMetricObservation(activity, source, "Running cadence (steps/min)", date, session.startTime.toEpochMilli(), it))
+                    }
             }
         }
         val metrics = buildSet {
             if (HealthPermission.getReadPermission(StepsRecord::class) in granted) add(StepsRecord.COUNT_TOTAL)
+            if (HealthPermission.getReadPermission(DistanceRecord::class) in granted) add(DistanceRecord.DISTANCE_TOTAL)
+            if (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+            if (HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted) add(TotalCaloriesBurnedRecord.ENERGY_TOTAL)
+            if (HealthPermission.getReadPermission(ElevationGainedRecord::class) in granted) add(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)
+            if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) add(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)
             if (HealthPermission.getReadPermission(FloorsClimbedRecord::class) in granted) add(FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL)
             if (activityIntensitySupported && HealthPermission.getReadPermission(ActivityIntensityRecord::class) in granted) {
                 add(ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL)
@@ -102,7 +211,7 @@ internal suspend fun loadHealthJournalWeek(
         }
         dates.forEach { date ->
             val slices = journalTimeSlices(date, zone)
-            if (metrics.isNotEmpty()) journalReadOrNull {
+            if (metrics.isNotEmpty()) journalReadOrNull(strictReads) {
                 client.aggregateGroupByDuration(
                     AggregateGroupByDurationRequest(
                         metrics,
@@ -112,6 +221,11 @@ internal suspend fun loadHealthJournalWeek(
                 ).forEach groups@{ group ->
                     val slice = slices.firstOrNull { group.startTime >= it.first && group.startTime < it.second } ?: return@groups
                     group.result[StepsRecord.COUNT_TOTAL]?.let { activitySamples.getOrPut(date to "steps") { mutableMapOf() }[slice.first] = it.toDouble() }
+                    group.result[DistanceRecord.DISTANCE_TOTAL]?.let { activitySamples.getOrPut(date to "distance") { mutableMapOf() }[slice.first] = it.inKilometers }
+                    group.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.let { activitySamples.getOrPut(date to "activeCalories") { mutableMapOf() }[slice.first] = it.inKilocalories }
+                    group.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.let { activitySamples.getOrPut(date to "totalCalories") { mutableMapOf() }[slice.first] = it.inKilocalories }
+                    group.result[ElevationGainedRecord.ELEVATION_GAINED_TOTAL]?.let { activitySamples.getOrPut(date to "elevation") { mutableMapOf() }[slice.first] = it.inMeters }
+                    group.result[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]?.let { activitySamples.getOrPut(date to "exercise") { mutableMapOf() }[slice.first] = it.toMinutes().toDouble() }
                     group.result[FloorsClimbedRecord.FLOORS_CLIMBED_TOTAL]?.let { activitySamples.getOrPut(date to "floors") { mutableMapOf() }[slice.first] = it }
                     group.result[ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL]?.let { activitySamples.getOrPut(date to "intensity") { mutableMapOf() }[slice.first] = it.toDouble() }
                 }
@@ -128,11 +242,21 @@ internal suspend fun loadHealthJournalWeek(
                 val formatted = if (precision == 0) total.toLong().toString() else "%.${precision}f".format(total)
                 add(date, JournalLine("$label: $formatted$unit", HealthCategory.Activity, when (key) {
                     "steps" -> "Steps today"
+                    "distance" -> "Distance"
+                    "activeCalories" -> "Active calories"
+                    "totalCalories" -> "Total calories"
+                    "elevation" -> "Elevation gained"
+                    "exercise" -> "Exercise"
                     "floors" -> "Floors climbed"
                     else -> "Activity intensity"
                 }, sparkline))
             }
             addActivityMetric("steps", "Steps", "")
+            addActivityMetric("distance", "Distance", " km", 1)
+            addActivityMetric("activeCalories", "Active calories", " kcal")
+            addActivityMetric("totalCalories", "Total calories", " kcal")
+            addActivityMetric("elevation", "Elevation gained", " m", 1)
+            addActivityMetric("exercise", "Exercise", " min")
             addActivityMetric("floors", "Floors climbed", "", 1)
             addActivityMetric("intensity", "Activity intensity", " min")
         }
@@ -141,26 +265,83 @@ internal suspend fun loadHealthJournalWeek(
             RespiratoryRateRecord::class to HealthPermission.getReadPermission(RespiratoryRateRecord::class),
             OxygenSaturationRecord::class to HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         )
-        if (vitalPermissions[0].second in granted) journalReadOrNull {
+        if (vitalPermissions[0].second in granted) journalReadOrNull(strictReads) {
             reader.read(HeartRateRecord::class, range).forEach { record -> record.samples.forEach { sample ->
                 addVital(sample.time, "Heart rate", sample.beatsPerMinute.toDouble())
             } }
         }
-        if (vitalPermissions[1].second in granted) journalReadOrNull {
+        if (vitalPermissions[1].second in granted) journalReadOrNull(strictReads) {
             reader.read(RespiratoryRateRecord::class, range).forEach { record ->
                 addVital(record.time, "Respiratory rate", record.rate)
             }
         }
-        if (vitalPermissions[2].second in granted) journalReadOrNull {
+        if (vitalPermissions[2].second in granted) journalReadOrNull(strictReads) {
             reader.read(OxygenSaturationRecord::class, range).forEach { record ->
                 addVital(record.time, "Oxygen saturation", record.percentage.value)
             }
         }
+        val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+        if (restingPermission in granted) journalReadOrNull(strictReads) {
+            reader.read(RestingHeartRateRecord::class, range).forEach {
+                addMeasurement(it.time, "Resting heart rate", HealthCategory.Vitals, "${it.beatsPerMinute} bpm", it.metadata.dataOrigin.packageName)
+            }
+        }
+        val bloodPressurePermission = HealthPermission.getReadPermission(BloodPressureRecord::class)
+        if (bloodPressurePermission in granted) journalReadOrNull(strictReads) {
+            reader.read(BloodPressureRecord::class, range).forEach { record ->
+                val systolic = record.systolic.inMillimetersOfMercury
+                val diastolic = record.diastolic.inMillimetersOfMercury
+                addMeasurement(record.time, "Blood pressure", HealthCategory.Vitals, "${systolic.toInt()}/${diastolic.toInt()} mmHg", record.metadata.dataOrigin.packageName)
+                addMeasurement(record.time, "Pulse pressure", HealthCategory.Vitals, "${(systolic - diastolic).toInt()} mmHg", record.metadata.dataOrigin.packageName)
+            }
+        }
+        val glucosePermission = HealthPermission.getReadPermission(BloodGlucoseRecord::class)
+        if (glucosePermission in granted) journalReadOrNull(strictReads) {
+            reader.read(BloodGlucoseRecord::class, range).forEach {
+                addMeasurement(it.time, "Blood glucose", HealthCategory.Vitals, "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L", it.metadata.dataOrigin.packageName)
+            }
+        }
+        val temperaturePermission = HealthPermission.getReadPermission(BodyTemperatureRecord::class)
+        if (temperaturePermission in granted) journalReadOrNull(strictReads) {
+            reader.read(BodyTemperatureRecord::class, range).forEach {
+                addMeasurement(it.time, "Body temperature", HealthCategory.Vitals, "${"%.1f".format(it.temperature.inCelsius)} °C", it.metadata.dataOrigin.packageName)
+            }
+        }
         val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
-        if (hrvPermission in granted) journalReadOrNull {
+        if (hrvPermission in granted) journalReadOrNull(strictReads) {
             reader.read(HeartRateVariabilityRmssdRecord::class, range).forEach { record ->
                 addVital(record.time, "HRV", record.heartRateVariabilityMillis)
             }
+        }
+        suspend fun <T : androidx.health.connect.client.records.Record> readBody(
+            permission: String,
+            type: kotlin.reflect.KClass<T>,
+            addRecord: (T) -> Unit,
+        ) {
+            if (permission in granted) journalReadOrNull(strictReads) {
+                reader.read(type, range).forEach(addRecord)
+            }
+        }
+        readBody(HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class) {
+            addMeasurement(it.time, "Weight", HealthCategory.Body, "${"%.1f".format(it.weight.inKilograms)} kg", it.metadata.dataOrigin.packageName, it.weight.inKilograms)
+        }
+        readBody(HealthPermission.getReadPermission(HeightRecord::class), HeightRecord::class) {
+            addMeasurement(it.time, "Height", HealthCategory.Body, "${"%.0f".format(it.height.inMeters * 100)} cm", it.metadata.dataOrigin.packageName, it.height.inMeters * 100)
+        }
+        readBody(HealthPermission.getReadPermission(BodyFatRecord::class), BodyFatRecord::class) {
+            addMeasurement(it.time, "Body fat", HealthCategory.Body, "${"%.1f".format(it.percentage.value)}%", it.metadata.dataOrigin.packageName, it.percentage.value)
+        }
+        readBody(HealthPermission.getReadPermission(LeanBodyMassRecord::class), LeanBodyMassRecord::class) {
+            addMeasurement(it.time, "Lean body mass", HealthCategory.Body, "${"%.1f".format(it.mass.inKilograms)} kg", it.metadata.dataOrigin.packageName, it.mass.inKilograms)
+        }
+        readBody(HealthPermission.getReadPermission(BoneMassRecord::class), BoneMassRecord::class) {
+            addMeasurement(it.time, "Bone mass", HealthCategory.Body, "${"%.1f".format(it.mass.inKilograms)} kg", it.metadata.dataOrigin.packageName, it.mass.inKilograms)
+        }
+        readBody(HealthPermission.getReadPermission(BodyWaterMassRecord::class), BodyWaterMassRecord::class) {
+            addMeasurement(it.time, "Body water mass", HealthCategory.Body, "${"%.1f".format(it.mass.inKilograms)} kg", it.metadata.dataOrigin.packageName, it.mass.inKilograms)
+        }
+        readBody(HealthPermission.getReadPermission(BasalMetabolicRateRecord::class), BasalMetabolicRateRecord::class) {
+            addMeasurement(it.time, "Basal metabolic rate", HealthCategory.Body, "${it.basalMetabolicRate.inKilocaloriesPerDay.toInt()} kcal/day", it.metadata.dataOrigin.packageName, it.basalMetabolicRate.inKilocaloriesPerDay)
         }
     }
     vitalSamples.forEach { (key, values) ->
@@ -240,5 +421,7 @@ internal suspend fun loadHealthJournalWeek(
             }
         }
     }
-    return dates.map { date -> JournalDay(date, content.getValue(date)) }
+    return dates.map { date -> JournalDay(
+        date, content.getValue(date), sleepMinutesByDate[date], workoutMetricsByDate[date].orEmpty(), bodyMetricsByDate[date].orEmpty(),
+    ) }
 }

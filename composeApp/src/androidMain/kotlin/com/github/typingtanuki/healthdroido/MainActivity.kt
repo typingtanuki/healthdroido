@@ -34,6 +34,7 @@ import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
@@ -43,15 +44,22 @@ import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.HeightRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.MindfulnessSessionRecord
+import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
+import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.request.AggregateGroupByDurationRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -104,6 +112,7 @@ class MainActivity : ComponentActivity() {
                 HealthPermission.getReadPermission(OxygenSaturationRecord::class),
                 HealthPermission.getReadPermission(RespiratoryRateRecord::class),
                 HealthPermission.getReadPermission(BodyTemperatureRecord::class),
+                HealthPermission.getReadPermission(Vo2MaxRecord::class),
             ),
             HealthCategory.Body to setOf(
                 HealthPermission.getReadPermission(WeightRecord::class),
@@ -119,6 +128,7 @@ class MainActivity : ComponentActivity() {
     }
     private var widgets = emptyMap<HealthCategory, List<HealthWidget>>()
     private var wellnessWidgets = emptyList<HealthWidget>()
+    private var healthConnectWellnessWidgets = emptyList<HealthWidget>()
     private var screenTimeSleepWidget by mutableStateOf(HealthWidget(
         "Screen time + sleep · exploratory",
         null,
@@ -161,10 +171,23 @@ class MainActivity : ComponentActivity() {
     private var historyAccessGranted = false
     private var activityIntensityFeatureAvailable = false
     private var activityIntensityPermissionGranted = false
+    private var workoutPowerPermissionGranted = false
+    private var workoutSpeedPermissionGranted = false
+    private var runningCadencePermissionGranted = false
+    private var hydrationPermissionGranted = false
+    private var nutritionPermissionGranted = false
+    private var mindfulnessPermissionGranted = false
+    private var mindfulnessFeatureAvailable = false
     private var stepTargetBackgroundReadAvailable by mutableStateOf(false)
     private var stepTargetStepPermissionGranted by mutableStateOf(false)
     private var stepTargetBackgroundPermissionGranted by mutableStateOf(false)
     private var stepTargetNotificationsEnabled by mutableStateOf(false)
+    private val workoutPowerReadPermission by lazy { HealthPermission.getReadPermission(PowerRecord::class) }
+    private val workoutSpeedReadPermission by lazy { HealthPermission.getReadPermission(SpeedRecord::class) }
+    private val runningCadenceReadPermission by lazy { HealthPermission.getReadPermission(StepsCadenceRecord::class) }
+    private val hydrationReadPermission by lazy { HealthPermission.getReadPermission(HydrationRecord::class) }
+    private val nutritionReadPermission by lazy { HealthPermission.getReadPermission(NutritionRecord::class) }
+    private val mindfulnessReadPermission by lazy { HealthPermission.getReadPermission(MindfulnessSessionRecord::class) }
     private val activityIntensityReadPermission by lazy {
         HealthPermission.getReadPermission(ActivityIntensityRecord::class)
     }
@@ -471,7 +494,7 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         setContent {
             App(
-                widgets = widgets + (HealthCategory.Wellness to (wellnessWidgets + screenTimeSleepWidget)) +
+                widgets = widgets + (HealthCategory.Wellness to (wellnessWidgets + healthConnectWellnessWidgets + screenTimeSleepWidget)) +
                     (HealthCategory.Weather to (WeatherContextStore.widgets(this) + weatherSleepWidget)),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
@@ -601,17 +624,26 @@ class MainActivity : ComponentActivity() {
                 dailyContextEntries = dailyContextEntries,
                 onSaveDailyContext = { entry ->
                     DailyContextStore.save(this, entry).also { saved ->
-                        if (saved) dailyContextEntries = DailyContextStore.entries(this)
+                        if (saved) {
+                            dailyContextEntries = DailyContextStore.entries(this)
+                            requestRefreshData(force = true)
+                        }
                     }
                 },
                 onDeleteDailyContext = { date ->
                     DailyContextStore.delete(this, date).also { deleted ->
-                        if (deleted) dailyContextEntries = DailyContextStore.entries(this)
+                        if (deleted) {
+                            dailyContextEntries = DailyContextStore.entries(this)
+                            requestRefreshData(force = true)
+                        }
                     }
                 },
                 onClearDailyContext = {
                     DailyContextStore.clear(this).also { cleared ->
-                        if (cleared) dailyContextEntries = emptyMap()
+                        if (cleared) {
+                            dailyContextEntries = emptyMap()
+                            requestRefreshData(force = true)
+                        }
                     }
                 },
                 journalWeekStart = selectedJournalWeekStart,
@@ -640,6 +672,25 @@ class MainActivity : ComponentActivity() {
                 onRequestActivityIntensityPermission = {
                     permissionRequest.launch(setOf(activityIntensityReadPermission))
                 },
+                workoutPowerPermissionGranted = workoutPowerPermissionGranted,
+                onRequestWorkoutPowerPermission = {
+                    permissionRequest.launch(setOf(workoutPowerReadPermission))
+                },
+                workoutSpeedPermissionGranted = workoutSpeedPermissionGranted,
+                runningCadencePermissionGranted = runningCadencePermissionGranted,
+                onRequestWorkoutSeriesPermissions = {
+                    permissionRequest.launch(buildSet {
+                        if (!workoutSpeedPermissionGranted) add(workoutSpeedReadPermission)
+                        if (!runningCadencePermissionGranted) add(runningCadenceReadPermission)
+                    })
+                },
+                hydrationPermissionGranted = hydrationPermissionGranted,
+                nutritionPermissionGranted = nutritionPermissionGranted,
+                mindfulnessPermissionGranted = mindfulnessPermissionGranted,
+                mindfulnessFeatureAvailable = mindfulnessFeatureAvailable,
+                onRequestHydrationPermission = { permissionRequest.launch(setOf(hydrationReadPermission)) },
+                onRequestNutritionPermission = { permissionRequest.launch(setOf(nutritionReadPermission)) },
+                onRequestMindfulnessPermission = { permissionRequest.launch(setOf(mindfulnessReadPermission)) },
                 stepTargetSettingsAvailable = true,
                 widgetVisibilitySettingsAvailable = true,
                 permissionSettingsAvailable = true,
@@ -885,6 +936,14 @@ class MainActivity : ComponentActivity() {
             HealthConnectFeatures.FEATURE_ACTIVITY_INTENSITY,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         activityIntensityPermissionGranted = activityIntensityReadPermission in granted
+        workoutPowerPermissionGranted = workoutPowerReadPermission in granted
+        workoutSpeedPermissionGranted = workoutSpeedReadPermission in granted
+        runningCadencePermissionGranted = runningCadenceReadPermission in granted
+        hydrationPermissionGranted = hydrationReadPermission in granted
+        nutritionPermissionGranted = nutritionReadPermission in granted
+        mindfulnessPermissionGranted = mindfulnessReadPermission in granted
+        mindfulnessFeatureAvailable = client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_MINDFULNESS_SESSION) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         stepTargetBackgroundReadAvailable = client.features.getFeatureStatus(
             HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
@@ -897,7 +956,14 @@ class MainActivity : ComponentActivity() {
                 stepTargetBackgroundPermissionGranted && StepTargetNotificationWorker.notificationsAllowed(this),
         )
         val zone = ZoneId.systemDefault()
+        syncHealthHistory(granted, zone)
+        val healthHistory = withContext(Dispatchers.IO) {
+            runCatching {
+                HealthHistoryCache(this@MainActivity).use { it.read(LocalDate.now(zone).minusDays(364), LocalDate.now(zone)) }
+            }.onFailure { Log.w("HealthHistoryCache", "Couldn't read cached health history", it) }.getOrDefault(emptyList())
+        }
         val timeFormat = DateTimeFormatter.ofPattern("M/d HH:mm")
+        healthConnectWellnessWidgets = loggedHealthConnectWidgets(granted, zone)
         val bmrPermission = HealthPermission.getReadPermission(BasalMetabolicRateRecord::class)
         val bmrTarget = if (bmrPermission in granted) {
             latest(BasalMetabolicRateRecord::class) { it.time }
@@ -983,6 +1049,12 @@ class MainActivity : ComponentActivity() {
                 recentWorkoutsWidget(granted, zone, timeFormat),
                 weeklyWorkoutsWidget(granted, zone),
                 activityIntensityWidget(granted),
+                workoutPerformanceWidget(
+                    healthHistory,
+                    workoutPowerPermissionGranted,
+                    workoutSpeedPermissionGranted,
+                    runningCadencePermissionGranted,
+                ),
             ),
             HealthCategory.Sleep to listOf(
                 sleepWidget(granted, zone, timeFormat, historyDays),
@@ -990,6 +1062,8 @@ class MainActivity : ComponentActivity() {
                 sleepBaselineWidget(granted, zone),
                 sleepTimingWidget(granted, zone),
                 activitySleepContextWidget(granted, zone),
+                sleepVitalAssociationWidget(granted, zone),
+                workoutSleepAssociationWidget(granted, zone),
             ),
             HealthCategory.Vitals to listOf(
                 widget("Heart rate", HealthPermission.getReadPermission(HeartRateRecord::class), HeartRateRecord::class, { it.samples.maxByOrNull { sample -> sample.time }?.time ?: it.endTime }, history = { hourlyHeartRate() }, historyLabel = "Average bpm per hour") {
@@ -1007,6 +1081,20 @@ class MainActivity : ComponentActivity() {
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
+                },
+                widget(
+                    "VO₂ max",
+                    HealthPermission.getReadPermission(Vo2MaxRecord::class),
+                    Vo2MaxRecord::class,
+                    { it.time },
+                    history = { vo2MaxHistory(zone) },
+                    historyLabel = "Daily VO₂ max range · mL/kg/min",
+                    historySourcesAvailable = true,
+                    compareSources = false,
+                ) { "${"%.1f".format(it.vo2MillilitersPerMinuteKilogram)} mL/kg/min" }.let { widget ->
+                    if (HealthPermission.getReadPermission(Vo2MaxRecord::class) in granted && !historyAccessGranted) {
+                        widget.copy(supportingText = "${widget.supportingText.orEmpty()} · Older history access may be needed for the full 90-day chart.")
+                    } else widget
                 },
                 personalBaselineWidget("HRV baseline", HeartRateVariabilityRmssdRecord::class, granted, zone) {
                     it.time to it.heartRateVariabilityMillis
@@ -1085,11 +1173,17 @@ class MainActivity : ComponentActivity() {
                 widget("Basal metabolic rate", HealthPermission.getReadPermission(BasalMetabolicRateRecord::class), BasalMetabolicRateRecord::class, { it.time }, conversionNote = "converted to kcal/day; truncated to an integer") {
                     "${it.basalMetabolicRate.inKilocaloriesPerDay.toInt()} kcal/day"
                 },
-            ) + bodyDerivedWidgets(granted),
+            ) + bodyDerivedWidgets(granted) + listOf(
+                bodyMetricTrendWidget(healthHistory, "Body fat", "Body fat · 90d", "%", 1, HealthPermission.getReadPermission(BodyFatRecord::class) in granted),
+                bodyMetricTrendWidget(healthHistory, "Lean body mass", "Lean mass · 90d", "kg", 1, HealthPermission.getReadPermission(LeanBodyMassRecord::class) in granted),
+            ),
         ) + (HealthCategory.Wellness to wellnessWidgets)
+        val contextSleep = contextSleepWidget(healthHistory, dailyContextEntries)
         weatherSleepWidget = weatherSleepAssociationWidget(granted, zone)
         screenTimeSleepWidget = screenTimeSleepComparisonWidget(granted, zone)
         widgets = loadedWidgets + (
+            HealthCategory.Sleep to loadedWidgets[HealthCategory.Sleep].orEmpty() + contextSleep
+        ) + (
             HealthCategory.Vitals to listOf(personalTrendSummaryWidget(loadedWidgets)) + loadedWidgets[HealthCategory.Vitals].orEmpty()
         )
         withContext(Dispatchers.IO) { DashboardWidgetCache.write(this@MainActivity, widgets, sleepDays, historyDays) }
@@ -1108,6 +1202,101 @@ class MainActivity : ComponentActivity() {
                 if (generation == journalLoadGeneration) journalLoading = false
             }
         }
+    }
+
+    private suspend fun syncHealthHistory(granted: Set<String>, zone: ZoneId) {
+        val today = LocalDate.now(zone)
+        val titlesByPermission = listOf(
+            HealthPermission.getReadPermission(StepsRecord::class) to setOf("Steps today"),
+            HealthPermission.getReadPermission(DistanceRecord::class) to setOf("Distance"),
+            HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) to setOf("Active calories"),
+            HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) to setOf("Total calories"),
+            HealthPermission.getReadPermission(ElevationGainedRecord::class) to setOf("Elevation gained"),
+            HealthPermission.getReadPermission(ExerciseSessionRecord::class) to setOf("Exercise", "Cycling cadence"),
+            HealthPermission.getReadPermission(PowerRecord::class) to setOf("Workout power"),
+            HealthPermission.getReadPermission(SpeedRecord::class) to setOf("Workout speed"),
+            HealthPermission.getReadPermission(StepsCadenceRecord::class) to setOf("Running cadence"),
+            HealthPermission.getReadPermission(FloorsClimbedRecord::class) to setOf("Floors climbed"),
+            HealthPermission.getReadPermission(ActivityIntensityRecord::class) to setOf("Activity intensity"),
+            HealthPermission.getReadPermission(SleepSessionRecord::class) to setOf("Last sleep"),
+            HealthPermission.getReadPermission(HeartRateRecord::class) to setOf("Heart rate"),
+            HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) to setOf("Heart-rate variability"),
+            HealthPermission.getReadPermission(RestingHeartRateRecord::class) to setOf("Resting heart rate"),
+            HealthPermission.getReadPermission(BloodPressureRecord::class) to setOf("Blood pressure", "Pulse pressure"),
+            HealthPermission.getReadPermission(BloodGlucoseRecord::class) to setOf("Blood glucose"),
+            HealthPermission.getReadPermission(OxygenSaturationRecord::class) to setOf("Oxygen saturation"),
+            HealthPermission.getReadPermission(RespiratoryRateRecord::class) to setOf("Respiratory rate"),
+            HealthPermission.getReadPermission(BodyTemperatureRecord::class) to setOf("Body temperature"),
+            HealthPermission.getReadPermission(WeightRecord::class) to setOf("Weight"),
+            HealthPermission.getReadPermission(HeightRecord::class) to setOf("Height"),
+            HealthPermission.getReadPermission(BodyFatRecord::class) to setOf("Body fat"),
+            HealthPermission.getReadPermission(LeanBodyMassRecord::class) to setOf("Lean body mass"),
+            HealthPermission.getReadPermission(BoneMassRecord::class) to setOf("Bone mass"),
+            HealthPermission.getReadPermission(BodyWaterMassRecord::class) to setOf("Body water mass"),
+            HealthPermission.getReadPermission(BasalMetabolicRateRecord::class) to setOf("Basal metabolic rate"),
+        )
+        val settings = getSharedPreferences("health_history_sync", MODE_PRIVATE)
+        val titles = titlesByPermission.filter { (permission, metricTitles) ->
+            permission in granted && ("Activity intensity" !in metricTitles || activityIntensityFeatureAvailable) &&
+                metricTitles.any { settings.getString(it, null) != today.toString() }
+        }.flatMap { it.second }.toSet()
+        try {
+            withContext(Dispatchers.IO) { HealthHistoryCache(this@MainActivity).use { it.prune(today) } }
+            if (titles.isEmpty()) return
+            val days = loadJournalWeek(
+                granted,
+                journalWeekStart(today),
+                strictReads = true,
+                requestedDates = listOf(today.minusDays(1), today),
+            )
+            withContext(Dispatchers.IO) {
+                HealthHistoryCache(this@MainActivity).use { it.replace(days, today, titles) }
+            }
+            settings.edit().apply { titles.forEach { putString(it, today.toString()) } }.apply()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("HealthHistoryCache", "Daily health-history sync failed; cached data was kept", error)
+        }
+    }
+
+    private fun contextSleepWidget(
+        history: List<JournalDay>,
+        contexts: Map<LocalDate, DailyContextEntry>,
+    ): HealthWidget {
+        val sleep = history.mapNotNull { day -> day.sleepMinutes?.let { day.date to it / 60.0 } }.toMap()
+        val factors = listOf(
+            "Illness" to { entry: DailyContextEntry -> entry.illness },
+            "Stress" to { entry: DailyContextEntry -> entry.stress },
+            "Caffeine" to { entry: DailyContextEntry -> entry.caffeine },
+            "Alcohol" to { entry: DailyContextEntry -> entry.alcohol },
+            "Unusual routine" to { entry: DailyContextEntry -> entry.unusualRoutine },
+        )
+        val comparisons = factors.mapNotNull { (name, answer) ->
+            compareContextAndSleep(contexts, sleep, answer)?.let { result ->
+                fun dates(group: ContextSleepGroup) = group.dates.take(5)
+                    .joinToString(", ") { it.format(DateTimeFormatter.ofPattern("MMM d")) } +
+                    if (group.nights > 5) ", …" else ""
+                WellnessBarItem(
+                    name,
+                    "Yes ${"%.1f".format(result.yes.meanSleepHours)} h (n=${result.yes.nights}; ${dates(result.yes)}) · No ${"%.1f".format(result.no.meanSleepHours)} h (n=${result.no.nights}; ${dates(result.no)})",
+                    0f,
+                )
+            }
+        }
+        val pairedDates = contexts.keys.count { it in sleep }
+        val dateRange = history.map { it.date }.let { dates ->
+            if (dates.isEmpty()) "no cached dates" else "${dates.minOrNull()}–${dates.maxOrNull()}"
+        }
+        return HealthWidget(
+            "Daily context + sleep · exploratory",
+            if (comparisons.isEmpty()) "Not enough paired data" else "${comparisons.size} comparisons",
+            "$pairedDates context/sleep dates · $dateRange. Each comparison needs at least 5 nights per answer; details list up to 5 example dates per group, with older dates browsable in Journal. User-entered context; descriptive only, no cause inferred.",
+            hasPermission = true,
+            source = "On-device Health Connect cache + journal context",
+            barItems = comparisons,
+            hasData = comparisons.isNotEmpty(),
+        )
     }
 
     private fun refreshNextAlarmClock() {
@@ -1172,6 +1361,8 @@ class MainActivity : ComponentActivity() {
         granted: Set<String>,
         weekStart: LocalDate,
         includePreviousDate: Boolean = false,
+        strictReads: Boolean = false,
+        requestedDates: List<LocalDate>? = null,
     ): List<JournalDay> {
         val client = healthClient
         val reader = object : JournalRecordReader {
@@ -1189,7 +1380,142 @@ class MainActivity : ComponentActivity() {
             activityIntensityFeatureAvailable,
             reader,
             includePreviousDate,
+            strictReads,
+            requestedDates,
         )
+    }
+
+    private suspend fun loggedHealthConnectWidgets(granted: Set<String>, zone: ZoneId): List<HealthWidget> {
+        val today = LocalDate.now(zone)
+        val firstDate = today.minusDays(7)
+        val range = TimeRangeFilter.between(firstDate.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant())
+        val client = healthClient ?: return emptyList()
+        val hydrationPermission = HealthPermission.getReadPermission(HydrationRecord::class)
+        val nutritionPermission = HealthPermission.getReadPermission(NutritionRecord::class)
+        val mindfulnessPermission = HealthPermission.getReadPermission(MindfulnessSessionRecord::class)
+
+        val hydrationTitle = "Hydration logged · 7d"
+        val hydration = if (hydrationPermission !in granted) {
+            HealthWidget(hydrationTitle, null, "Optional read access is not allowed. Enable it in Settings → Permissions.", false)
+        } else {
+            val records = readOptionalHealthRecords(client, HydrationRecord::class, range, "hydration")
+            if (records == null) {
+                HealthWidget(hydrationTitle, null, "Couldn't read hydration records. Try again later; provider support may vary.", true, hasData = false)
+            } else {
+                val totals = records.distinctBy { it.metadata.id }
+                    .filter { it.endTime.atZone(zone).toLocalDate().let { date -> date >= firstDate && date < today } && it.volume.inLiters.isFinite() && it.volume.inLiters > 0.0 }
+                    .groupBy { it.endTime.atZone(zone).toLocalDate() to it.metadata.dataOrigin.packageName }
+                    .mapValues { (_, sourceRecords) -> sourceRecords.sumOf { it.volume.inLiters } }
+                val dates = totals.keys.map { it.first }.distinct()
+                val items = totals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, liters) ->
+                    WellnessBarItem(key.first.format(DateTimeFormatter.ofPattern("M/d")), "${"%.2f".format(liters)} L logged · ${sourceLabel(key.second)}", 0f)
+                }
+                HealthWidget(
+                    hydrationTitle,
+                    if (dates.isEmpty()) null else "${dates.size}/7 dates logged",
+                    if (dates.isEmpty()) "No positive hydration amounts returned in the last 7 complete local dates. Missing logs are unknown, not zero."
+                    else "Logged amounts only · ${dates.size}/7 dates · rows stay separate by source; entries may be incomplete.",
+                    true,
+                    source = "Health Connect hydration records; sources kept separate",
+                    barItems = items,
+                    hasData = dates.isNotEmpty(),
+                )
+            }
+        }
+
+        val nutritionTitle = "Nutrition logged · 7d"
+        val nutrition = if (nutritionPermission !in granted) {
+            HealthWidget(nutritionTitle, null, "Optional read access is not allowed. Enable it in Settings → Permissions.", false)
+        } else {
+            val nutritionRecords = readOptionalHealthRecords(client, NutritionRecord::class, range, "nutrition")
+            if (nutritionRecords == null) {
+                HealthWidget(nutritionTitle, null, "Couldn't read nutrition records. Try again later; provider support may vary.", true, hasData = false)
+            } else {
+                val records = nutritionRecords.distinctBy { it.metadata.id }
+                val groups = records.groupBy { it.metadata.dataOrigin.packageName }
+                val rows = mutableListOf<Triple<LocalDate, String, WellnessBarItem>>()
+                val loggedDates = mutableSetOf<LocalDate>()
+                val energyDates = mutableSetOf<LocalDate>()
+                val proteinDates = mutableSetOf<LocalDate>()
+                val caffeineDates = mutableSetOf<LocalDate>()
+                groups.forEach { (source, sourceRecords) ->
+                    fun totals(value: (NutritionRecord) -> Double) = sumLoggedDailyAmounts(
+                        firstDate,
+                        7,
+                        sourceRecords.mapNotNull { record ->
+                            value(record).takeIf { it.isFinite() && it > 0.0 }?.let {
+                                LoggedDailyAmount(record.endTime.atZone(zone).toLocalDate(), it)
+                            }
+                        },
+                    )
+                    val energy = totals { it.energy?.inKilocalories ?: Double.NaN }
+                    val protein = totals { it.protein?.inGrams ?: Double.NaN }
+                    val caffeine = totals { it.caffeine?.inGrams?.times(1000.0) ?: Double.NaN }
+                    energyDates += energy.keys
+                    proteinDates += protein.keys
+                    caffeineDates += caffeine.keys
+                    (energy.keys + protein.keys + caffeine.keys).distinct().sorted().forEach { date ->
+                        val amounts = listOfNotNull(
+                            energy[date]?.let { "${it.roundToInt()} kcal logged" },
+                            protein[date]?.let { "${"%.1f".format(it)} g protein" },
+                            caffeine[date]?.let { "${it.roundToInt()} mg caffeine logged" },
+                        )
+                        if (amounts.isNotEmpty()) {
+                            loggedDates += date
+                            rows += Triple(
+                                date,
+                                source,
+                                WellnessBarItem(date.format(DateTimeFormatter.ofPattern("M/d")), "${amounts.joinToString(" · ")} · ${sourceLabel(source)}", 0f),
+                            )
+                        }
+                    }
+                }
+                HealthWidget(
+                    nutritionTitle,
+                    if (loggedDates.isEmpty()) null else "${loggedDates.size}/7 dates with values",
+                    if (loggedDates.isEmpty()) "No positive energy, protein, or caffeine amounts returned in the last 7 complete local dates. Missing logs are unknown, not zero."
+                    else "Logged-value coverage · energy ${energyDates.size}/7 dates · protein ${proteinDates.size}/7 · caffeine ${caffeineDates.size}/7. Food logs may be incomplete; source rows stay separate and are not intake targets.",
+                    true,
+                    source = "Health Connect nutrition records; sources kept separate",
+                    barItems = rows.sortedWith(compareBy({ it.first }, { it.second })).map { it.third },
+                    hasData = loggedDates.isNotEmpty(),
+                )
+            }
+        }
+
+        val mindfulnessTitle = "Mindfulness sessions · 7d"
+        val mindfulness = when {
+            !mindfulnessFeatureAvailable -> HealthWidget(mindfulnessTitle, null, "Mindfulness sessions are not supported by this Health Connect provider.", true, hasData = false)
+            mindfulnessPermission !in granted -> HealthWidget(mindfulnessTitle, null, "Optional read access is not allowed. Enable it in Settings → Permissions.", false)
+            else -> {
+                val records = readOptionalHealthRecords(client, MindfulnessSessionRecord::class, range, "mindfulness")
+                if (records == null) {
+                    HealthWidget(mindfulnessTitle, null, "Couldn't read mindfulness sessions. Try again later.", true, hasData = false)
+                } else {
+                    val totals = records.distinctBy { it.metadata.id }
+                        .filter { it.startTime.atZone(zone).toLocalDate() >= firstDate && it.startTime.atZone(zone).toLocalDate() < today }
+                        .groupBy { it.startTime.atZone(zone).toLocalDate() to it.metadata.dataOrigin.packageName }
+                        .mapValues { (_, sourceRecords) ->
+                            sumNonOverlappingDurations(sourceRecords.map { it.startTime to it.endTime }).toMinutes()
+                        }.filterValues { it > 0 }
+                    val dates = totals.keys.map { it.first }.distinct()
+                    val items = totals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, minutes) ->
+                        WellnessBarItem(key.first.format(DateTimeFormatter.ofPattern("M/d")), "${minutes / 60}h ${minutes % 60}m · ${sourceLabel(key.second)}", 0f)
+                    }
+                    HealthWidget(
+                        mindfulnessTitle,
+                        if (dates.isEmpty()) null else "${dates.size}/7 dates logged",
+                        if (dates.isEmpty()) "No mindfulness sessions returned in the last 7 complete local dates. Missing logs are unknown, not zero."
+                        else "Recorded session duration only · ${dates.size}/7 dates · overlaps are counted once per source; sources stay separate.",
+                        true,
+                        source = "Health Connect mindfulness sessions; sources kept separate",
+                        barItems = items,
+                        hasData = dates.isNotEmpty(),
+                    )
+                }
+            }
+        }
+        return listOf(hydration, nutrition, mindfulness)
     }
 
     private suspend fun screenTimeSleepComparisonWidget(
@@ -1315,6 +1641,41 @@ class MainActivity : ComponentActivity() {
             source = "Existing Health Connect summaries",
             barItems = rows,
             hasData = true,
+        )
+    }
+
+    private fun workoutPerformanceWidget(
+        history: List<JournalDay>,
+        powerEnabled: Boolean,
+        speedEnabled: Boolean,
+        runningCadenceEnabled: Boolean,
+    ): HealthWidget {
+        val title = "Workout power, speed + cadence"
+        val firstDate = LocalDate.now().minusDays(89)
+        val observations = history.flatMap { it.workoutMetrics }.filter { it.date >= firstDate }
+        val comparisons = compareWorkoutMetrics(observations)
+        val items = comparisons.map { comparison ->
+            val unit = when {
+                comparison.metric.startsWith("Power") -> "W"
+                comparison.metric.startsWith("Speed") -> "m/s"
+                comparison.metric.startsWith("Running cadence") -> "steps/min"
+                else -> "rpm"
+            }
+            val precision = if (comparison.metric.startsWith("Speed")) 1 else 0
+            WellnessBarItem(
+                "${comparison.activity} · ${comparison.metric.substringBefore(" (")}",
+                "${"%.${precision}f".format(comparison.value)} $unit vs ${"%.${precision}f".format(comparison.baseline)} $unit baseline · 3 prior same-type sessions · ${sourceLabel(comparison.source)} · ${comparison.date}",
+                0f,
+            )
+        }
+        return HealthWidget(
+            title,
+            if (items.isEmpty()) "No comparable sessions" else "${items.size} comparisons",
+            "Last 90 days. Each result compares the latest session with the previous 3 same-type sessions from the same source. Permissions · power: ${if (powerEnabled) "allowed" else "not allowed"}; speed: ${if (speedEnabled) "allowed" else "not allowed"}; running cadence: ${if (runningCadenceEnabled) "allowed" else "not allowed"}; cycling cadence uses workout access. Speed and cadence samples must fit one same-source session. Descriptive, not a performance or medical target.",
+            true,
+            source = "Health Connect workout sessions and series",
+            barItems = items,
+            hasData = items.isNotEmpty(),
         )
     }
 
@@ -1681,6 +2042,118 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private suspend fun workoutSleepAssociationWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Workout days + next-night sleep · exploratory"
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        if (sleepPermission !in granted || exercisePermission !in granted) {
+            return HealthWidget(title, null, "Requires Health Connect sleep and exercise access.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val today = LocalDate.now(zone)
+        val days = if (historyAccessGranted) 30 else 29
+        val firstDate = today.minusDays(days.toLong())
+        val queryStart = firstDate.minusDays(1).atStartOfDay(zone).toInstant()
+        val sessionRange = TimeRangeFilter.between(firstDate.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant())
+        val sleepSessions = readAllRecords(client, SleepSessionRecord::class, TimeRangeFilter.between(queryStart, today.atTime(6, 0).atZone(zone).toInstant()))
+            .distinctBy { it.startTime to it.endTime }
+            .filter { isOvernightSleepStart(it.startTime.atZone(zone).toLocalTime()) }
+        val nights = sleepSessions.groupBy { session ->
+            val start = session.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }.filterKeys { it >= firstDate && it < today }
+        val workouts = readAllRecords(client, ExerciseSessionRecord::class, sessionRange)
+        val observations = nights.mapNotNull { (date, nightSessions) ->
+            val sleepMinutes = sleepDuration(nightSessions).toMinutes()
+            if (sleepMinutes <= 0) return@mapNotNull null
+            val nightStart = nightSessions.minOf { it.startTime }
+            val hasRecordedWorkout = workouts.any { workout ->
+                workout.startTime.atZone(zone).toLocalDate() == date && workout.endTime <= nightStart
+            }
+            WorkoutSleepObservation(date, sleepMinutes, hasRecordedWorkout)
+        }
+        val comparison = compareWorkoutDaysAndSleep(observations, nights.size)
+        val range = if (observations.isEmpty()) "$firstDate–${today.minusDays(1)}" else "${observations.minOf { it.date }}–${observations.maxOf { it.date }}"
+        val details = if (comparison == null) {
+            "No comparison shown: need at least 14 paired sleep nights, 50% coverage, and 5 nights in each group. ${observations.size}/${nights.size} recorded nights paired."
+        } else {
+            "Workout recorded before sleep: ${"%.1f".format(comparison.workoutDays.meanSleepHours)} h next-night sleep (n=${comparison.workoutDays.nights}); no Health Connect workout session returned: ${"%.1f".format(comparison.noSessionDays.meanSleepHours)} h (n=${comparison.noSessionDays.nights}). ${comparison.pairedNights}/${comparison.recordedSleepNights} paired nights."
+        }
+        return HealthWidget(
+            title,
+            if (comparison == null) "Insufficient paired data" else "Exploratory comparison",
+            "$range · last $days completed local nights. $details A missing session does not confirm a rest day; Health Connect session coverage may be incomplete. Sleep sources may combine. Descriptive only; no cause or recovery score inferred.",
+            true,
+            source = "Health Connect exercise sessions and sleep",
+            hasData = comparison != null,
+        )
+    }
+
+    private suspend fun sleepVitalAssociationWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Sleep + next-morning vitals · exploratory"
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (sleepPermission !in granted) return HealthWidget(title, null, "Requires Health Connect sleep access.", false)
+        val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
+        val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+        if (hrvPermission !in granted && restingPermission !in granted) {
+            return HealthWidget(title, null, "Allow HRV or resting-heart-rate access in Vitals to compare with sleep.", true, hasData = false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val today = LocalDate.now(zone)
+        val firstDate = today.minusDays(30)
+        val queryStart = firstDate.minusDays(1).atStartOfDay(zone).toInstant()
+        val queryEnd = today.atTime(12, 0).atZone(zone).toInstant()
+        val range = TimeRangeFilter.between(queryStart, queryEnd)
+        val sessions = readAllRecords(client, SleepSessionRecord::class, range)
+            .distinctBy { it.startTime to it.endTime }
+        val nights = sessions.filter { session ->
+            isOvernightSleepStart(session.startTime.atZone(zone).toLocalTime())
+        }.groupBy { session ->
+            val start = session.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }.filterKeys { it >= firstDate && it < today }
+        val sleepByNight = nights.mapValues { (_, records) -> sleepDuration(records).toMinutes() }
+            .filterValues { it > 0 }
+        val hrvRecords = if (hrvPermission in granted) readAllRecords(client, HeartRateVariabilityRmssdRecord::class, range) else emptyList()
+        val restingRecords = if (restingPermission in granted) readAllRecords(client, RestingHeartRateRecord::class, range) else emptyList()
+
+        fun observations(values: List<Pair<Instant, Pair<Double, String?>>>) = sleepByNight.mapNotNull { (nightDate, minutes) ->
+            val morningStart = nightDate.plusDays(1).atTime(6, 0).atZone(zone).toInstant()
+            val morningEnd = nightDate.plusDays(1).atTime(12, 0).atZone(zone).toInstant()
+            val sleepEnd = nights[nightDate]?.maxOfOrNull { it.endTime } ?: return@mapNotNull null
+            val reading = values.asSequence().filter { (time, _) -> time >= morningStart && time < morningEnd && time > sleepEnd }
+                .minByOrNull { it.first } ?: return@mapNotNull null
+            SleepVitalObservation(nightDate, minutes, reading.second.first, reading.second.second)
+        }
+        val hrv = compareSleepAndMorningVital(
+            observations(hrvRecords.map { it.time to (it.heartRateVariabilityMillis to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) }),
+            sleepByNight.size,
+        )
+        val resting = compareSleepAndMorningVital(
+            observations(restingRecords.map { it.time to (it.beatsPerMinute.toDouble() to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) }),
+            sleepByNight.size,
+        )
+        fun line(label: String, unit: String, comparison: SleepVitalComparison?, hasPermission: Boolean): String {
+            if (!hasPermission) return "$label: permission not granted"
+            if (comparison == null) return "$label: insufficient paired data (recorded sleep nights: ${sleepByNight.size}; need 14 paired nights, 50% coverage, and 5 per group)."
+            fun group(name: String, value: SleepVitalGroup) = "$name median sleep: ${"%.1f".format(value.meanVitalValue)} $unit after ${"%.1f".format(value.meanSleepHours)} h sleep (n=${value.nights}${value.sources?.let { ", $it" } ?: ", source unavailable"})"
+            return "$label · ${group("Below", comparison.shorterSleep)}; ${group("At/above", comparison.longerSleep)} (${comparison.pairedNights}/${comparison.recordedSleepNights} paired nights)."
+        }
+        val details = listOf(
+            line("HRV", "ms", hrv, hrvPermission in granted),
+            line("Resting heart rate", "bpm", resting, restingPermission in granted),
+        )
+        val compared = hrv != null || resting != null
+        return HealthWidget(
+            title,
+            if (compared) "Exploratory comparison" else "Insufficient paired data",
+            "Next-morning reading means the first value from 06:00–12:00 local time after sleep ends. Below-/at-or-above-median sleep groups, last 30 completed nights. ${details.joinToString(" ")} Descriptive only; no cause inferred.",
+            true,
+            source = "Health Connect sleep, HRV, and resting heart rate",
+            hasData = compared,
+        )
+    }
+
     private suspend fun activitySleepContextWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
         val title = "Exercise + next sleep"
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
@@ -1956,6 +2429,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun vo2MaxHistory(zone: ZoneId): List<HistoryBar> {
+        val today = LocalDate.now(zone)
+        val days = if (historyAccessGranted) 90 else 30
+        val firstDay = today.minusDays((days - 1).toLong())
+        val records = readAllRecords(
+            healthClient ?: return emptyList(),
+            Vo2MaxRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
+        )
+        return vo2MaxHistoryBars(
+            firstDay,
+            days,
+            records.mapNotNull { record ->
+                record.vo2MillilitersPerMinuteKilogram.takeIf(Double::isFinite)?.let {
+                    Vo2MaxMeasurement(record.time.atZone(zone).toLocalDate(), it, sourceLabelOrNull(record.metadata.dataOrigin.packageName))
+                }
+            },
+        )
+    }
+
     private suspend fun dailyHrvHistory(): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
         val today = LocalDate.now()
@@ -2036,6 +2529,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun bodyMetricTrendWidget(
+        history: List<JournalDay>,
+        metricTitle: String,
+        title: String,
+        unit: String,
+        precision: Int,
+        hasPermission: Boolean,
+    ): HealthWidget {
+        val today = LocalDate.now()
+        val startDay = today.minusDays(89)
+        val observations = history.flatMap { it.bodyMetrics }.filter { it.title == metricTitle }
+            .filter { !Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate().isBefore(startDay) }
+        val byDate = observations.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate() }
+        val bars = (0..89).map { offset ->
+            val date = startDay.plusDays(offset.toLong())
+            val dayMeasurements = byDate[date].orEmpty()
+            val values = dayMeasurements.map { it.value }
+            if (values.isEmpty()) HistoryBar(0f, 0f, hasValue = false, label = date.format(DateTimeFormatter.ofPattern("M/d")))
+            else HistoryBar(
+                values.min().toFloat(), values.max().toFloat(),
+                average = values.average().toFloat(),
+                label = date.format(DateTimeFormatter.ofPattern("M/d")),
+                sourceSummary = summarizeHistorySources(dayMeasurements.map { sourceLabelOrNull(it.source) }),
+            )
+        }
+        val latest = observations.maxByOrNull { it.timeMillis }
+        return HealthWidget(
+            title,
+            latest?.let { "${"%.${precision}f".format(it.value)} $unit" },
+            "${byDate.size} measured dates · $startDay–$today; blank dates are not interpolated. Sources may differ between readings.",
+            hasPermission,
+            history = bars,
+            historyLabel = "$title · $unit",
+            source = latest?.source?.let(::sourceLabel),
+            updatedAt = latest?.let { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("M/d HH:mm")) },
+            hasData = latest != null,
+            scaleHistoryToDataRange = true,
+            historySourceAttributionRelevant = true,
+        )
+    }
+
     private suspend fun bodyDerivedWidgets(granted: Set<String>): List<HealthWidget> {
         val weightPermission = HealthPermission.getReadPermission(WeightRecord::class)
         val heightPermission = HealthPermission.getReadPermission(HeightRecord::class)
@@ -2103,6 +2637,20 @@ class MainActivity : ComponentActivity() {
                 WeightTrend(start.toEpochMilli(), now.toEpochMilli(), it)
             },
         )
+    }
+
+    private suspend fun <T : Record> readOptionalHealthRecords(
+        client: HealthConnectClient,
+        type: KClass<T>,
+        range: TimeRangeFilter,
+        label: String,
+    ): List<T>? = try {
+        readAllRecords(client, type, range)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w("HealthConnectOptional", "Couldn't read optional $label records", error)
+        null
     }
 
     private suspend fun <T : Record> readAllRecords(

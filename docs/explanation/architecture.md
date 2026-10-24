@@ -1,6 +1,6 @@
 # Architecture
 
-healthdroido has a shared Compose dashboard with Android and Linux desktop entry points. Android obtains user consent through Health Connect, reads dashboard records in `MainActivity`, and passes `HealthWidget` values to the shared UI. At launch, `MainActivity` loads the last rendered dashboard snapshot from `DashboardWidgetCache` before refreshing Health Connect; available cached values remain visible alongside refresh indicators. Successful permission-aware dashboard reads replace the cache. It contains rendered widgets and chart data rather than raw Health Connect records, stays in private local storage, and is excluded from backup and device transfer. The Journal page continues to load only the selected local week and combines permitted Health Connect data with existing on-device activities, weather samples, medication schedules, and user-entered daily context. Daily context is stored locally by `DailyContextStore`; the shared UI presents it but does not derive health associations from it. The Linux desktop target runs that shared UI as a shell without a health-data provider. Pure calculations live in common code.
+healthdroido has a shared Compose dashboard with Android and Linux desktop entry points. Android obtains user consent through Health Connect, reads dashboard records in `MainActivity`, and passes `HealthWidget` values to the shared UI. At launch, `MainActivity` loads the last rendered dashboard snapshot from `DashboardWidgetCache` before refreshing Health Connect; available cached values remain visible alongside refresh indicators. Successful permission-aware dashboard reads replace the cache. It contains rendered widgets and chart data rather than raw Health Connect records, stays in private local storage, and is excluded from backup and device transfer. The Journal page continues to load only the selected local week and combines permitted Health Connect data with existing on-device activities, weather samples, medication schedules, and user-entered daily context. Daily context is stored locally by `DailyContextStore`. A separate private SQLite `HealthHistoryCache` retains up to 365 local dates of daily Health Connect summaries and selected dated comparison inputs, syncing the previous two local dates once per day and preserving older cached dates. It starts from the first sync rather than backfilling; failed reads do not overwrite cached values. Cached sleep powers exploratory comparisons with explicit daily-context answers and selected paired insights; cached body metrics and workout series support their respective trend widgets. Optional Health Connect hydration, nutrition, and mindfulness summaries are queried on demand in Wellness and are not copied into the app cache. The Linux desktop target runs that shared UI as a shell without a health-data provider. Pure calculations live in common code.
 
 ## System context
 
@@ -48,6 +48,7 @@ flowchart TB
         JournalLoader["<strong>Journal loader</strong><br/>[Component]<br/><br/>Loads one selected local week from permitted records and local stores"]:::internalSystem
         DailyContextStore["<strong>DailyContextStore</strong><br/>[Component]<br/><br/>Stores user-entered dated context locally"]:::internalSystem
         DashboardWidgetCache["<strong>DashboardWidgetCache</strong><br/>[Component]<br/><br/>Stores rendered dashboard snapshots locally"]:::internalSystem
+        HealthHistoryCache["<strong>HealthHistoryCache</strong><br/>[Component]<br/><br/>Stores dated Journal summaries for up to 365 days"]:::internalSystem
         ComposeApp["<strong>Compose App</strong><br/>[Component]<br/><br/>Renders shared widgets, journal, and controls"]:::internalSystem
         TrackingService["<strong>LocationTrackingService</strong><br/>[Component]<br/><br/>Opt-in location tracking and activity detection"]:::internalSystem
         LocalData["<strong>On-device preferences</strong><br/>[Component]<br/><br/>Stores tracking, Wellness, settings, and cached dashboard data"]:::internalSystem
@@ -59,8 +60,10 @@ flowchart TB
     MainActivity -->|Provides dashboard and journal data| ComposeApp
     MainActivity -->|Loads cached values and saves refreshed dashboard| DashboardWidgetCache
     MainActivity -->|Loads and saves context| DailyContextStore
+    MainActivity -->|Daily sync of permitted recent data| HealthHistoryCache
     DailyContextStore -->|Persists in app-local preferences| LocalData
     DashboardWidgetCache -->|Persists private, backup-excluded snapshot| LocalData
+    HealthHistoryCache -->|Persists private, backup-excluded dated summaries| LocalData
     User -->|Starts or stops tracking| ComposeApp
     ComposeApp -->|Controls| TrackingService
     TrackingService -->|Stores samples and detections| LocalData

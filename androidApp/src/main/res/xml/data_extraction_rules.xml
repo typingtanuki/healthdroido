@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="database" path="health_history.db" />
         <exclude domain="sharedpref" path="location_tracking.xml" />
         <exclude domain="sharedpref" path="medication_notebook.xml" />
         <exclude domain="sharedpref" path="music_listening.xml" />
@@ -10,6 +11,7 @@
         <exclude domain="sharedpref" path="dashboard_cache.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="database" path="health_history.db" />
         <exclude domain="sharedpref" path="location_tracking.xml" />
         <exclude domain="sharedpref" path="medication_notebook.xml" />
         <exclude domain="sharedpref" path="music_listening.xml" />

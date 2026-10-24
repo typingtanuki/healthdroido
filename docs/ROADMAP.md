@@ -5,15 +5,15 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 ## Current capabilities
 
 - Android uses five bottom-navigation destinations—Overview, Activity, Sleep, Vitals, and More. Overview switches between Morning and Tonight; More groups Body, Wellness, Weather, Journal, Movement, medication, Settings, and any conditional Review page.
-- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target.
+- Health Connect dashboard for activity, sleep, vitals (including daily RMSSD HRV and 30/90-day VO₂ max trends), and body measurements, with derived summaries, paginated reads, optional older-history access, selectable trends, sleep stages, recent workout sessions, optional intensity minutes, and a locally stored step target. Body fat and lean mass now have 90-day cached history charts.
 - Direct-record cards show source and last-modified time when available, and detail views compare nearby same-type readings across sources without merging them. Record-based HRV, oxygen-saturation, and respiratory-rate histories show source by interval; Health Connect aggregate histories disclose when per-interval attribution is unavailable.
 - Garmin Connect data can flow into the dashboard through Health Connect when Garmin sharing is enabled.
-- Android-only Wellness tab shows screen time and notification summaries with optional system access; an optional local comparison pairs screen time and sleep when coverage permits. Opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
+- Android-only Wellness tab shows screen time and notification summaries with optional system access; an optional local comparison pairs screen time and sleep when coverage permits. Optional Health Connect access adds source-separated logged hydration, nutrition, and mindfulness summaries without caching them in the app. Opt-in music listening uses active media metadata and keeps daily duration/creator totals locally.
 - Android Settings separates Permissions, Targets, Widgets, and Tracking; Permissions contains location-based activity/weather opt-ins, while Tracking contains workout controls.
 - Optional Android location tracking heuristically detects activities. Opt-in hourly Open-Meteo weather context and device barometer pressure can be associated with detections. Tracking data can be reviewed and cleared locally.
 - The Movement page under More shows local activities separately from Health Connect workout sessions, with record source visible and no cross-source deduplication assumed.
 - Android Morning and Tonight overview pages summarize existing sleep, hourly readings, weather, activity, workouts, and Wellness data without a composite body-state score. Tonight also shows the time until Android's next reported alarm-clock event without predicting sleep or alarm audibility.
-- The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, scheduled medication reminders with user-recorded dose statuses, and optional editable daily context in flat cards, with full-day hourly metric sparklines and details opening in place.
+- The Android-only Journal shows one local week of available readings, sleep, weather, activity sessions, scheduled medication reminders with user-recorded dose statuses, and optional editable daily context in flat cards, with full-day hourly metric sparklines and details opening in place. A private one-year SQLite cache retains supported daily Health Connect metrics and comparison inputs; Sleep compares cached sleep with explicit context answers and on-demand next-morning HRV/resting-heart-rate or workout-day records when coverage permits; Activity compares cached power, speed, and cycling/running cadence within same-type, same-source workouts.
 - A conditional Review page under More surfaces well-covered personal sleep and HRV changes, with links to supporting widgets and no composite score.
 - Android's お薬手帳 tab imports local JAHIS 2.4–2.6 prescription and OTC history, lets users explicitly mark records current or past, supports opt-in reminders from user-entered schedules and user-recorded dose statuses, and offers read-only Health Connect Medical Records summaries; memo-only payloads and real-world scanner compatibility remain under evaluation.
 
@@ -26,9 +26,12 @@ Remaining roadmap work is tracked in Beads issues rather than this document. Run
 - [Activity detail modal](tasks/activity-detail-modal.md)
 - [Activity detection performance](tasks/activity-detection-performance.md)
 - [Android lifecycle regression tests](tasks/android-lifecycle-regression-tests.md)
+- [Body-composition trends](tasks/body-composition-trends.md)
 - [Compare health reading sources](tasks/source-comparison.md)
 - [Daily context log for health trends](tasks/daily-context-log.md)
 - [Exclude wellness history from backup](tasks/exclude-wellness-history-from-backup.md)
+- [Health Connect optional Wellness summaries](tasks/health-connect-optional-wellness-data.md)
+- [Health history cache](tasks/health-history-cache.md)
 - [Health journal timeline](tasks/health-journal-timeline.md)
 - [Journal metric sparklines](tasks/journal-metric-sparklines.md)
 - [Journal value details](tasks/journal-value-navigation.md)
@@ -42,8 +45,12 @@ Remaining roadmap work is tracked in Beads issues rather than this document. Run
 - [Screen-time and sleep comparison](tasks/screen-time-sleep-comparison.md)
 - [Settings permission consolidation](tasks/settings-permission-consolidation.md)
 - [Settings tab swipe navigation](tasks/settings-tab-swipe-navigation.md)
+- [Sleep and next-morning vitals comparison](tasks/sleep-vital-association.md)
 - [Tonight overview](tasks/night-overview.md)
 - [Tracking service state](tasks/tracking-service-state.md)
+- [VO₂ max trend](tasks/vo2-max-trend.md)
+- [Workout days and next-night sleep](tasks/workout-sleep-comparison.md)
+- [Workout power, speed, and cadence insights](tasks/workout-power-cadence-insights.md)
 
 ## Product guardrails
 

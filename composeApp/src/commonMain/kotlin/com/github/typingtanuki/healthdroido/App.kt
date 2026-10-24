@@ -234,6 +234,18 @@ fun App(
     activityIntensityFeatureAvailable: Boolean = false,
     activityIntensityPermissionGranted: Boolean = false,
     onRequestActivityIntensityPermission: () -> Unit = {},
+    workoutPowerPermissionGranted: Boolean = false,
+    onRequestWorkoutPowerPermission: () -> Unit = {},
+    workoutSpeedPermissionGranted: Boolean = false,
+    runningCadencePermissionGranted: Boolean = false,
+    onRequestWorkoutSeriesPermissions: () -> Unit = {},
+    hydrationPermissionGranted: Boolean = false,
+    nutritionPermissionGranted: Boolean = false,
+    mindfulnessPermissionGranted: Boolean = false,
+    mindfulnessFeatureAvailable: Boolean = false,
+    onRequestHydrationPermission: () -> Unit = {},
+    onRequestNutritionPermission: () -> Unit = {},
+    onRequestMindfulnessPermission: () -> Unit = {},
     onRequestHistoryAccess: () -> Unit = {},
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
@@ -1178,6 +1190,27 @@ fun App(
                                         WhiteTextButton(onClick = onRequestActivityIntensityPermission) { Text("Allow exercise intensity") }
                                     }
                                     Text(
+                                        "Workout power: ${if (workoutPowerPermissionGranted) "allowed" else "not allowed"}",
+                                        color = SecondaryText,
+                                    )
+                                    if (!workoutPowerPermissionGranted) {
+                                        WhiteTextButton(onClick = onRequestWorkoutPowerPermission) { Text("Allow workout power") }
+                                    }
+                                    Text(
+                                        "Workout speed: ${if (workoutSpeedPermissionGranted) "allowed" else "not allowed"}; running cadence: ${if (runningCadencePermissionGranted) "allowed" else "not allowed"}",
+                                        color = SecondaryText,
+                                    )
+                                    if (!workoutSpeedPermissionGranted || !runningCadencePermissionGranted) {
+                                        WhiteTextButton(onClick = onRequestWorkoutSeriesPermissions) { Text("Allow workout speed and running cadence") }
+                                    }
+                                    Text("Optional Health Connect reads are processed on-device, not copied into the app cache or uploaded by this app. Missing logs are unknown, not zero.", color = SecondaryText)
+                                    Text("Hydration: ${if (hydrationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
+                                    if (!hydrationPermissionGranted) WhiteTextButton(onClick = onRequestHydrationPermission) { Text("Allow hydration") }
+                                    Text("Nutrition: ${if (nutritionPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
+                                    if (!nutritionPermissionGranted) WhiteTextButton(onClick = onRequestNutritionPermission) { Text("Allow nutrition") }
+                                    Text("Mindfulness: ${when { !mindfulnessFeatureAvailable -> "not supported"; mindfulnessPermissionGranted -> "allowed"; else -> "not allowed" }}", color = SecondaryText)
+                                    if (mindfulnessFeatureAvailable && !mindfulnessPermissionGranted) WhiteTextButton(onClick = onRequestMindfulnessPermission) { Text("Allow mindfulness") }
+                                    Text(
                                         when {
                                             historyAccessGranted -> "Older Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
                                             historyAccessAvailable -> "Health Connect may limit access to older records; empty states can reflect that limit."
@@ -1491,9 +1524,9 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends")) {
+                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -1544,6 +1577,21 @@ fun App(
                                             )
                                             widget.supportingText?.let {
                                                 Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            if (widget.title == "Workout power, speed + cadence" && !workoutPowerPermissionGranted) {
+                                                GoldButton(
+                                                    onClick = onRequestWorkoutPowerPermission,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                                ) { Text("Allow workout power") }
+                                            }
+                                            if (widget.title == "Workout power, speed + cadence" &&
+                                                (!workoutSpeedPermissionGranted || !runningCadencePermissionGranted)
+                                            ) {
+                                                GoldButton(
+                                                    onClick = onRequestWorkoutSeriesPermissions,
+                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                                ) { Text("Allow speed and running cadence") }
                                             }
                                             if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
                                                 !activityIntensityPermissionGranted
@@ -2129,16 +2177,16 @@ private fun weatherBackgroundIcon(widget: HealthWidget): String = when (widget.t
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Activity · 7 days",
+        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout power, speed + cadence", "Activity · 7 days",
     )
-    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep")
+    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
     HealthCategory.Vitals -> listOf(
         "Personal trends", "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
-        "Oxygen saturation", "Respiratory rate", "Body temperature",
+        "Oxygen saturation", "Respiratory rate", "Body temperature", "VO₂ max",
     )
     HealthCategory.Body -> listOf(
         "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
-        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 90d",
+        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 90d", "Body fat · 90d", "Lean mass · 90d",
     )
     HealthCategory.Wellness -> listOf(
         "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
