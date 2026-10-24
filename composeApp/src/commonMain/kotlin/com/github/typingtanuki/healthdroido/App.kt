@@ -1700,6 +1700,7 @@ fun App(
             expandedWidget?.let { widget ->
                 AlertDialog(
                     onDismissRequest = { expandedWidgetId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text(widget.title, color = PrimaryText) },
                     text = {
                         Column(
@@ -1848,6 +1849,7 @@ fun App(
             activityDetail?.let { activity ->
                 AlertDialog(
                     onDismissRequest = { activityDetailId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("${activity.type} · details") },
                     text = {
                         Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
@@ -1867,6 +1869,7 @@ fun App(
             workoutDetail?.let { workout ->
                 AlertDialog(
                     onDismissRequest = { workoutDetailId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("${workout.title ?: workout.type} · details") },
                     text = {
                         Column {
@@ -1884,6 +1887,7 @@ fun App(
             if (editingActivityId.value == manualActivityId || editingActivity != null) {
                 AlertDialog(
                     onDismissRequest = { editingActivityId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text(if (editingActivity == null) "Add activity" else "Edit activity") },
                     text = {
                         Column {
@@ -1955,6 +1959,7 @@ fun App(
             deletingDailyContextDate.value?.let { date ->
                 AlertDialog(
                     onDismissRequest = { deletingDailyContextDate.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Delete daily context?") },
                     text = {
                         Column {
@@ -1974,6 +1979,7 @@ fun App(
             if (clearDailyContextRequested.value) {
                 AlertDialog(
                     onDismissRequest = { clearDailyContextRequested.value = false },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Clear all context entries?") },
                     text = {
                         Column {
@@ -1993,6 +1999,7 @@ fun App(
             if (clearMusicListeningDataRequested.value) {
                 AlertDialog(
                     onDismissRequest = { clearMusicListeningDataRequested.value = false },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Clear listening history?") },
                     text = { Text("This permanently deletes the locally stored listening totals for the last 30 days.") },
                     confirmButton = {
@@ -2007,6 +2014,7 @@ fun App(
             if (clearTrackingDataRequested.value) {
                 AlertDialog(
                     onDismissRequest = { clearTrackingDataRequested.value = false },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Clear tracking data?") },
                     text = { Text("This stops tracking and permanently deletes saved location samples and all detected activities.") },
                     confirmButton = {
@@ -2021,6 +2029,7 @@ fun App(
             autoActivities.firstOrNull { it.id == deletingActivityId.value }?.let { activity ->
                 AlertDialog(
                     onDismissRequest = { deletingActivityId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Delete activity?") },
                     text = { Text("This permanently removes the saved activity from this device.") },
                     confirmButton = {
@@ -2035,6 +2044,7 @@ fun App(
             medicationEntries.firstOrNull { it.id == deletingMedicationId.value }?.let { entry ->
                 AlertDialog(
                     onDismissRequest = { deletingMedicationId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Delete imported record?") },
                     text = { Text("This removes ${entry.name} and its recorded dose statuses from this device.") },
                     confirmButton = {
@@ -2049,6 +2059,7 @@ fun App(
             medicationEntries.firstOrNull { it.id == editingReminderId.value }?.let { entry ->
                 AlertDialog(
                     onDismissRequest = { editingReminderId.value = null },
+                    containerColor = HealthPalette.navy,
                     title = { Text("Set medication reminders") },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -2110,6 +2121,7 @@ private fun DailyContextEditor(
     val error = remember(entry) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = HealthPalette.navy,
         title = { Text("Daily context · ${entry.date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}") },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
