@@ -32,6 +32,28 @@ class AutoActivityTest {
     }
 
     @Test
+    fun ignoresMovementAcrossLongLocationGap() {
+        val points = listOf(
+            TrackPoint(0.0, 0.0, 0L),
+            TrackPoint(0.05, 0.0, 2 * 60 * 60_000L),
+        )
+
+        assertTrue(detectFinishedActivities(points, 3 * 60 * 60_000L).isEmpty())
+    }
+
+    @Test
+    fun intermittentLocationJumpsDoNotBecomeRunningBasedOnMedianSegmentSpeed() {
+        val positions = listOf(0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4)
+        val points = positions.mapIndexed { index, position ->
+            TrackPoint(position * 0.009, 0.0, index * 5 * 60_000L)
+        }
+
+        val activity = detectFinishedActivities(points, 100 * 60_000L).single()
+
+        assertEquals("Walk", activity.type)
+    }
+
+    @Test
     fun isolatedGpsDistanceOutlierDoesNotClassifyAWalkAsRunningOrCycling() {
         val points = listOf(0.0, 0.003, 0.006, 0.060, 0.063).mapIndexed { index, latitude ->
             TrackPoint(latitude, 0.0, index * 5 * 60_000L)

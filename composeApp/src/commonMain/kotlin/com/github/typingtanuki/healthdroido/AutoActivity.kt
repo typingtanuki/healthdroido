@@ -111,6 +111,7 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         val previous = recent[index - 1]
         val current = recent[index]
         !previous.handled && !current.handled &&
+            current.timeMillis - previous.timeMillis <= 15 * 60_000L &&
             distanceMeters(previous, current) >= maxOf(
                 25.0,
                 (previous.accuracyMeters.orZero() + current.accuracyMeters.orZero()).toDouble(),
@@ -137,7 +138,7 @@ fun detectFinishedActivities(points: List<TrackPoint>, nowMillis: Long): List<Au
         val start = recent[indices.first()]
         val end = recent[indices.last()]
         val duration = end.timeMillis - start.timeMillis
-        if (duration < 10 * 60_000 || nowMillis - end.timeMillis < 30 * 60_000) return@mapNotNull null
+        if (indices.size < 3 || duration < 10 * 60_000 || nowMillis - end.timeMillis < 30 * 60_000) return@mapNotNull null
         val segments = indices.zipWithNext().map { (a, b) ->
             val previous = recent[a]
             val current = recent[b]
