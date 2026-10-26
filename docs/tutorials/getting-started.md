@@ -37,4 +37,4 @@ On Linux, run the shared UI shell with no health-data provider:
 
 Health Connect data access is Android-only.
 
-Next: [Add a Health Connect metric](../how-to/add-a-health-metric.md), or consult the [health-data reference](../reference/health-data.md).
+Next: [Add a Health Connect metric](../how-tos/add-a-health-metric.md), or consult the [health-data reference](../reference/health-data.md).

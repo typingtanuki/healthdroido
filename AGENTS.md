@@ -15,7 +15,7 @@
 ## Documentation
 
 - Follow Diátaxis: tutorials teach, how-to guides solve tasks, reference documents facts, and explanations give context.
-- Put docs under `docs/tutorials/`, `docs/how-to/`, `docs/reference/`, or `docs/explanation/`.
+- Put docs under `docs/tutorials/`, `docs/how-tos/`, `docs/reference/`, `docs/explanations/`, or `docs/investigations/`.
 - Keep the relevant docs current whenever behavior, calculations, permissions, architecture, or developer workflows change; update README links when adding key docs.
 - Prefer concise Markdown, accurate Mermaid C4 diagrams where architecture is described, and runnable, verified commands.
 

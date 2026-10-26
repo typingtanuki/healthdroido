@@ -28,7 +28,7 @@ flowchart TB
     class Healthdroido_Boundary boundary;
 ```
 
-Garmin Connect is an optional upstream source: it shares supported records one-way into Health Connect. healthdroido reads them through the same Health Connect interface as other sources; see [Use Garmin Connect data](../how-to/use-garmin-connect.md).
+Garmin Connect is an optional upstream source: it shares supported records one-way into Health Connect. healthdroido reads them through the same Health Connect interface as other sources; see [Use Garmin Connect data](../how-tos/use-garmin-connect.md).
 
 ## Android data flow
 

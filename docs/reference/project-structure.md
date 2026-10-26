@@ -7,8 +7,8 @@
 - `composeApp/src/desktopMain/` — Linux desktop Compose entry point; it currently uses the shared UI without a health-data provider.
 - `gradle/` — Gradle wrapper and version catalog.
 - `docs/tutorials/` — learning-oriented setup.
-- `docs/how-to/` — task-oriented contributor instructions.
+- `docs/how-tos/` — task-oriented contributor instructions.
 - `docs/reference/` — stable project and health-data facts.
-- `docs/explanation/` — design and architecture context.
+- `docs/explanations/` — design and architecture context.
 
 The Android app module depends on the shared Compose library. Android-specific Health Connect code lives in `MainActivity`; shared UI receives simple `HealthWidget` values and does not call Health Connect directly. The Linux desktop target runs the shared UI shell and does not access Health Connect.
