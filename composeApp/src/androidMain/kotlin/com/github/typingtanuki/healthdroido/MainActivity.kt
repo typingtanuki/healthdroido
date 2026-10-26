@@ -1923,13 +1923,18 @@ class MainActivity : ComponentActivity() {
         }
         val client = healthClient ?: return HealthWidget("Steps today", null, null, false)
         val now = Instant.now()
-        val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant()
         val count = client.aggregate(
             androidx.health.connect.client.request.AggregateRequest(
                 setOf(StepsRecord.COUNT_TOTAL),
                 TimeRangeFilter.between(start, now),
             ),
         )[StepsRecord.COUNT_TOTAL]
+        if (LocalDate.now(zone) == today) {
+            StepTargetNotificationWorker.notifyIfTargetReached(this, count, stepTarget, today)
+        }
         return HealthWidget(
             "Steps today",
             count?.let { "$it steps" },

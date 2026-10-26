@@ -61,14 +61,7 @@ class StepTargetNotificationWorker(
                 ),
             )[StepsRecord.COUNT_TOTAL]
             if (LocalDate.now(zone) != today) return Result.success()
-            val state = applicationContext.getSharedPreferences(STATE_PREFERENCES, Context.MODE_PRIVATE)
-            val lastNotifiedDate = state.getString(KEY_LAST_NOTIFIED_DATE, null)
-            if (shouldNotifyStepTarget(steps, target, today, lastNotifiedDate) &&
-                settings.getBoolean(KEY_ENABLED, false) && notificationsAllowed(applicationContext)
-            ) {
-                showNotification(applicationContext)
-                state.edit().putString(KEY_LAST_NOTIFIED_DATE, today.toString()).apply()
-            }
+            notifyIfTargetReached(applicationContext, steps, target, today)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -79,23 +72,6 @@ class StepTargetNotificationWorker(
         }
     }
 
-    private fun showNotification(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Step target notifications", NotificationManager.IMPORTANCE_DEFAULT),
-            )
-        }
-        val notification = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Daily step target reached")
-            .setContentText("You’ve met your step goal for today.")
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setAutoCancel(true)
-            .build()
-        manager.notify(NOTIFICATION_ID, notification)
-    }
-
     companion object {
         const val KEY_ENABLED = "step_target_notifications_enabled"
         const val CHANNEL_ID = "step_target_notifications"
@@ -103,6 +79,33 @@ class StepTargetNotificationWorker(
         const val KEY_LAST_NOTIFIED_DATE = "last_notified_date"
         const val HEALTH_CONNECT_PACKAGE = "com.google.android.apps.healthdata"
         private const val NOTIFICATION_ID = 7310
+        private val notificationLock = Any()
+
+        fun notifyIfTargetReached(context: Context, steps: Long?, target: Long?, today: LocalDate) {
+            val settings = context.getSharedPreferences("healthdroido_settings", Context.MODE_PRIVATE)
+            if (!settings.getBoolean(KEY_ENABLED, false) || !notificationsAllowed(context)) return
+            val state = context.getSharedPreferences(STATE_PREFERENCES, Context.MODE_PRIVATE)
+            synchronized(notificationLock) {
+                if (!shouldNotifyStepTarget(steps, target, today, state.getString(KEY_LAST_NOTIFIED_DATE, null)) ||
+                    !settings.getBoolean(KEY_ENABLED, false) || !notificationsAllowed(context)
+                ) return
+                val manager = context.getSystemService(NotificationManager::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    manager.createNotificationChannel(
+                        NotificationChannel(CHANNEL_ID, "Step target notifications", NotificationManager.IMPORTANCE_DEFAULT),
+                    )
+                }
+                val notification = Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Daily step target reached")
+                    .setContentText("You’ve met your step goal for today.")
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+                    .build()
+                manager.notify(NOTIFICATION_ID, notification)
+                state.edit().putString(KEY_LAST_NOTIFIED_DATE, today.toString()).apply()
+            }
+        }
 
         fun notificationsAllowed(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

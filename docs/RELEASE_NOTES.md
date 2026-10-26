@@ -149,12 +149,6 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Replaced the crowded top chip strip with bottom navigation for Overview, Activity, Sleep, Vitals, and More; Overview switches between Morning and Tonight.
 - Reduced dashboard card borders, moved chart explanations into tappable details, and improved secondary-text contrast and chart-date wording.
 
-## 2026-10-26
-
-- Added regression coverage confirming an eligible missed medication reminder remains recoverable through the enabled-notification posting gate.
-- Kept valid medication records visible when another stored record is malformed, and blocked notebook writes that would discard malformed records.
-- Cleared enabled, running, and workout tracking state when location-service startup fails, including when Android rejects the foreground-service start.
-
 ## 2026-10-24
 
 - Added opt-in, source-separated seven-day Health Connect hydration, nutrition, and mindfulness summaries with explicit logged-data and provider-support limits.
@@ -165,3 +159,10 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Expanded the private one-year SQLite history cache to current Health Connect daily metrics and dated body/workout comparison inputs; sync still refreshes today and yesterday once per local date and preserves older dates on failed reads.
 - Added 90-day body-fat and lean-mass history charts with source/gap visibility, plus same-type/same-source workout power and cycling-cadence comparisons.
 - Added paired-date and date-range context to the exploratory Sleep-page comparison, which retains minimum per-group coverage and makes no causal claim.
+
+## 2026-10-26
+
+- Added regression coverage confirming an eligible missed medication reminder remains recoverable through the enabled-notification posting gate.
+- Kept valid medication records visible when another stored record is malformed, and blocked notebook writes that would discard malformed records.
+- Cleared enabled, running, and workout tracking state when location-service startup fails, including when Android rejects the foreground-service start.
+- Step-target notifications now check the foreground Health Connect sync as well as periodic background checks, and still post at most once per local day.
