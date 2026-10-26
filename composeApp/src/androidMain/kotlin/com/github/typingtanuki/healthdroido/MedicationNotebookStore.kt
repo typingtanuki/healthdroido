@@ -12,6 +12,7 @@ object MedicationNotebookStore {
 
     fun import(context: Context, imported: List<MedicationEntry>): Int? {
         val existing = readEntries(context) ?: return null
+        if (hasMalformedEntries(context)) return null
         val added = medicationEntriesNotAlreadySaved(existing, imported)
         if (added.isNotEmpty()) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -23,29 +24,36 @@ object MedicationNotebookStore {
 
     fun update(context: Context, updated: MedicationEntry): Boolean {
         val current = readEntries(context) ?: return false
-        if (current.none { it.id == updated.id }) return false
+        if (hasMalformedEntries(context) || current.none { it.id == updated.id }) return false
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(ENTRIES, serialize(current.map { if (it.id == updated.id) updated else it }))
             .commit()
     }
 
     fun delete(context: Context, id: String): Boolean {
-        val retained = (readEntries(context) ?: return false).filterNot { it.id == id }
+        val entries = readEntries(context) ?: return false
+        if (hasMalformedEntries(context)) return false
+        val retained = entries.filterNot { it.id == id }
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(ENTRIES, serialize(retained))
             .commit()
     }
 
-    private fun readEntries(context: Context): List<MedicationEntry>? = runCatching {
-        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]"))
-        (0 until array.length()).map { index ->
+    private fun readEntries(context: Context): List<MedicationEntry>? = decodeEntries(
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]"),
+    )
+
+    fun decodeEntries(encoded: String?): List<MedicationEntry>? = runCatching {
+        val array = JSONArray(encoded ?: "[]")
+        (0 until array.length()).mapNotNull { index -> runCatching {
             val item = array.getJSONObject(index)
             val reminder = item.optJSONObject("reminder")
             val plan = reminder?.let {
+                val times = it.getJSONArray("times")
                 createMedicationReminderPlan(
                     it.getString("startDate"),
                     it.getString("endDate"),
-                    (0 until it.getJSONArray("times").length()).joinToString(",") { index -> it.getJSONArray("times").getString(index) },
+                    (0 until times.length()).joinToString(",") { timeIndex -> times.getString(timeIndex) },
                 )
             }
             MedicationEntry(
@@ -68,23 +76,28 @@ object MedicationNotebookStore {
                 productCode = item.optString("productCode").takeIf(String::isNotEmpty),
                 doseEvents = readDoseEvents(item),
             )
-        }.sortedByDescending { it.dispensedOn ?: it.useStartDate.orEmpty() }
+        }.getOrNull() }.sortedByDescending { it.dispensedOn ?: it.useStartDate.orEmpty() }
     }.getOrNull()
 
-    private fun readDoseEvents(item: JSONObject): List<MedicationDoseEvent> =
-        item.optJSONArray("doseEvents")?.let { array ->
-            (0 until array.length()).mapNotNull { index ->
-                runCatching {
-                    val event = array.getJSONObject(index)
-                    val date = event.getString("date")
-                    val time = event.getString("time")
-                    require(java.time.LocalDate.parse(date).toString() == date)
-                    require(time.matches(Regex("[0-2][0-9]:[0-5][0-9]")))
-                    require(java.time.LocalTime.parse(time).toString() == time)
-                    MedicationDoseEvent(date, time, MedicationDoseStatus.valueOf(event.getString("status")))
-                }.getOrNull()
-            }.distinctBy { it.date to it.time }
-        }.orEmpty()
+    private fun hasMalformedEntries(context: Context): Boolean = runCatching {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]")
+        val array = JSONArray(encoded)
+        decodeEntries(encoded)?.size != array.length()
+    }.getOrDefault(true)
+
+    private fun readDoseEvents(item: JSONObject): List<MedicationDoseEvent> {
+        if (item.has("doseEvents") && item.isNull("doseEvents")) error("Invalid dose events")
+        val array = item.optJSONArray("doseEvents") ?: return if (item.has("doseEvents")) error("Invalid dose events") else emptyList()
+        return (0 until array.length()).map { index ->
+            val event = array.getJSONObject(index)
+            val date = event.getString("date")
+            val time = event.getString("time")
+            require(java.time.LocalDate.parse(date).toString() == date)
+            require(time.matches(Regex("[0-2][0-9]:[0-5][0-9]")))
+            require(java.time.LocalTime.parse(time).toString() == time)
+            MedicationDoseEvent(date, time, MedicationDoseStatus.valueOf(event.getString("status")))
+        }
+    }
 
     private fun serialize(entries: List<MedicationEntry>) = JSONArray().apply {
         entries.forEach { entry ->

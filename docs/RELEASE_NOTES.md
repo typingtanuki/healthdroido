@@ -152,6 +152,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-10-26
 
 - Added regression coverage confirming an eligible missed medication reminder remains recoverable through the enabled-notification posting gate.
+- Kept valid medication records visible when another stored record is malformed, and blocked notebook writes that would discard malformed records.
 
 ## 2026-10-24
 
