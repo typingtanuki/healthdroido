@@ -42,6 +42,12 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanation/architecture.md)
 - [Explanation: Personal recovery trends](docs/explanation/recovery-insights.md)
+- [Explanation: Feature list](docs/explanation/feature-list.md)
+- [Reference: Dependencies](docs/reference/dependencies.md)
+- [Reference: Configuration](docs/reference/configuration.md)
+- [Reference: Data models](docs/reference/data-models.md)
+- [Reference: ADR register](docs/reference/adr.md)
+- [Investigations](docs/invetigations/)
 - [Release notes](docs/RELEASE_NOTES.md)
 
 Contributor instructions: [AGENTS.md](AGENTS.md).
