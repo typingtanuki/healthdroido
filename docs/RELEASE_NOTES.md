@@ -153,6 +153,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Added regression coverage confirming an eligible missed medication reminder remains recoverable through the enabled-notification posting gate.
 - Kept valid medication records visible when another stored record is malformed, and blocked notebook writes that would discard malformed records.
+- Cleared enabled, running, and workout tracking state when location-service startup fails, including when Android rejects the foreground-service start.
 
 ## 2026-10-24
 

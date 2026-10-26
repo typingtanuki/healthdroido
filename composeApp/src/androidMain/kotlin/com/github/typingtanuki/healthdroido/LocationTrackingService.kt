@@ -151,9 +151,7 @@ object LocationTrackingStore {
     fun start(context: Context, workout: Boolean = false) {
         prefs(context).edit().putBoolean("enabled", true).putBoolean("running", false)
             .putBoolean("workout_active", workout).apply()
-        if (!syncService(context)) {
-            prefs(context).edit().putBoolean("enabled", false).putBoolean("workout_active", false).apply()
-        }
+        if (!syncService(context)) writeState(prefs(context), locationTrackingStateAfterStartupFailure())
     }
 
     fun endWorkout(context: Context) {
@@ -179,9 +177,14 @@ object LocationTrackingStore {
             context.startForegroundService(Intent(context, LocationTrackingService::class.java).setAction(START_ACTION))
             true
         } catch (_: RuntimeException) {
-            prefs.edit().putBoolean("running", false).apply()
+            writeState(prefs, locationTrackingStateAfterStartupFailure())
             false
         }
+    }
+
+    private fun writeState(prefs: android.content.SharedPreferences, state: LocationTrackingState) {
+        prefs.edit().putBoolean("enabled", state.enabled).putBoolean("running", state.running)
+            .putBoolean("workout_active", state.workoutActive).apply()
     }
 
     internal fun prefs(context: Context) = context.getSharedPreferences(TRACKING_PREFS, Context.MODE_PRIVATE)

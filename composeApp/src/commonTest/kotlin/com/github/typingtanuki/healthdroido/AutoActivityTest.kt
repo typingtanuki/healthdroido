@@ -20,6 +20,11 @@ class AutoActivityTest {
     }
 
     @Test
+    fun startupFailureDisablesActivityAndWorkoutTracking() {
+        assertEquals(LocationTrackingState(enabled = false, running = false, workoutActive = false), locationTrackingStateAfterStartupFailure())
+    }
+
+    @Test
     fun detectsMultiKilometerWalkWithFiveMinuteLocationSamples() {
         val points = (0..7).map { index ->
             TrackPoint(index * 0.00386, 0.0, index * 5 * 60_000L)

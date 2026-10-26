@@ -62,6 +62,10 @@ fun locationIntervalMillis(workoutActive: Boolean) =
 fun locationTrackingServiceRequired(activityTrackingEnabled: Boolean, weatherTrackingEnabled: Boolean) =
     activityTrackingEnabled || weatherTrackingEnabled
 
+data class LocationTrackingState(val enabled: Boolean, val running: Boolean, val workoutActive: Boolean)
+
+fun locationTrackingStateAfterStartupFailure() = LocationTrackingState(enabled = false, running = false, workoutActive = false)
+
 fun isTrackingLocationAccuracyAcceptable(accuracyMeters: Float): Boolean =
     accuracyMeters.isFinite() && accuracyMeters in 0f..MAX_TRACKING_LOCATION_ACCURACY_METERS
 
