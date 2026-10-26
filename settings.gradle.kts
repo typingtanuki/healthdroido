@@ -20,6 +20,6 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-// Required by Android Gradle Plugin 8.9+, including for non-Android-only Gradle invocations.
+// Required by Android Gradle Plugin 9.4+, including for non-Android-only Gradle invocations.
 
 include(":composeApp", ":androidApp")

@@ -166,3 +166,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Kept valid medication records visible when another stored record is malformed, and blocked notebook writes that would discard malformed records.
 - Cleared enabled, running, and workout tracking state when location-service startup fails, including when Android rejects the foreground-service start.
 - Step-target notifications now check the foreground Health Connect sync as well as periodic background checks, and still post at most once per local day.
+- Updated Kotlin, Compose Multiplatform, Android Gradle Plugin, Gradle, org.json, and ZXing to current stable releases; other declared direct libraries were already current.
