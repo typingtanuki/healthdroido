@@ -149,6 +149,10 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Replaced the crowded top chip strip with bottom navigation for Overview, Activity, Sleep, Vitals, and More; Overview switches between Morning and Tonight.
 - Reduced dashboard card borders, moved chart explanations into tappable details, and improved secondary-text contrast and chart-date wording.
 
+## 2026-10-26
+
+- Added regression coverage confirming an eligible missed medication reminder remains recoverable through the enabled-notification posting gate.
+
 ## 2026-10-24
 
 - Added opt-in, source-separated seven-day Health Connect hydration, nutrition, and mindfulness summaries with explicit logged-data and provider-support limits.
