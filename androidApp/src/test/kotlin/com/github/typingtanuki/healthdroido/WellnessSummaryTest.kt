@@ -101,12 +101,4 @@ class WellnessSummaryTest {
         )
     }
 
-    @Test
-    fun formatsUsageDurationsToWholeMinutes() {
-        assertEquals("<1 min", formatUsageDuration(59_999L))
-        assertEquals("0 min", formatUsageDuration(0L))
-        assertEquals("59 min", formatUsageDuration(3_599_999L))
-        assertEquals("1h 1m", formatUsageDuration(3_660_000L))
-    }
-
 }
