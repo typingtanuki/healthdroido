@@ -4,7 +4,9 @@ data class ForegroundAppUsageEvent(
     val packageName: String,
     val activityName: String,
     val timeMillis: Long,
-    val foreground: Boolean,
+    val foreground: Boolean? = null,
+    val screenInteractive: Boolean? = null,
+    val keyguardShown: Boolean? = null,
 )
 
 fun foregroundAppUsageMillis(
@@ -16,12 +18,19 @@ fun foregroundAppUsageMillis(
     if (startMillis >= endMillis) return 0L
     val activeActivities = mutableMapOf<String, MutableSet<String>>()
     var activePackageCount = 0
+    var screenInteractive = true
+    var keyguardShown = false
+
+    fun isUsageActive() = activePackageCount > 0 && screenInteractive && !keyguardShown
 
     fun apply(event: ForegroundAppUsageEvent) {
+        event.screenInteractive?.let { screenInteractive = it }
+        event.keyguardShown?.let { keyguardShown = it }
+        val foreground = event.foreground ?: return
         if (event.packageName == excludedPackage) return
         val activities = activeActivities.getOrPut(event.packageName) { mutableSetOf() }
         val wasActive = activities.isNotEmpty()
-        if (event.foreground) activities.add(event.activityName) else activities.remove(event.activityName)
+        if (foreground) activities.add(event.activityName) else activities.remove(event.activityName)
         val isActive = activities.isNotEmpty()
         if (wasActive != isActive) activePackageCount += if (isActive) 1 else -1
         if (activities.isEmpty()) activeActivities.remove(event.packageName)
@@ -33,14 +42,14 @@ fun foregroundAppUsageMillis(
         .toList()
     sortedEvents.takeWhile { it.timeMillis < startMillis }.forEach(::apply)
 
-    var activeSince = startMillis.takeIf { activePackageCount > 0 }
+    var activeSince = startMillis.takeIf { isUsageActive() }
     var totalMillis = 0L
     sortedEvents.asSequence()
         .filter { it.timeMillis >= startMillis }
         .forEach { event ->
-            val wasActive = activePackageCount > 0
+            val wasActive = isUsageActive()
             apply(event)
-            val isActive = activePackageCount > 0
+            val isActive = isUsageActive()
             if (!wasActive && isActive) {
                 activeSince = event.timeMillis
             } else if (wasActive && !isActive) {
@@ -48,7 +57,7 @@ fun foregroundAppUsageMillis(
                 activeSince = null
             }
         }
-    if (activePackageCount > 0) {
+    if (isUsageActive()) {
         totalMillis += endMillis - (activeSince ?: startMillis)
     }
     return totalMillis.coerceIn(0L, endMillis - startMillis)

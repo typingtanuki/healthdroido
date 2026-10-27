@@ -52,6 +52,29 @@ class UsageIntervalsTest {
     }
 
     @Test
+    fun excludesLockedAndNonInteractivePeriodsWhileActivityRemainsResumed() {
+        val events = listOf(
+            ForegroundAppUsageEvent("app", "Main", 0, foreground = true),
+            ForegroundAppUsageEvent("system", "", 100, keyguardShown = true),
+            ForegroundAppUsageEvent("system", "", 150, screenInteractive = false),
+            ForegroundAppUsageEvent("system", "", 200, screenInteractive = true),
+            ForegroundAppUsageEvent("system", "", 250, keyguardShown = false),
+            ForegroundAppUsageEvent("app", "Main", 300, foreground = false),
+        )
+
+        assertEquals(150L, foregroundAppUsageMillis(events, "self", 0, 400))
+    }
+
+    @Test
+    fun ignoresUsageEventsThatDoNotRepresentForegroundActivities() {
+        val events = listOf(
+            ForegroundAppUsageEvent("music", "PlaybackService", 0),
+        )
+
+        assertEquals(0L, foregroundAppUsageMillis(events, "self", 0, 60_000))
+    }
+
+    @Test
     fun invalidWindowHasNoForegroundTime() {
         assertEquals(0L, foregroundAppUsageMillis(emptyList(), "self", 100, 100))
         assertEquals(0L, foregroundAppUsageMillis(emptyList(), "self", 200, 100))

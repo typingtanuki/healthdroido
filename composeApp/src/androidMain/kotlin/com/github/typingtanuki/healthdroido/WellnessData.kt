@@ -75,14 +75,28 @@ object WellnessData {
                             event.eventType == UsageEvents.Event.ACTIVITY_STOPPED ||
                             event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND -> false
                         else -> null
-                    } ?: continue
-                    val packageName = event.packageName ?: continue
+                    }
+                    val screenInteractive = when (event.eventType) {
+                        UsageEvents.Event.SCREEN_INTERACTIVE -> true
+                        UsageEvents.Event.SCREEN_NON_INTERACTIVE -> false
+                        else -> null
+                    }
+                    val keyguardShown = when (event.eventType) {
+                        UsageEvents.Event.KEYGUARD_SHOWN -> true
+                        UsageEvents.Event.KEYGUARD_HIDDEN -> false
+                        else -> null
+                    }
+                    if (foreground == null && screenInteractive == null && keyguardShown == null) continue
+                    val packageName = event.packageName.orEmpty()
+                    if (foreground != null && packageName.isBlank()) continue
                     add(
                         ForegroundAppUsageEvent(
-                            packageName,
-                            event.className.orEmpty(),
-                            event.timeStamp,
-                            foreground,
+                            packageName = packageName,
+                            activityName = event.className.orEmpty(),
+                            timeMillis = event.timeStamp,
+                            foreground = foreground,
+                            screenInteractive = screenInteractive,
+                            keyguardShown = keyguardShown,
                         ),
                     )
                 }
