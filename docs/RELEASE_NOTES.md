@@ -178,3 +178,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Documented reusable widget layout, information-popup, meter, sizing, and duration conventions for future widgets.
 - Added a trailing-24-hour sleep and foreground-app ring to Tonight and Wellness, with independent Health Connect and Usage Events tracks and explicit overlap, window, permission, and coverage details.
 - Added a Morning last-night HRV arc from RMSSD samples inside recorded sleep intervals, with a preceding-14-sleep-night average tick shown only at complete sample coverage.
+- Added a daily steps arc only when a target exists, capping the arc at the goal while retaining the actual step count.

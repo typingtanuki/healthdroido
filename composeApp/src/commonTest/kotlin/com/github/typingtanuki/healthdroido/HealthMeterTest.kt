@@ -48,4 +48,18 @@ class HealthMeterTest {
         assertEquals(HealthWidgetMeterColor.Gold, appOnly?.tracks?.single()?.color)
         assertNull(durationDayMeter(null, null))
     }
+
+    @Test
+    fun stepTargetMeterExistsOnlyWithTargetAndClampsProgressWithoutLosingReachedState() {
+        assertNull(stepTargetMeter(4_000L, null))
+        assertNull(stepTargetMeter(null, 10_000L))
+        assertNull(stepTargetMeter(4_000L, 0L))
+
+        val belowTarget = stepTargetMeter(4_000L, 10_000L)
+        assertEquals(HealthWidgetMeterStyle.Arc, belowTarget?.style)
+        assertEquals(HealthWidgetMeterSegment(0.4f, HealthWidgetMeterColor.Gold), belowTarget?.segments?.single())
+
+        val aboveTarget = stepTargetMeter(12_000L, 10_000L)
+        assertEquals(HealthWidgetMeterSegment(1f, HealthWidgetMeterColor.Green), aboveTarget?.segments?.single())
+    }
 }

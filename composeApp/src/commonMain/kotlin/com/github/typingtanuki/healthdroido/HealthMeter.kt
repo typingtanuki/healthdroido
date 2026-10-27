@@ -63,3 +63,17 @@ fun durationDayMeter(sleepMillis: Long?, screenTimeMillis: Long?): HealthWidgetM
         tracks = tracks,
     )
 }
+
+fun stepTargetMeter(steps: Long?, target: Long?): HealthWidgetMeter? {
+    if (steps == null || steps < 0L || target == null || target <= 0L) return null
+    val fraction = (steps.toDouble() / target.toDouble()).coerceIn(0.0, 1.0).toFloat()
+    return HealthWidgetMeter(
+        style = HealthWidgetMeterStyle.Arc,
+        segments = listOf(
+            HealthWidgetMeterSegment(
+                fraction,
+                if (steps >= target) HealthWidgetMeterColor.Green else HealthWidgetMeterColor.Gold,
+            ),
+        ),
+    )
+}

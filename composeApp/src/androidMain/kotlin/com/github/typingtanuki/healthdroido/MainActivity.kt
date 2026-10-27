@@ -2045,6 +2045,7 @@ class MainActivity : ComponentActivity() {
                     ?: "Daily target: $target steps"
             },
             historyTarget = stepTarget?.toFloat(),
+            meter = stepTargetMeter(count, stepTarget),
             historySourceAttributionRelevant = true,
         )
     }
