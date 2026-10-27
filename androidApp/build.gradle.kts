@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.kotlin.compose)
 }
+description = "Health and wellness dashboard for user-authorized Health Connect records and optional on-device activity tracking."
 
 extensions.configure<ApplicationExtension> {
     namespace = "com.github.typingtanuki.healthdroido.androidApp"
