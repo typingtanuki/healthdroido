@@ -70,6 +70,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -155,21 +156,46 @@ fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String 
 private fun HealthWidget.hasDisplayableContent(): Boolean =
     value != null || supportingText != null || history.isNotEmpty() || barItems.isNotEmpty() ||
         weightTrend != null || !vitalHistory.isNullOrEmpty() || meter != null
+@Composable
+private fun WidgetCardHeader(title: String, onInformationClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            color = PrimaryText,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier.size(32.dp)
+                .clickable(onClick = onInformationClick, role = Role.Button)
+                .semantics { contentDescription = "Information about $title" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("ⓘ", color = SecondaryText, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
 
 @Composable
 private fun WidgetMeterDisplay(
     meter: HealthWidgetMeter,
     description: String,
+    value: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val arc = meter.style == HealthWidgetMeterStyle.Arc
     Box(
-        modifier.fillMaxWidth().height(if (arc) 64.dp else 108.dp)
+        modifier.fillMaxSize()
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        val meterModifier = if (arc) Modifier.fillMaxWidth().height(64.dp) else Modifier.size(96.dp)
-        Canvas(meterModifier) {
+        Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 10.dp.toPx()
             val colors = meter.segments.map { segment ->
                 when (segment.color) {
@@ -184,12 +210,13 @@ private fun WidgetMeterDisplay(
                 val diameter = minOf(size.width, size.height * 2)
                 val left = (size.width - diameter) / 2
                 val arcSize = Size(diameter, diameter)
+                val arcTop = size.height - diameter / 2
                 drawArc(
                     MutedGold.copy(alpha = 0.3f),
                     180f,
                     180f,
                     false,
-                    topLeft = Offset(left, 0f),
+                    topLeft = Offset(left, arcTop),
                     size = arcSize,
                     style = Stroke(strokeWidth, cap = StrokeCap.Round),
                 )
@@ -199,14 +226,16 @@ private fun WidgetMeterDisplay(
                     180f,
                     180f * fraction,
                     false,
-                    topLeft = Offset(left, 0f),
+                    topLeft = Offset(left, arcTop),
                     size = arcSize,
                     style = Stroke(strokeWidth, cap = StrokeCap.Round),
                 )
             } else {
                 val inset = strokeWidth / 2
                 val diameter = minOf(size.width, size.height) - strokeWidth
-                val topLeft = Offset(inset, inset)
+                val left = (size.width - diameter) / 2
+                val top = (size.height - diameter) / 2
+                val topLeft = Offset(left + inset, top + inset)
                 val circleSize = Size(diameter, diameter)
                 drawArc(
                     MutedGold.copy(alpha = 0.3f),
@@ -235,8 +264,17 @@ private fun WidgetMeterDisplay(
                 }
             }
         }
-        if (!arc) {
-            meter.centerText?.let { Text(it, color = PrimaryText, style = MaterialTheme.typography.titleSmall) }
+        if (value != null || (!arc && meter.centerText != null)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                value?.let {
+                    Text(it, color = Gold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (!arc) {
+                    meter.centerText?.let {
+                        Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
     }
 }
@@ -613,10 +651,12 @@ fun App(
                                     colors = CardDefaults.cardColors(containerColor = CardGold),
                                 ) {
                                     Column(Modifier.padding(12.dp)) {
-                                        Text("${finding.category.title} · ${finding.widget.title}", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                                        Text(finding.widget.value ?: "No data", color = Gold, style = MaterialTheme.typography.headlineSmall)
-                                        Text(finding.reason, color = SecondaryText)
-                                        finding.widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                        WidgetCardHeader("${finding.category.title} · ${finding.widget.title}") {
+                                            expandedWidgetId.value = widgetId
+                                        }
+                                        Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+                                            Text(finding.widget.value ?: "No data", color = Gold, style = MaterialTheme.typography.headlineSmall)
+                                        }
                                         Row {
                                             WhiteTextButton(onClick = {
                                                 selectedTab.intValue = tabCategories.indexOf(finding.category) + categoryOffset
@@ -723,18 +763,29 @@ fun App(
                                 section.widgets.forEach { (widgetCategory, widget) ->
                                     item(key = "morning-${widgetVisibilityKey(widgetCategory, widget)}") {
                                         Card(
-                                            Modifier.fillMaxWidth().clickable { expandedWidgetId.value = widgetVisibilityKey(widgetCategory, widget) },
+                                            Modifier.fillMaxWidth().height(112.dp).clickable {
+                                                expandedWidgetId.value = widgetVisibilityKey(widgetCategory, widget)
+                                            },
                                             colors = CardDefaults.cardColors(containerColor = CardGold),
                                         ) {
-                                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Text(widget.title, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
-                                                if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness) && !widget.hasDisplayableContent()) {
-                                                    CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
-                                                } else {
-                                                    Text(widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed", color = Gold, style = MaterialTheme.typography.titleLarge)
+                                            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                                                WidgetCardHeader(widget.title) {
+                                                    expandedWidgetId.value = widgetVisibilityKey(widgetCategory, widget)
                                                 }
-                                                widget.supportingText?.let { Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
-                                                widget.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.bodySmall) }
+                                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                    if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness) && !widget.hasDisplayableContent()) {
+                                                        CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                                    } else {
+                                                        Text(
+                                                            widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed",
+                                                            color = Gold,
+                                                            style = MaterialTheme.typography.titleLarge,
+                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1567,7 +1618,11 @@ fun App(
                                 colors = CardDefaults.cardColors(containerColor = WidgetGold),
                             ) {
                                 Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                    Text("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                    WidgetCardHeader("Sleep · last ${sleepDays.size.takeIf { it > 0 } ?: historyDays} nights") {
+                                        allWidgets.firstOrNull { it.first == HealthCategory.Sleep && it.second.title == "Last sleep" }?.let {
+                                            expandedWidgetId.value = widgetVisibilityKey(it.first, it.second)
+                                        }
+                                    }
                                     if (metricsLoading && sleepDays.isEmpty()) {
                                         CircularProgressIndicator(
                                             Modifier.align(Alignment.CenterHorizontally).size(24.dp),
@@ -1632,43 +1687,89 @@ fun App(
                                         )
                                     }
                                     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().weight(1f),
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                widget.title,
-                                                color = PrimaryText,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text("ⓘ", color = SecondaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clearAndSetSemantics {})
-                                            if ((metricsLoading && category != HealthCategory.Weather) || widget.isLoading) {
-                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                            }
-                                        }
-                                        if (widget.isLoading || (metricsLoading && category != HealthCategory.Weather && !widget.hasDisplayableContent())) {
-                                            Box(
-                                                Modifier.fillMaxWidth().weight(1f),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                        WidgetCardHeader(widget.title) { expandedWidgetId.value = widgetId }
+                                        if (widget.meter != null) {
+                                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                WidgetMeterDisplay(
+                                                    widget.meter,
+                                                    "${widget.title}: ${widget.value ?: "No data"}",
+                                                    widget.value,
+                                                    Modifier.fillMaxSize(),
+                                                )
                                             }
                                         } else {
-                                            Text(
-                                                widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
-                                                color = Gold,
-                                                style = MaterialTheme.typography.headlineSmall,
-                                                modifier = Modifier.padding(top = 4.dp),
-                                            )
-                                            widget.supportingText?.let {
-                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            widget.meter?.let { meter ->
-                                                WidgetMeterDisplay(meter, "${widget.title}: ${widget.value ?: "No data"}")
+                                            val isLoading = widget.isLoading ||
+                                                (metricsLoading && category != HealthCategory.Weather && !widget.hasDisplayableContent())
+                                            val hasVisualization = widget.weightTrend != null || widget.history.isNotEmpty() || widget.barItems.isNotEmpty()
+                                            if (hasVisualization) {
+                                                if (isLoading) {
+                                                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                                    }
+                                                } else {
+                                                    Text(
+                                                        widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
+                                                        color = Gold,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(top = 4.dp),
+                                                    )
+                                                    if (widget.weightTrend != null) {
+                                                        WeightTrendChart(widget.weightTrend, Modifier.fillMaxWidth().weight(1f))
+                                                    } else if (widget.history.isNotEmpty()) {
+                                                        Histogram(
+                                                            widget.history,
+                                                            Modifier.fillMaxWidth().weight(1f),
+                                                            widget.historyTarget,
+                                                            widget.scaleHistoryToDataRange,
+                                                            showBinAverageMarkers = widget.title == "Heart-rate variability",
+                                                        )
+                                                    } else if (widget.title == "Personal trends") {
+                                                        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            widget.barItems.forEach { item ->
+                                                                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
+                                                                    Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                }
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                            widget.barItems.take(3).forEach { item ->
+                                                                Row(
+                                                                    Modifier.fillMaxWidth().weight(1f).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                ) {
+                                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
+                                                                    Box(
+                                                                        Modifier.weight(0.72f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small),
+                                                                        contentAlignment = Alignment.CenterStart,
+                                                                    ) {
+                                                                        Box(
+                                                                            Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
+                                                                                .background(MutedGold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
+                                                                        )
+                                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                    if (isLoading) {
+                                                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                                    } else {
+                                                        Text(
+                                                            widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
+                                                            color = Gold,
+                                                            style = MaterialTheme.typography.headlineSmall,
+                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                        )
+                                                    }
+                                                }
                                             }
                                             if (widget.title == "Workout power, speed + cadence" && !workoutPowerPermissionGranted) {
                                                 GoldButton(
@@ -1697,50 +1798,7 @@ fun App(
                                                     ),
                                                 ) { Text("Grant permission") }
                                             }
-                                            if (widget.title == "Personal trends") {
-                                                widget.barItems.forEach { item ->
-                                                    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
-                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    }
-                                                }
-                                            } else if (widget.title != "Last sleep") widget.barItems.take(3).forEach { item ->
-                                                Row(
-                                                    Modifier.fillMaxWidth().height(24.dp).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
-                                                    Box(
-                                                        Modifier.weight(0.72f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small),
-                                                        contentAlignment = Alignment.CenterStart,
-                                                    ) {
-                                                        Box(
-                                                            Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
-                                                                .background(MutedGold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
-                                                        )
-                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                                                    }
-                                                }
-                                            }
-                                            if (widget.title != "Personal trends" && widget.barItems.size > 3) {
-                                                Text("+ ${widget.barItems.size - 3} more · tap for details", color = SecondaryText, style = MaterialTheme.typography.labelSmall)
-                                            }
-                                            widget.goalText?.let {
-                                                Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            }
                                         }
-                                    }
-                                    if (widget.weightTrend != null) {
-                                        WeightTrendChart(widget.weightTrend, Modifier.fillMaxWidth().weight(1f))
-                                    } else if (widget.history.isNotEmpty()) {
-                                        Histogram(
-                                            widget.history,
-                                            Modifier.fillMaxWidth().weight(1f),
-                                            widget.historyTarget,
-                                            widget.scaleHistoryToDataRange,
-                                            showBinAverageMarkers = widget.title == "Heart-rate variability",
-                                        )
-                                    }
                                     }
                                 }
                             }
@@ -1802,9 +1860,14 @@ fun App(
                             Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", color = Gold, style = MaterialTheme.typography.headlineSmall)
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
                             widget.meter?.let { meter ->
-                                WidgetMeterDisplay(meter, "${widget.title}: ${widget.value ?: "No data"}")
+                                WidgetMeterDisplay(
+                                    meter,
+                                    "${widget.title}: ${widget.value ?: "No data"}",
+                                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                                )
                             }
                             widget.goalText?.let { Text(it, color = SecondaryText) }
+                            widget.reviewNote?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
                             if (widget.title in setOf("Blood pressure", "Blood glucose") && !widget.hasPermission) {

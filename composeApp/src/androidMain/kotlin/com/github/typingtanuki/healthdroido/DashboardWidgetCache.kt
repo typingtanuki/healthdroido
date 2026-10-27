@@ -107,7 +107,11 @@ object DashboardWidgetCache {
         historySourceAttributionRelevant = json.optBoolean("historySourceAttributionRelevant"),
         reviewNote = json.nullableString("reviewNote"),
         vitalHistory = if (json.isNull("vitalHistory")) null else json.optJSONArray("vitalHistory").decode(::decodeVitalDay),
-        meter = json.optJSONObject("meter")?.let(::decodeWidgetMeter),
+        meter = if (json.getString("title") in setOf("Oxygen saturation", "Last sleep")) {
+            null
+        } else {
+            json.optJSONObject("meter")?.let(::decodeWidgetMeter)
+        },
     )
 
     private fun HealthWidgetMeter.toJson() = JSONObject()

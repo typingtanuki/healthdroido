@@ -1012,6 +1012,18 @@ class MainActivity : ComponentActivity() {
                 meter = record?.let { meter?.invoke(it) },
             )
         }
+        val oxygenWidget = widget(
+            "Oxygen saturation",
+            HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+            OxygenSaturationRecord::class,
+            { it.time },
+            history = { dailyOxygenHistory() },
+            historyLabel = "Daily min–max saturation",
+            historySourcesAvailable = true,
+            meter = { oxygenSaturationMeter(it.percentage.value) },
+        ) { "${"%.0f".format(it.percentage.value)}%" }
+        val sleepWidgetEntries = sleepWidgets(granted, zone, timeFormat, historyDays)
+
 
         val loadedWidgets = mapOf(
             HealthCategory.Activity to listOf(
@@ -1059,7 +1071,8 @@ class MainActivity : ComponentActivity() {
                 ),
             ),
             HealthCategory.Sleep to listOf(
-                sleepWidget(granted, zone, timeFormat, historyDays),
+                sleepWidgetEntries[0],
+                sleepWidgetEntries[1],
                 averageSleepWidget(granted, historyDays),
                 sleepBaselineWidget(granted, zone),
                 sleepTimingWidget(granted, zone),
@@ -1143,16 +1156,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
-                widget(
-                    "Oxygen saturation",
-                    HealthPermission.getReadPermission(OxygenSaturationRecord::class),
-                    OxygenSaturationRecord::class,
-                    { it.time },
-                    history = { dailyOxygenHistory() },
-                    historyLabel = "Daily min–max saturation",
-                    historySourcesAvailable = true,
-                    meter = { oxygenSaturationMeter(it.percentage.value) },
-                ) { "${"%.0f".format(it.percentage.value)}%" },
+                oxygenWidget.copy(meter = null),
+                oxygenWidget.copy(
+                    title = "Oxygen saturation meter",
+                    history = emptyList(),
+                    historyLabel = null,
+                ),
                 widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min", historySourcesAvailable = true) {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },
@@ -2295,20 +2304,26 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private suspend fun sleepWidget(
+    private suspend fun sleepWidgets(
         granted: Set<String>,
         zone: ZoneId,
         timeFormat: DateTimeFormatter,
         days: Int,
-    ): HealthWidget {
+    ): List<HealthWidget> {
         val permission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         val hasPermission = permission in granted
         if (!hasPermission) {
             sleepDays = emptyList()
-            return HealthWidget("Sleep session", null, null, false)
+            return listOf(
+                HealthWidget("Sleep session", null, null, false),
+                HealthWidget("Sleep duration", null, null, false),
+            )
         }
 
-        val client = healthClient ?: return HealthWidget("Sleep session", null, null, false)
+        val client = healthClient ?: return listOf(
+            HealthWidget("Sleep session", null, null, false),
+            HealthWidget("Sleep duration", null, null, false),
+        )
         val today = LocalDate.now(zone)
         val now = Instant.now()
         val firstDay = today.minusDays((days - 1).toLong())
@@ -2329,7 +2344,7 @@ class MainActivity : ComponentActivity() {
         val latest = sessions.maxByOrNull { it.endTime }
         val duration = latest?.let { Duration.between(it.startTime, it.endTime) }
         val stageItems = latest?.let(::sleepStageItems).orEmpty()
-        return HealthWidget(
+        val lastSleepWidget = HealthWidget(
             "Last sleep",
             duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
             latest?.let {
@@ -2342,8 +2357,18 @@ class MainActivity : ComponentActivity() {
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             sourceComparisons = latest?.let { sleepSourceComparisons(sessions, it, zone) }.orEmpty(),
             barItems = stageItems,
-            meter = duration?.toMinutes()?.let(::sleepDurationMeter),
             historySourceAttributionRelevant = true,
+        )
+        return listOf(
+            lastSleepWidget,
+            lastSleepWidget.copy(
+                title = "Sleep duration",
+                history = emptyList(),
+                historyLabel = null,
+                sourceComparisons = emptyList(),
+                barItems = emptyList(),
+                meter = duration?.toMinutes()?.let(::sleepDurationMeter),
+            ),
         )
     }
 
