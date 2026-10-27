@@ -175,3 +175,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added separate square oxygen-saturation arc and sleep-duration ring widgets, with current values below their meters and accessible meter descriptions.
 - Standardized widget cards with one-line titles, top-right information buttons, and value placement suited to plain metrics, histories, lists, and meters; contextual comments now appear in details.
 - Standardized duration displays to hours and minutes, or minutes and seconds for shorter durations, instead of decimal-hour values.
+- Documented reusable widget layout, information-popup, meter, sizing, and duration conventions for future widgets.

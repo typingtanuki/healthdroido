@@ -42,6 +42,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [Reference: Project structure](docs/reference/project-structure.md)
 - [Explanation: Architecture](docs/explanations/architecture.md)
 - [Explanation: Personal recovery trends](docs/explanations/recovery-insights.md)
+- [Explanation: Widget design decisions](docs/explanations/widget-design-decisions.md)
 - [Explanation: Feature list](docs/explanations/feature-list.md)
 - [Reference: Dependencies](docs/reference/dependencies.md)
 - [Reference: Database schema](docs/reference/database-schema.md)
