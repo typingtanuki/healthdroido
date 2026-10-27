@@ -101,11 +101,21 @@ fun journalVitalLines(days: List<JournalDay>, date: LocalDate): List<JournalLine
         line.category == HealthCategory.Vitals && line.widgetTitle in overnightVitalTitles && line.sparkline.count { it != null } >= 2
     }.map { it.copy(text = it.widgetTitle.orEmpty()) }
 
-fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate): List<JournalLine> {
+fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate, zone: ZoneId): List<JournalLine> {
     val night = days.firstOrNull { it.date == nightDate }?.lines.orEmpty()
     val morning = days.firstOrNull { it.date == nightDate.plusDays(1) }?.lines.orEmpty()
     val nightLines = night.associateBy { it.category to it.widgetTitle }
     val morningLines = morning.associateBy { it.category to it.widgetTitle }
+    fun overnightSlices(date: LocalDate, line: JournalLine?, evening: Boolean): List<JournalSparklinePoint?> {
+        if (line == null) return emptyList()
+        val sparkline = line.sparkline
+        return journalTimeSlices(date, zone).withIndex()
+            .filter { (_, slice) ->
+                val localTime = slice.first.atZone(zone).toLocalTime()
+                if (evening) localTime >= LocalTime.of(18, 0) else localTime < LocalTime.of(6, 0)
+            }
+            .map { (index, _) -> sparkline.getOrNull(index) }
+    }
     return (nightLines.keys + morningLines.keys).mapNotNull { key ->
         if (key.first != HealthCategory.Vitals || key.second !in overnightVitalTitles) return@mapNotNull null
         val prior = nightLines[key]
@@ -113,7 +123,8 @@ fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate): List<Jo
         val line = current ?: prior ?: return@mapNotNull null
         line.copy(
             text = line.widgetTitle.orEmpty(),
-            sparkline = prior?.sparkline.orEmpty().drop(18) + current?.sparkline.orEmpty().take(6),
+            sparkline = overnightSlices(nightDate, prior, evening = true) +
+                overnightSlices(nightDate.plusDays(1), current, evening = false),
         ).takeIf { it.sparkline.count { point -> point != null } >= 2 }
     }
 }

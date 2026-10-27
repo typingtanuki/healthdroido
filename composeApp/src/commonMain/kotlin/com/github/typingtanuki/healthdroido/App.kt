@@ -555,7 +555,7 @@ fun App(
                         }
                     }
                     val reportLines = (if (isMorning) {
-                        journalOvernightLines(dailyOverviewDays, today.minusDays(1))
+                        journalOvernightLines(dailyOverviewDays, today.minusDays(1), zone)
                     } else {
                         journalVitalLines(dailyOverviewDays, today)
                     }).filter { line ->

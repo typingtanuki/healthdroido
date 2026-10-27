@@ -1,6 +1,7 @@
 package com.github.typingtanuki.healthdroido
 
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -81,12 +82,38 @@ class DailyOverviewTest {
             JournalDay(nightDate.plusDays(1), listOf(line)),
         )
 
-        val overnight = journalOvernightLines(days, nightDate).single()
+        val overnight = journalOvernightLines(days, nightDate, ZoneId.of("UTC")).single()
 
         assertEquals("Heart rate", overnight.text)
         assertEquals(12, overnight.sparkline.size)
         assertEquals(listOf(2.0, 3.0, 4.0, 5.0), overnight.sparkline.filterNotNull().map { it.average })
-        assertEquals(6, journalOvernightLines(listOf(days.first()), nightDate).single().sparkline.size)
+        assertEquals(6, journalOvernightLines(listOf(days.first()), nightDate, ZoneId.of("UTC")).single().sparkline.size)
+    }
+
+    @Test
+    fun morningOverviewSelectsOvernightHoursByLocalTimeAcrossDstChanges() {
+        val zone = ZoneId.of("America/New_York")
+        fun day(date: LocalDate): JournalDay {
+            val values = journalTimeSlices(date, zone).map { (start, _) ->
+                val hour = start.atZone(zone).hour.toDouble()
+                JournalSparklinePoint(hour, hour, hour)
+            }
+            val line = JournalLine("Heart rate", HealthCategory.Vitals, "Heart rate", values)
+            return JournalDay(date, listOf(line))
+        }
+        fun overnight(date: String) = LocalDate.parse(date).let { nightDate ->
+            journalOvernightLines(listOf(day(nightDate), day(nightDate.plusDays(1))), nightDate, zone)
+                .single().sparkline.map { it?.average }
+        }
+
+        assertEquals(
+            listOf(18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 0.0, 1.0, 3.0, 4.0, 5.0),
+            overnight("2025-03-08"),
+        )
+        assertEquals(
+            listOf(18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 0.0, 1.0, 1.0, 2.0, 3.0, 4.0, 5.0),
+            overnight("2025-11-01"),
+        )
     }
 
     @Test
