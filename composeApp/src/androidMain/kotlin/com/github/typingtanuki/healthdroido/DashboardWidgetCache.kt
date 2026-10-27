@@ -84,6 +84,7 @@ object DashboardWidgetCache {
         .put("historySourceAttributionRelevant", historySourceAttributionRelevant)
         .putNullable("reviewNote", reviewNote)
         .putNullable("vitalHistory", vitalHistory?.let { days -> JSONArray().apply { days.forEach { put(it.toJson()) } } })
+        .putNullable("meter", meter?.toJson())
 
     private fun decodeWidget(json: JSONObject) = HealthWidget(
         title = json.getString("title"),
@@ -106,8 +107,30 @@ object DashboardWidgetCache {
         historySourceAttributionRelevant = json.optBoolean("historySourceAttributionRelevant"),
         reviewNote = json.nullableString("reviewNote"),
         vitalHistory = if (json.isNull("vitalHistory")) null else json.optJSONArray("vitalHistory").decode(::decodeVitalDay),
+        meter = json.optJSONObject("meter")?.let(::decodeWidgetMeter),
     )
 
+    private fun HealthWidgetMeter.toJson() = JSONObject()
+        .put("style", style.name)
+        .put("segments", JSONArray().apply { segments.forEach { put(it.toJson()) } })
+        .putNullable("centerText", centerText)
+
+    private fun HealthWidgetMeterSegment.toJson() = JSONObject()
+        .put("fraction", fraction.toDouble())
+        .put("color", color.name)
+
+    private fun decodeWidgetMeter(json: JSONObject) = runCatching {
+        HealthWidgetMeter(
+            style = HealthWidgetMeterStyle.valueOf(json.getString("style")),
+            segments = json.optJSONArray("segments").decode(::decodeMeterSegment),
+            centerText = json.nullableString("centerText"),
+        )
+    }.getOrNull()
+
+    private fun decodeMeterSegment(json: JSONObject) = HealthWidgetMeterSegment(
+        fraction = json.getDouble("fraction").toFloat(),
+        color = HealthWidgetMeterColor.valueOf(json.getString("color")),
+    )
     private fun HistoryBar.toJson() = JSONObject()
         .put("min", min.toDouble()).put("max", max.toDouble()).put("average", average.toDouble())
         .put("hasValue", hasValue).putNullable("label", label).putNullable("sourceSummary", sourceSummary)

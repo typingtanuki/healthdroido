@@ -12,6 +12,8 @@ object HealthPalette {
     val amber = Color(0xFFFFB703)
     val orange = Color(0xFFFB8500)
 
+    val green = Color(0xFF59C98A)
+    val purple = Color(0xFFBA9FFB)
     val card = cyan.copy(alpha = 0.12f)
     val widget = card
     val secondaryText = Color(0xFFC7D3DA)

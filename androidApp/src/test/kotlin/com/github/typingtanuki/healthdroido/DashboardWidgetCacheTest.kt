@@ -34,6 +34,10 @@ class DashboardWidgetCacheTest {
             vitalHistory = listOf(
                 VitalMeasurementDay(date, listOf(VitalMeasurement(Instant.parse("2026-10-21T09:30:00Z"), "120/80 mmHg", "Monitor"))),
             ),
+            meter = HealthWidgetMeter(
+                HealthWidgetMeterStyle.Arc,
+                listOf(HealthWidgetMeterSegment(0.96f, HealthWidgetMeterColor.Gold)),
+            ),
         )
         val sleepDays = listOf(SleepDay("21", 7.5f, true), SleepDay("22", 0f, false))
 

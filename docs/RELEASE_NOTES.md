@@ -172,3 +172,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Persisted detected-activity records and their handled location points in one SharedPreferences transaction, so process interruption cannot strand handled points without the corresponding activities.
 - Overnight vital summaries now select evening and morning bins by local clock time, including 23- and 25-hour DST days.
+- Added a speedometer-style arc meter to the oxygen-saturation card, with the latest value and accessible meter description.

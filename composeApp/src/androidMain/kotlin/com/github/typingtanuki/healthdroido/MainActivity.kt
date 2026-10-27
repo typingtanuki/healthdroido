@@ -982,6 +982,7 @@ class MainActivity : ComponentActivity() {
             conversionNote: String? = null,
             noRecordRange: String? = null,
             compareSources: Boolean = true,
+            meter: ((T) -> HealthWidgetMeter?)? = null,
             value: (T) -> String,
         ): HealthWidget {
             val hasPermission = permission in granted
@@ -1008,6 +1009,7 @@ class MainActivity : ComponentActivity() {
                 sourceComparisons = if (compareSources && record != null) {
                     sourceComparisonReadings(type, timestamp, record, value, conversionNote, zone)
                 } else emptyList(),
+                meter = record?.let { meter?.invoke(it) },
             )
         }
 
@@ -1141,9 +1143,16 @@ class MainActivity : ComponentActivity() {
                 ) {
                     "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
                 },
-                widget("Oxygen saturation", HealthPermission.getReadPermission(OxygenSaturationRecord::class), OxygenSaturationRecord::class, { it.time }, history = { dailyOxygenHistory() }, historyLabel = "Daily min–max saturation", historySourcesAvailable = true) {
-                    "${"%.0f".format(it.percentage.value)}%"
-                },
+                widget(
+                    "Oxygen saturation",
+                    HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+                    OxygenSaturationRecord::class,
+                    { it.time },
+                    history = { dailyOxygenHistory() },
+                    historyLabel = "Daily min–max saturation",
+                    historySourcesAvailable = true,
+                    meter = { oxygenSaturationMeter(it.percentage.value) },
+                ) { "${"%.0f".format(it.percentage.value)}%" },
                 widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min", historySourcesAvailable = true) {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },

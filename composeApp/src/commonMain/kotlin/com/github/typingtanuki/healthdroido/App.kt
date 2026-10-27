@@ -58,6 +58,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -130,6 +133,7 @@ data class HealthWidget(
     val historySourceAttributionRelevant: Boolean = false,
     val reviewNote: String? = null,
     val vitalHistory: List<VitalMeasurementDay>? = null,
+    val meter: HealthWidgetMeter? = null,
 )
 data class ReviewWidget(val category: HealthCategory, val widget: HealthWidget, val reason: String)
 
@@ -150,7 +154,92 @@ fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String 
 
 private fun HealthWidget.hasDisplayableContent(): Boolean =
     value != null || supportingText != null || history.isNotEmpty() || barItems.isNotEmpty() ||
-        weightTrend != null || !vitalHistory.isNullOrEmpty()
+        weightTrend != null || !vitalHistory.isNullOrEmpty() || meter != null
+
+@Composable
+private fun WidgetMeterDisplay(
+    meter: HealthWidgetMeter,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    val arc = meter.style == HealthWidgetMeterStyle.Arc
+    Box(
+        modifier.fillMaxWidth().height(if (arc) 64.dp else 108.dp)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        val meterModifier = if (arc) Modifier.fillMaxWidth().height(64.dp) else Modifier.size(96.dp)
+        Canvas(meterModifier) {
+            val strokeWidth = 10.dp.toPx()
+            val colors = meter.segments.map { segment ->
+                when (segment.color) {
+                    HealthWidgetMeterColor.Gold -> Gold
+                    HealthWidgetMeterColor.Blue -> BrightGold
+                    HealthWidgetMeterColor.Green -> HealthPalette.green
+                    HealthWidgetMeterColor.Orange -> ButtonGold
+                    HealthWidgetMeterColor.Purple -> HealthPalette.purple
+                }
+            }
+            if (arc) {
+                val diameter = minOf(size.width, size.height * 2)
+                val left = (size.width - diameter) / 2
+                val arcSize = Size(diameter, diameter)
+                drawArc(
+                    MutedGold.copy(alpha = 0.3f),
+                    180f,
+                    180f,
+                    false,
+                    topLeft = Offset(left, 0f),
+                    size = arcSize,
+                    style = Stroke(strokeWidth, cap = StrokeCap.Round),
+                )
+                val fraction = meter.segments.sumOf { it.fraction.coerceIn(0f, 1f).toDouble() }.coerceIn(0.0, 1.0).toFloat()
+                drawArc(
+                    colors.firstOrNull() ?: Gold,
+                    180f,
+                    180f * fraction,
+                    false,
+                    topLeft = Offset(left, 0f),
+                    size = arcSize,
+                    style = Stroke(strokeWidth, cap = StrokeCap.Round),
+                )
+            } else {
+                val inset = strokeWidth / 2
+                val diameter = minOf(size.width, size.height) - strokeWidth
+                val topLeft = Offset(inset, inset)
+                val circleSize = Size(diameter, diameter)
+                drawArc(
+                    MutedGold.copy(alpha = 0.3f),
+                    -90f,
+                    360f,
+                    false,
+                    topLeft = topLeft,
+                    size = circleSize,
+                    style = Stroke(strokeWidth),
+                )
+                var startAngle = -90f
+                meter.segments.forEachIndexed { index, segment ->
+                    val sweep = 360f * segment.fraction.coerceIn(0f, 1f)
+                    if (sweep > 0f) {
+                        drawArc(
+                            colors[index],
+                            startAngle,
+                            sweep,
+                            false,
+                            topLeft = topLeft,
+                            size = circleSize,
+                            style = Stroke(strokeWidth),
+                        )
+                        startAngle += sweep
+                    }
+                }
+            }
+        }
+        if (!arc) {
+            meter.centerText?.let { Text(it, color = PrimaryText, style = MaterialTheme.typography.titleSmall) }
+        }
+    }
+}
 
 fun availableSettingsPages(
     permissions: Boolean,
@@ -1578,6 +1667,9 @@ fun App(
                                             widget.supportingText?.let {
                                                 Text(it, color = SecondaryText, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
+                                            widget.meter?.let { meter ->
+                                                WidgetMeterDisplay(meter, "${widget.title}: ${widget.value ?: "No data"}")
+                                            }
                                             if (widget.title == "Workout power, speed + cadence" && !workoutPowerPermissionGranted) {
                                                 GoldButton(
                                                     onClick = onRequestWorkoutPowerPermission,
@@ -1709,6 +1801,9 @@ fun App(
                         ) {
                             Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", color = Gold, style = MaterialTheme.typography.headlineSmall)
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
+                            widget.meter?.let { meter ->
+                                WidgetMeterDisplay(meter, "${widget.title}: ${widget.value ?: "No data"}")
+                            }
                             widget.goalText?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
