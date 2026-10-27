@@ -31,21 +31,29 @@ class HealthMeterTest {
     }
 
     @Test
-    fun durationDayMeterUsesIndependentFullDayTracks() {
+    fun durationDayMeterUsesSequentialArcsOnOneRing() {
         val meter = durationDayMeter(8 * 60 * 60 * 1000L, 4 * 60 * 60 * 1000L)
 
         assertEquals(HealthWidgetMeterStyle.Circle, meter?.style)
         assertEquals(
             listOf(
-                HealthWidgetMeterTrack(1f / 3f, HealthWidgetMeterColor.Blue),
-                HealthWidgetMeterTrack(1f / 6f, HealthWidgetMeterColor.Gold),
+                HealthWidgetMeterSegment(1f / 3f, HealthWidgetMeterColor.Blue),
+                HealthWidgetMeterSegment(1f / 6f, HealthWidgetMeterColor.Gold),
             ),
-            meter?.tracks,
+            meter?.segments,
         )
         assertEquals("Sleep · app use", meter?.centerText)
+        val durationsOverDay = durationDayMeter(20 * 60 * 60 * 1000L, 8 * 60 * 60 * 1000L)
+        assertEquals(
+            listOf(
+                HealthWidgetMeterSegment(20f / 24f, HealthWidgetMeterColor.Blue),
+                HealthWidgetMeterSegment(4f / 24f, HealthWidgetMeterColor.Gold),
+            ),
+            durationsOverDay?.segments,
+        )
         val appOnly = durationDayMeter(null, 4 * 60 * 60 * 1000L)
         assertEquals("app use", appOnly?.centerText)
-        assertEquals(HealthWidgetMeterColor.Gold, appOnly?.tracks?.single()?.color)
+        assertEquals(HealthWidgetMeterColor.Gold, appOnly?.segments?.single()?.color)
         assertNull(durationDayMeter(null, null))
     }
 

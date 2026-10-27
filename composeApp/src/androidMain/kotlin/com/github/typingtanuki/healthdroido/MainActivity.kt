@@ -1650,7 +1650,7 @@ class MainActivity : ComponentActivity() {
             appUseMillis == null -> "App use: Android Usage Events could not be read."
             else -> "App use: ${formatUsageDuration(appUseMillis)} of foreground-app time, excluding this app."
         }
-        val supportingText = "Trailing 24-hour window: $window. $sleepDetails $appUseDetails The two durations are independent and may overlap; they are not added together. App foreground time is not device screen-on time. Android does not guarantee complete Usage Events coverage; events from the preceding day are used to infer foreground state at the window start."
+        val supportingText = "Trailing 24-hour window: $window. $sleepDetails $appUseDetails The durations are independent and may overlap; arcs are drawn consecutively for comparison, not as a partition of the day. When their combined duration exceeds 24 hours, the ring fills to 24 hours; the exact durations remain shown above. App foreground time is not device screen-on time. Android does not guarantee complete Usage Events coverage; events from the preceding day are used to infer foreground state at the window start."
         return HealthWidget(
             title = title,
             value = value,

@@ -37,8 +37,10 @@ class DashboardWidgetCacheTest {
             ),
             meter = HealthWidgetMeter(
                 style = HealthWidgetMeterStyle.Arc,
-                segments = listOf(HealthWidgetMeterSegment(0.96f, HealthWidgetMeterColor.Gold)),
-                tracks = listOf(HealthWidgetMeterTrack(0.5f, HealthWidgetMeterColor.Blue)),
+                segments = listOf(
+                    HealthWidgetMeterSegment(0.96f, HealthWidgetMeterColor.Gold),
+                    HealthWidgetMeterSegment(0.5f, HealthWidgetMeterColor.Blue),
+                ),
                 averageMarkerFraction = 0.75f,
                 averageMarkerLabel = "14-night avg: 52 ms",
             ),
@@ -54,15 +56,21 @@ class DashboardWidgetCacheTest {
     }
 
     @Test
-    fun readsLegacyMeterWithoutOptionalTracksOrAverageMarker() {
-        val legacySnapshot = """{"version":1,"widgets":{"Vitals":[{"title":"Legacy HRV","value":"50 ms","hasPermission":true,"meter":{"style":"Arc","segments":[{"fraction":0.5,"color":"Purple"}]}}]},"sleepDays":[],"historyDays":14}"""
+    fun convertsCachedNestedTracksToSequentialSegments() {
+        val legacySnapshot = """{"version":1,"widgets":{"Vitals":[{"title":"Sleep + app use · 24h","value":"8h / 4h","hasPermission":true,"meter":{"style":"Circle","segments":[],"tracks":[{"fraction":0.33333334,"color":"Blue"},{"fraction":0.16666667,"color":"Gold"}]}}]},"sleepDays":[],"historyDays":14}"""
 
         val meter = DashboardWidgetCache.decodeSnapshot(legacySnapshot)
             .widgets[HealthCategory.Vitals]
             ?.single()
             ?.meter
 
-        assertEquals(emptyList(), meter?.tracks)
+        assertEquals(
+            listOf(
+                HealthWidgetMeterSegment(0.33333334f, HealthWidgetMeterColor.Blue),
+                HealthWidgetMeterSegment(0.16666667f, HealthWidgetMeterColor.Gold),
+            ),
+            meter?.segments,
+        )
         assertNull(meter?.averageMarkerFraction)
         assertNull(meter?.averageMarkerLabel)
     }

@@ -7,13 +7,11 @@ enum class HealthWidgetMeterStyle { Arc, Circle }
 enum class HealthWidgetMeterColor { Gold, Blue, Green, Orange, Purple }
 
 data class HealthWidgetMeterSegment(val fraction: Float, val color: HealthWidgetMeterColor)
-data class HealthWidgetMeterTrack(val fraction: Float, val color: HealthWidgetMeterColor)
 
 data class HealthWidgetMeter(
     val style: HealthWidgetMeterStyle,
     val segments: List<HealthWidgetMeterSegment>,
     val centerText: String? = null,
-    val tracks: List<HealthWidgetMeterTrack> = emptyList(),
     val averageMarkerFraction: Float? = null,
     val averageMarkerLabel: String? = null,
 )
@@ -38,29 +36,26 @@ fun sleepDurationMeter(minutes: Long): HealthWidgetMeter? {
 
 fun durationDayMeter(sleepMillis: Long?, screenTimeMillis: Long?): HealthWidgetMeter? {
     val dayMillis = 24L * 60 * 60 * 1000
-    val tracks = listOfNotNull(
-        sleepMillis?.let { duration ->
-            HealthWidgetMeterTrack(
-                (duration.coerceAtLeast(0L).toDouble() / dayMillis).coerceIn(0.0, 1.0).toFloat(),
-                HealthWidgetMeterColor.Blue,
-            )
-        },
-        screenTimeMillis?.let { duration ->
-            HealthWidgetMeterTrack(
-                (duration.coerceAtLeast(0L).toDouble() / dayMillis).coerceIn(0.0, 1.0).toFloat(),
-                HealthWidgetMeterColor.Gold,
-            )
-        },
+    var remainingDayFraction = 1.0
+    fun segment(durationMillis: Long?, color: HealthWidgetMeterColor): HealthWidgetMeterSegment? {
+        if (durationMillis == null) return null
+        val durationFraction = (durationMillis.coerceAtLeast(0L).toDouble() / dayMillis).coerceIn(0.0, 1.0)
+        val visibleFraction = minOf(durationFraction, remainingDayFraction)
+        remainingDayFraction -= visibleFraction
+        return HealthWidgetMeterSegment(visibleFraction.toFloat(), color)
+    }
+    val segments = listOfNotNull(
+        segment(sleepMillis, HealthWidgetMeterColor.Blue),
+        segment(screenTimeMillis, HealthWidgetMeterColor.Gold),
     )
-    if (tracks.isEmpty()) return null
+    if (segments.isEmpty()) return null
     return HealthWidgetMeter(
         style = HealthWidgetMeterStyle.Circle,
-        segments = emptyList(),
+        segments = segments,
         centerText = listOfNotNull(
             sleepMillis?.let { "Sleep" },
             screenTimeMillis?.let { "app use" },
         ).joinToString(" · "),
-        tracks = tracks,
     )
 }
 

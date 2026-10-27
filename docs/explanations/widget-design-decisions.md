@@ -14,13 +14,16 @@ Choose the content layout from the kind of information the card presents:
 
 - **Value only:** center the current value in the card.
 - **Histogram, chart, or list/table:** put the value immediately below the title; use the remaining card area for the visualization or rows.
-- **Arc or ring meter:** use the available card area for the meter and place its value in the center of the meter. Keep the meter and displayed value together as one visual unit.
+- **Arc meter:** put the value at the bottom center of the meter view, inside the open center of the arc.
+- **Ring meter:** center the value inside the ring.
 
 Do not use supporting comments, explanations, source attribution, goals, or review reasons as filler on the card face. Put those details in the information popup so the primary value or visualization remains legible.
 
 ## Meters
 
-Use a meter when the shape communicates the measure: an arc for a gauge-like bounded measure and a ring for a part-of-whole duration. Keep the number visually centered in the arc/ring, retain an accessible description of what the meter represents, and leave detailed interpretation in the information popup. Do not substitute a meter for a chart when users need to compare a sequence over time.
+Use a meter when the shape communicates the measure: an arc for a gauge-like bounded measure and a ring for a part-of-whole duration. Keep the value visually tied to the meter; arc values sit bottom-center, while ring values sit at the ring center. Retain an accessible description and leave detailed interpretation in the information popup. Do not substitute a meter for a chart when users need to compare a sequence over time.
+
+When a ring compares multiple durations, draw their colored arcs consecutively on the same ring, each scaled to the shared time window. Arc order is visual grouping, not a claim that intervals were sequential or non-overlapping; if their total exceeds one full window, stop at the ring's end and keep exact durations in the details.
 
 ## Duration text
 

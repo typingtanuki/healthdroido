@@ -197,14 +197,14 @@ private fun WidgetMeterDisplay(
     Box(
         modifier.fillMaxSize()
             .semantics { contentDescription = accessibleDescription },
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (arc) Alignment.BottomCenter else Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = 10.dp.toPx()
             val colors = meter.segments.map { segment ->
                 when (segment.color) {
                     HealthWidgetMeterColor.Gold -> Gold
-                    HealthWidgetMeterColor.Blue -> BrightGold
+                    HealthWidgetMeterColor.Blue -> HealthPalette.sky
                     HealthWidgetMeterColor.Green -> HealthPalette.green
                     HealthWidgetMeterColor.Orange -> ButtonGold
                     HealthWidgetMeterColor.Purple -> HealthPalette.purple
@@ -256,49 +256,15 @@ private fun WidgetMeterDisplay(
                 val maxRadius = minOf(size.width, size.height) / 2 - strokeWidth / 2
                 val baseSize = Size(maxRadius * 2, maxRadius * 2)
                 val baseTopLeft = Offset(center.x - maxRadius, center.y - maxRadius)
-                if (meter.tracks.isEmpty() || meter.segments.isNotEmpty()) {
-                    drawArc(
-                        MutedGold.copy(alpha = 0.3f),
-                        -90f,
-                        360f,
-                        false,
-                        topLeft = baseTopLeft,
-                        size = baseSize,
-                        style = Stroke(strokeWidth),
-                    )
-                }
-                meter.tracks.forEachIndexed { index, track ->
-                    val radius = maxRadius - index * strokeWidth * 1.5f
-                    if (radius >= strokeWidth / 2) {
-                        val trackSize = Size(radius * 2, radius * 2)
-                        val trackTopLeft = Offset(center.x - radius, center.y - radius)
-                        drawArc(
-                            MutedGold.copy(alpha = 0.3f),
-                            -90f,
-                            360f,
-                            false,
-                            topLeft = trackTopLeft,
-                            size = trackSize,
-                            style = Stroke(strokeWidth),
-                        )
-                        val color = when (track.color) {
-                            HealthWidgetMeterColor.Gold -> Gold
-                            HealthWidgetMeterColor.Blue -> BrightGold
-                            HealthWidgetMeterColor.Green -> HealthPalette.green
-                            HealthWidgetMeterColor.Orange -> ButtonGold
-                            HealthWidgetMeterColor.Purple -> HealthPalette.purple
-                        }
-                        drawArc(
-                            color,
-                            -90f,
-                            360f * track.fraction.coerceIn(0f, 1f),
-                            false,
-                            topLeft = trackTopLeft,
-                            size = trackSize,
-                            style = Stroke(strokeWidth, cap = StrokeCap.Round),
-                        )
-                    }
-                }
+                drawArc(
+                    MutedGold.copy(alpha = 0.3f),
+                    -90f,
+                    360f,
+                    false,
+                    topLeft = baseTopLeft,
+                    size = baseSize,
+                    style = Stroke(strokeWidth),
+                )
                 var startAngle = -90f
                 meter.segments.forEachIndexed { index, segment ->
                     val sweep = 360f * segment.fraction.coerceIn(0f, 1f)
@@ -318,7 +284,10 @@ private fun WidgetMeterDisplay(
             }
         }
         if (value != null || (!arc && meter.centerText != null) || (arc && meter.averageMarkerLabel != null)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = if (arc) Modifier.padding(bottom = 8.dp) else Modifier,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 value?.let {
                     Text(it, color = Gold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
