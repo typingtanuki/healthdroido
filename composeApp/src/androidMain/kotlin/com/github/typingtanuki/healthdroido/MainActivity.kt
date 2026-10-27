@@ -1297,7 +1297,7 @@ class MainActivity : ComponentActivity() {
                     if (group.nights > 5) ", …" else ""
                 WellnessBarItem(
                     name,
-                    "Yes ${"%.1f".format(result.yes.meanSleepHours)} h (n=${result.yes.nights}; ${dates(result.yes)}) · No ${"%.1f".format(result.no.meanSleepHours)} h (n=${result.no.nights}; ${dates(result.no)})",
+                    "Yes ${formatDurationHours(result.yes.meanSleepHours)} (n=${result.yes.nights}; ${dates(result.yes)}) · No ${formatDurationHours(result.no.meanSleepHours)} (n=${result.no.nights}; ${dates(result.no)})",
                     0f,
                 )
             }
@@ -1518,7 +1518,7 @@ class MainActivity : ComponentActivity() {
                         }.filterValues { it > 0 }
                     val dates = totals.keys.map { it.first }.distinct()
                     val items = totals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, minutes) ->
-                        WellnessBarItem(key.first.format(DateTimeFormatter.ofPattern("M/d")), "${minutes / 60}h ${minutes % 60}m · ${sourceLabel(key.second)}", 0f)
+                        WellnessBarItem(key.first.format(DateTimeFormatter.ofPattern("M/d")), "${formatDurationMinutes(minutes)} · ${sourceLabel(key.second)}", 0f)
                     }
                     HealthWidget(
                         mindfulnessTitle,
@@ -1573,7 +1573,7 @@ class MainActivity : ComponentActivity() {
         val supportingText = if (lower == null || higher == null) {
             "No comparison shown: need at least 14 paired days, 50% coverage of the larger set, and 5 days in each screen-time group. $coverage."
         } else {
-            "Lower screen-time days: ${formatUsageDuration(lower.meanScreenTimeMillis.toLong())} screen time, ${"%.1f".format(lower.meanSleepHours)} h sleep (n=${lower.days}); higher: ${formatUsageDuration(higher.meanScreenTimeMillis.toLong())} screen time, ${"%.1f".format(higher.meanSleepHours)} h sleep (n=${higher.days}). $coverage. Descriptive only; no cause inferred."
+            "Lower screen-time days: ${formatUsageDuration(lower.meanScreenTimeMillis.toLong())} screen time, ${formatDurationHours(lower.meanSleepHours)} sleep (n=${lower.days}); higher: ${formatUsageDuration(higher.meanScreenTimeMillis.toLong())} screen time, ${formatDurationHours(higher.meanSleepHours)} sleep (n=${higher.days}). $coverage. Descriptive only; no cause inferred."
         }
         return HealthWidget(
             title,
@@ -1628,7 +1628,7 @@ class MainActivity : ComponentActivity() {
         val supportingText = if (association == null) {
             "No comparison shown: ${observations.size}/${recordedNights.size} recorded nights had at least 3 modeled temperature samples in the 24 h before sleep. Need 14 paired nights, at least 50% coverage, and 5 nights in each temperature group; last 30 complete local nights."
         } else {
-            "Lower-temp mean ${"%.1f".format(association.cooler.meanTemperatureC)} °C (n=${association.cooler.nights}): ${"%.1f".format(association.cooler.meanSleepHours)} h/night; higher-temp mean ${"%.1f".format(association.warmer.meanTemperatureC)} °C (n=${association.warmer.nights}): ${"%.1f".format(association.warmer.meanSleepHours)} h/night. ${association.pairedNights}/${association.recordedNights} recorded nights matched; 3+ modeled temperature samples in the 24 h before the longest session, last 30 complete local nights. Exploratory association only; no cause inferred."
+            "Lower-temp mean ${"%.1f".format(association.cooler.meanTemperatureC)} °C (n=${association.cooler.nights}): ${formatDurationHours(association.cooler.meanSleepHours)} per night; higher-temp mean ${"%.1f".format(association.warmer.meanTemperatureC)} °C (n=${association.warmer.nights}): ${formatDurationHours(association.warmer.meanSleepHours)} per night. ${association.pairedNights}/${association.recordedNights} recorded nights matched; 3+ modeled temperature samples in the 24 h before the longest session, last 30 complete local nights. Exploratory association only; no cause inferred."
         }
         return HealthWidget(
             title,
@@ -1718,12 +1718,12 @@ class MainActivity : ComponentActivity() {
             title,
             if (summary.sessionCount == 0) "No workouts" else "${summary.sessionCount} workouts",
             if (summary.sessionCount == 0) "$weekLabel · no Health Connect workout sessions recorded"
-            else "$weekLabel · ${summary.activeDays} active days · ${summary.durationMinutes / 60}h ${summary.durationMinutes % 60}m total · Health Connect sessions only",
+            else "$weekLabel · ${summary.activeDays} active days · ${formatDurationMinutes(summary.durationMinutes)} total · Health Connect sessions only",
             true,
             source = "Health Connect sessions",
             hasData = summary.sessionCount > 0,
             atAGlanceText = if (summary.sessionCount == 0) "No Health Connect workouts recorded this week"
-            else "${summary.sessionCount} sessions · ${summary.activeDays} active days · ${summary.durationMinutes / 60}h ${summary.durationMinutes % 60}m",
+            else "${summary.sessionCount} sessions · ${summary.activeDays} active days · ${formatDurationMinutes(summary.durationMinutes)}",
         )
     }
 
@@ -1784,7 +1784,7 @@ class MainActivity : ComponentActivity() {
             val type = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
                 ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
             val label = session.title?.takeIf(String::isNotBlank)?.let { "$type · $it" } ?: type
-            val duration = Duration.between(session.startTime, session.endTime).toMinutes()
+            val duration = Duration.between(session.startTime, session.endTime)
             val distance = if (distancePermission in granted) {
                 sessionMetricValue(session, sessions, distanceMetrics)
                     ?.let { " · ${"%.1f".format(it / 1000)} km" }
@@ -1798,7 +1798,7 @@ class MainActivity : ComponentActivity() {
                 session.startTime.toEpochMilli(),
                 session.endTime.toEpochMilli(),
             )?.let { " · $it" }.orEmpty()
-            "${session.endTime.atZone(zone).format(timeFormat)} · $label · ${duration}m" +
+            "${session.endTime.atZone(zone).format(timeFormat)} · $label · ${formatDurationSeconds(duration.seconds)}" +
                 "${distance.orEmpty()}${energy.orEmpty()} · ${sourceLabel(source)}$weather"
         }
         return HealthWidget(
@@ -2100,7 +2100,7 @@ class MainActivity : ComponentActivity() {
         val details = if (comparison == null) {
             "No comparison shown: need at least 14 paired sleep nights, 50% coverage, and 5 nights in each group. ${observations.size}/${nights.size} recorded nights paired."
         } else {
-            "Workout recorded before sleep: ${"%.1f".format(comparison.workoutDays.meanSleepHours)} h next-night sleep (n=${comparison.workoutDays.nights}); no Health Connect workout session returned: ${"%.1f".format(comparison.noSessionDays.meanSleepHours)} h (n=${comparison.noSessionDays.nights}). ${comparison.pairedNights}/${comparison.recordedSleepNights} paired nights."
+            "Workout recorded before sleep: ${formatDurationHours(comparison.workoutDays.meanSleepHours)} next-night sleep (n=${comparison.workoutDays.nights}); no Health Connect workout session returned: ${formatDurationHours(comparison.noSessionDays.meanSleepHours)} (n=${comparison.noSessionDays.nights}). ${comparison.pairedNights}/${comparison.recordedSleepNights} paired nights."
         }
         return HealthWidget(
             title,
@@ -2159,7 +2159,7 @@ class MainActivity : ComponentActivity() {
         fun line(label: String, unit: String, comparison: SleepVitalComparison?, hasPermission: Boolean): String {
             if (!hasPermission) return "$label: permission not granted"
             if (comparison == null) return "$label: insufficient paired data (recorded sleep nights: ${sleepByNight.size}; need 14 paired nights, 50% coverage, and 5 per group)."
-            fun group(name: String, value: SleepVitalGroup) = "$name median sleep: ${"%.1f".format(value.meanVitalValue)} $unit after ${"%.1f".format(value.meanSleepHours)} h sleep (n=${value.nights}${value.sources?.let { ", $it" } ?: ", source unavailable"})"
+            fun group(name: String, value: SleepVitalGroup) = "$name median sleep: ${"%.1f".format(value.meanVitalValue)} $unit after ${formatDurationHours(value.meanSleepHours)} sleep (n=${value.nights}${value.sources?.let { ", $it" } ?: ", source unavailable"})"
             return "$label · ${group("Below", comparison.shorterSleep)}; ${group("At/above", comparison.longerSleep)} (${comparison.pairedNights}/${comparison.recordedSleepNights} paired nights)."
         }
         val details = listOf(
@@ -2216,8 +2216,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun formatDurationMinutes(minutes: Long): String =
-        if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
 
     private suspend fun sleepTimingWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
         val title = "Sleep timing consistency"
@@ -2280,11 +2278,11 @@ class MainActivity : ComponentActivity() {
         val previous = result.previous
         return HealthWidget(
             title,
-            recent?.let { "${"%.1f".format(it.averageHours)} h/night" },
+            recent?.let { "${formatDurationHours(it.averageHours)} per night" },
             buildString {
                 append("Latest 7 complete nights: ${recent?.recordedNights ?: 0}/7 recorded")
                 if (result.unavailableReason == null) {
-                    append(" · previous 7: ${"%.1f".format(previous!!.averageHours)} h/night (${previous.recordedNights}/7)")
+                    append(" · previous 7: ${formatDurationHours(previous!!.averageHours)} per night (${previous.recordedNights}/7)")
                 } else {
                     append(" · previous 7: ${previous?.recordedNights ?: 0}/7 recorded")
                     append(" · comparison needs recorded sleep in both windows")
@@ -2297,7 +2295,7 @@ class MainActivity : ComponentActivity() {
                 "Sleep averaged at least 2 h/night below the preceding week (${recent!!.recordedNights}/7 and ${previous!!.recordedNights}/7 nights recorded). Informational only."
             } else null,
             atAGlanceText = if (recent != null && previous != null) {
-                "${"%.1f".format(recent.averageHours)} vs ${"%.1f".format(previous.averageHours)} h/night · ${recent.recordedNights}/7 + ${previous.recordedNights}/7 nights"
+                "${formatDurationHours(recent.averageHours)} vs ${formatDurationHours(previous.averageHours)} per night · ${recent.recordedNights}/7 + ${previous.recordedNights}/7 nights"
             } else {
                 "Insufficient records · ${recent?.recordedNights ?: 0}/7 recent, ${previous?.recordedNights ?: 0}/7 previous nights"
             },
@@ -2346,7 +2344,7 @@ class MainActivity : ComponentActivity() {
         val stageItems = latest?.let(::sleepStageItems).orEmpty()
         val lastSleepWidget = HealthWidget(
             "Last sleep",
-            duration?.let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
+            duration?.let { formatDurationSeconds(it.seconds) },
             latest?.let {
                 listOf(it.startTime.atZone(zone).format(timeFormat), "Tap for sleep-stage breakdown").joinToString(" · ")
             } ?: if (hasPermission) noRecordHint("the selected sleep range") else null,
@@ -2397,16 +2395,12 @@ class MainActivity : ComponentActivity() {
         return totals.map { total ->
             WellnessBarItem(
                 total.stage,
-                formatStageDuration(total.duration),
+                formatDurationSeconds(total.duration.seconds),
                 (total.duration.seconds.toFloat() / totalSeconds).coerceIn(0f, 1f),
             )
         }
     }
 
-    private fun formatStageDuration(duration: Duration): String {
-        val minutes = duration.toMinutes()
-        return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
-    }
 
     private fun averageSleepWidget(granted: Set<String>, days: Int): HealthWidget {
         val hasPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
@@ -2781,7 +2775,7 @@ class MainActivity : ComponentActivity() {
             sourceId = session.metadata.dataOrigin.packageName,
             sourceLabel = sourceLabel(session.metadata.dataOrigin.packageName),
             measuredAt = session.startTime,
-            value = Duration.between(session.startTime, session.endTime).let { "${it.toHours()}h ${it.toMinutes() % 60}m" },
+            value = Duration.between(session.startTime, session.endTime).let { formatDurationSeconds(it.seconds) },
             timestampLabel = "${session.startTime.atZone(zone).format(timestampFormat)} – ${session.endTime.atZone(zone).format(timestampFormat)}",
         )
         val nearby = sessions.filter {

@@ -45,8 +45,6 @@ private suspend fun <T> journalReadOrNull(strict: Boolean = false, block: suspen
     null
 }
 
-private fun formatJournalDuration(minutes: Long): String =
-    if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"
 
 private fun List<JournalSparklinePoint?>.trendOrEmpty(): List<JournalSparklinePoint?> = journalSparklineValues(this).orEmpty()
 
@@ -102,7 +100,7 @@ internal suspend fun loadHealthJournalWeek(
         .forEach { activity ->
             val start = java.time.Instant.ofEpochMilli(activity.startMillis).atZone(zone)
             val duration = (activity.endMillis - activity.startMillis) / 60_000
-            add(start.toLocalDate(), JournalLine("${activity.type} · ${duration} min · ${"%.1f".format(activity.distanceMeters / 1000)} km · ${if (activity.isManual) "manual" else "detected"}"))
+            add(start.toLocalDate(), JournalLine("${activity.type} · ${formatDurationMinutes(duration)} · ${"%.1f".format(activity.distanceMeters / 1000)} km · ${if (activity.isManual) "manual" else "detected"}"))
         }
     if (client != null) {
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
@@ -124,7 +122,7 @@ internal suspend fun loadHealthJournalWeek(
                     sumNonOverlappingDurations(overlap).toMinutes().toDouble().takeIf { overlap.isNotEmpty() }
                         ?.let { JournalSparklinePoint(it, it, it) }
                 }.trendOrEmpty()
-                add(date, JournalLine("Sleep: ${formatJournalDuration(minutes)}", HealthCategory.Sleep, "Last sleep", sparkline))
+                add(date, JournalLine("Sleep: ${formatDurationMinutes(minutes)}", HealthCategory.Sleep, "Last sleep", sparkline))
             }
         }
         val sessionPermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
@@ -133,7 +131,7 @@ internal suspend fun loadHealthJournalWeek(
         } else emptyList()
         exerciseSessions.forEach { session ->
             val start = session.startTime.atZone(zone)
-            add(start.toLocalDate(), JournalLine("Workout · ${java.time.Duration.between(session.startTime, session.endTime).toMinutes()} min · Health Connect"))
+            add(start.toLocalDate(), JournalLine("Workout · ${formatDurationSeconds(java.time.Duration.between(session.startTime, session.endTime).seconds)} · Health Connect"))
         }
         val powerPermission = HealthPermission.getReadPermission(PowerRecord::class)
         val powerRecords = if (powerPermission in granted) {

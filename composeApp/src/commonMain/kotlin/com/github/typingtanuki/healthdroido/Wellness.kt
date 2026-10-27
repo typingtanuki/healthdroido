@@ -55,10 +55,6 @@ fun aggregateAppUsage(usages: List<AppUsageSummary>): List<AppUsageSummary> =
         .filter { it.timeMillis > 0L }
         .sortedByDescending { it.timeMillis }
 
-fun formatUsageDuration(timeMillis: Long): String {
-    val duration = timeMillis.coerceAtLeast(0L)
-    val minutes = duration / 60_000
-    if (minutes == 0L && duration > 0L) return "<1 min"
-    return if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"
-}
+fun formatUsageDuration(timeMillis: Long): String =
+    formatDurationSeconds(timeMillis.coerceAtLeast(0L) / 1000)
 

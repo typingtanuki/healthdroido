@@ -860,7 +860,7 @@ fun App(
                                     ) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(workout.title?.let { "${workout.type} · $it" } ?: workout.type, color = PrimaryText, style = MaterialTheme.typography.titleSmall)
-                                            Text("${workout.startLabel} · ${workout.durationMinutes} min · Health Connect · ${workout.source}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                            Text("${workout.startLabel} · ${formatDurationMinutes(workout.durationMinutes)} · Health Connect · ${workout.source}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -877,7 +877,7 @@ fun App(
                                     ) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("${activity.type}${if (activity.isManual) " · Manual" else " · Detected"}", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
-                                            Text("${activity.startLabel} · ${(activity.endMillis - activity.startMillis) / 60_000} min · ${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${activity.status.label}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                                            Text("${activity.startLabel} · ${formatDurationSeconds((activity.endMillis - activity.startMillis) / 1000)} · ${(activity.distanceMeters / 100.0).roundToInt() / 10.0} km · ${activity.status.label}", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -1061,7 +1061,7 @@ fun App(
                                                 )
                                                 Text("${workout.startLabel} – ${workout.endLabel}", color = SecondaryText)
                                                 Text(
-                                                    "${workout.durationMinutes} min" +
+                                                    formatDurationMinutes(workout.durationMinutes) +
                                                         (workout.distanceKilometers?.let { " · ${"%.1f".format(it)} km" } ?: "") +
                                                         (workout.energyKilocalories?.let { " · ${it.toInt()} kcal" } ?: ""),
                                                     color = SecondaryText,
@@ -2032,7 +2032,7 @@ fun App(
                     text = {
                         Column {
                             Text("${workout.startLabel} – ${workout.endLabel}")
-                            Text("${workout.durationMinutes} min")
+                            Text(formatDurationMinutes(workout.durationMinutes))
                             workout.distanceKilometers?.let { Text("Distance: ${"%.1f".format(it)} km") }
                             workout.energyKilocalories?.let { Text("Energy: ${it.toInt()} kcal") }
                             Text("Source: ${workout.source} · Health Connect · read-only", color = SecondaryText)

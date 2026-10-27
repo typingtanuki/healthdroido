@@ -16,15 +16,8 @@ sealed interface NextAlarmStatus {
 fun formatNextAlarmCountdown(triggerAtMillis: Long, nowMillis: Long): String? {
     val remainingMillis = triggerAtMillis - nowMillis
     if (remainingMillis <= 0) return null
-    val totalMinutes = remainingMillis / 60_000 + if (remainingMillis % 60_000 == 0L) 0 else 1
-    val days = totalMinutes / (24 * 60)
-    val hours = totalMinutes / 60 % 24
-    val minutes = totalMinutes % 60
-    return buildList {
-        if (days > 0) add("$days day${if (days == 1L) "" else "s"}")
-        if (hours > 0) add("$hours hour${if (hours == 1L) "" else "s"}")
-        if (minutes > 0 || isEmpty()) add("$minutes minute${if (minutes == 1L) "" else "s"}")
-    }.joinToString(" ")
+    val remainingSeconds = remainingMillis / 1000 + if (remainingMillis % 1000 == 0L) 0 else 1
+    return formatDurationSeconds(remainingSeconds)
 }
 
 data class DailyOverviewSection(

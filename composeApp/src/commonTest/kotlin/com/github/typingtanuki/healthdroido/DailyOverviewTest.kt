@@ -7,12 +7,13 @@ import kotlin.test.assertEquals
 
 class DailyOverviewTest {
     @Test
-    fun nextAlarmCountdownRoundsUpAndFormatsLongWindows() {
+    fun nextAlarmCountdownRoundsUpAndUsesReadableDurationUnits() {
         val now = 1_000_000L
 
-        assertEquals("1 minute", formatNextAlarmCountdown(now + 1, now))
-        assertEquals("1 hour 1 minute", formatNextAlarmCountdown(now + 60 * 60_000 + 1, now))
-        assertEquals("1 day 1 minute", formatNextAlarmCountdown(now + 24 * 60 * 60_000 + 1, now))
+        assertEquals("0m 1s", formatNextAlarmCountdown(now + 1, now))
+        assertEquals("1m 1s", formatNextAlarmCountdown(now + 60_001, now))
+        assertEquals("1h 1m", formatNextAlarmCountdown(now + 61 * 60_000 + 1, now))
+        assertEquals("24h 1m", formatNextAlarmCountdown(now + 24 * 60 * 60_000 + 60_001, now))
     }
 
     @Test
