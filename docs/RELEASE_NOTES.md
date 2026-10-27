@@ -181,3 +181,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Corrected app-use counting to exclude locked and non-interactive periods and clarified that background media playback is tracked separately.
 - Added a Morning last-night HRV arc from RMSSD samples inside recorded sleep intervals, with a preceding-14-sleep-night average tick shown only at complete sample coverage.
 - Added a daily steps arc only when a target exists, capping the arc at the goal while retaining the actual step count.
+- Applied the lock-aware, overlap-unioned Usage Events calculation to today's screen-time total while preserving full seven-day UsageStats coverage for the weekly summary.

@@ -15,6 +15,16 @@ class UsageIntervalsTest {
     }
 
     @Test
+    fun reconstructsForegroundStateFromEventsOlderThanOneDayBeforeWindow() {
+        val events = listOf(
+            ForegroundAppUsageEvent("app", "Main", -3 * 24 * 60 * 60 * 1000L, foreground = true),
+            ForegroundAppUsageEvent("app", "Main", 150, foreground = false),
+        )
+
+        assertEquals(50L, foregroundAppUsageMillis(events, "self", 100, 200))
+    }
+
+    @Test
     fun countsOverlappingAppsAsOneForegroundInterval() {
         val events = listOf(
             ForegroundAppUsageEvent("first", "Main", 50, foreground = true),

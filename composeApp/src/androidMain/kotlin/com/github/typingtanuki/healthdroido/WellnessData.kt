@@ -62,7 +62,7 @@ object WellnessData {
         if (startMillis >= endMillis) return 0L
         if (!hasUsageAccess(context)) return null
         return runCatching {
-            val queryStart = (startMillis - 24L * 60 * 60 * 1000).coerceAtLeast(0L)
+            val queryStart = 0L
             val query = context.getSystemService(UsageStatsManager::class.java).queryEvents(queryStart, endMillis)
             val events = buildList {
                 val event = UsageEvents.Event()
@@ -110,6 +110,14 @@ object WellnessData {
         val notificationAccess = hasNotificationAccess(context)
         val appUsage = if (usageAccess) runCatching { appUsage(context, 1) }.getOrDefault(emptyList()) else emptyList()
         val weeklyUsage = if (usageAccess) runCatching { appUsage(context, 7) }.getOrDefault(emptyList()) else emptyList()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val nowMillis = System.currentTimeMillis()
+        val todayStartMillis = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val todayScreenTimeMillis = if (usageAccess) {
+            foregroundAppUsageMillis(context, todayStartMillis, nowMillis)
+        } else null
+        val weeklyScreenTimeMillis = if (usageAccess) weeklyUsage.sumOf { it.timeMillis } else null
         val notifications = if (notificationAccess) NotificationCountStore.today(context) else null
         val todayNoisyApps = if (notificationAccess) NotificationCountStore.apps(context, 1) else emptyList()
         val weeklyNoisyApps = if (notificationAccess) NotificationCountStore.apps(context, 7) else emptyList()
@@ -147,10 +155,16 @@ object WellnessData {
             },
         )
         val screenTime = HealthWidget(
-            "Screen time today",
-            appUsage.takeIf { usageAccess }?.sumOf { it.timeMillis }?.let(::formatUsageDuration),
-            if (usageAccess) "Across ${appUsage.size} apps" else "Allow Usage access to view daily and per-app time",
-            usageAccess,
+            title = "Screen time today",
+            value = todayScreenTimeMillis?.let(::formatUsageDuration),
+            supportingText = when {
+                !usageAccess -> "Allow Usage access to view screen time"
+                todayScreenTimeMillis == null -> "Android Usage Events could not be read"
+                else -> "Union of foreground apps while unlocked and interactive; overlapping apps count once"
+            },
+            hasPermission = usageAccess,
+            source = "Android Usage Events",
+            hasData = todayScreenTimeMillis != null,
         )
         val notificationWidget = HealthWidget(
             "Notifications today",
@@ -175,10 +189,15 @@ object WellnessData {
             },
         )
         val weeklyScreenTime = HealthWidget(
-            "Screen time this week",
-            weeklyUsage.takeIf { usageAccess }?.sumOf { it.timeMillis }?.let(::formatUsageDuration),
-            if (usageAccess) "Last 7 days" else "Allow Usage access to view weekly time",
-            usageAccess,
+            title = "Screen time this week",
+            value = weeklyScreenTimeMillis?.let(::formatUsageDuration),
+            supportingText = when {
+                !usageAccess -> "Allow Usage access to view weekly time"
+                else -> "Full 7 local dates from Android UsageStats; may differ from today's lock-aware union and can include overlapping app time"
+            },
+            hasPermission = usageAccess,
+            source = "Android UsageStats",
+            hasData = weeklyScreenTimeMillis != null,
         )
         return listOf(
             screenTime,
