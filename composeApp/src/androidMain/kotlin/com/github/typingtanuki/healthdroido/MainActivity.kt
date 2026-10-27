@@ -135,6 +135,14 @@ class MainActivity : ComponentActivity() {
         "Requires Usage access and Health Connect sleep access.",
         false,
     ))
+    private var sleepAppUse24HourWidget by mutableStateOf(
+        HealthWidget(
+            "Sleep + app use · 24h",
+            null,
+            "Requires Usage access for foreground-app time and Health Connect Sleep read access for sleep duration.",
+            false,
+        ),
+    )
     private var healthConnectWorkouts by mutableStateOf(emptyList<HealthConnectWorkoutSummary>())
     private var weatherSleepWidget = HealthWidget(
         "Weather + sleep · exploratory",
@@ -427,7 +435,14 @@ class MainActivity : ComponentActivity() {
             LocationTrackingStore.syncService(this)
         }
         MedicationReminderScheduler.rescheduleAll(this)
-        if (healthClient != null) requestRefreshData() else showApp()
+        if (healthClient != null) {
+            requestRefreshData()
+        } else {
+            showApp()
+            lifecycleScope.launch {
+                sleepAppUse24HourWidget = buildSleepAppUse24HourWidget(emptySet(), ZoneId.systemDefault())
+            }
+        }
         refreshWellnessData()
     }
 
@@ -494,7 +509,7 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         setContent {
             App(
-                widgets = widgets + (HealthCategory.Wellness to (wellnessWidgets + healthConnectWellnessWidgets + screenTimeSleepWidget)) +
+                widgets = widgets + (HealthCategory.Wellness to (wellnessWidgets + healthConnectWellnessWidgets + screenTimeSleepWidget + sleepAppUse24HourWidget)) +
                     (HealthCategory.Weather to (WeatherContextStore.widgets(this) + weatherSleepWidget)),
                 permissionsGranted = permissionsGranted,
                 metricsLoading = metricsLoading,
@@ -1199,6 +1214,7 @@ class MainActivity : ComponentActivity() {
         val contextSleep = contextSleepWidget(healthHistory, dailyContextEntries)
         weatherSleepWidget = weatherSleepAssociationWidget(granted, zone)
         screenTimeSleepWidget = screenTimeSleepComparisonWidget(granted, zone)
+        sleepAppUse24HourWidget = buildSleepAppUse24HourWidget(granted, zone)
         widgets = loadedWidgets + (
             HealthCategory.Sleep to loadedWidgets[HealthCategory.Sleep].orEmpty() + contextSleep
         ) + (
@@ -1584,6 +1600,67 @@ class MainActivity : ComponentActivity() {
             hasData = lower != null && higher != null,
         )
     }
+
+    private suspend fun buildSleepAppUse24HourWidget(
+        granted: Set<String>,
+        zone: ZoneId,
+    ): HealthWidget {
+        val title = "Sleep + app use · 24h"
+        val endMillis = System.currentTimeMillis()
+        val startMillis = endMillis - Duration.ofHours(24).toMillis()
+        val start = Instant.ofEpochMilli(startMillis)
+        val end = Instant.ofEpochMilli(endMillis)
+        val usageAccess = WellnessData.hasUsageAccess(this)
+        val appUseMillis = if (usageAccess) {
+            withContext(Dispatchers.IO) {
+                WellnessData.foregroundAppUsageMillis(this@MainActivity, startMillis, endMillis)
+            }
+        } else null
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
+        val client = healthClient
+        val sessions = if (sleepPermission && client != null) {
+            readAllRecords(
+                client,
+                SleepSessionRecord::class,
+                TimeRangeFilter.between(start, end),
+            ).distinctBy { it.startTime to it.endTime }
+        } else emptyList()
+        val sleepMillis = if (sleepPermission && client != null && sessions.isNotEmpty()) {
+            val clippedIntervals = sessions.mapNotNull { session ->
+                val clippedStart = maxOf(session.startTime, start)
+                val clippedEnd = minOf(session.endTime, end)
+                (clippedStart to clippedEnd).takeIf { clippedStart.isBefore(clippedEnd) }
+            }
+            sumNonOverlappingDurations(clippedIntervals).toMillis()
+        } else null
+        val meter = durationDayMeter(sleepMillis, appUseMillis)
+        val value = meter?.let {
+            "${sleepMillis?.let(::formatUsageDuration) ?: "—"} / ${appUseMillis?.let(::formatUsageDuration) ?: "—"}"
+        }
+        val window = "${start.atZone(zone).format(DateTimeFormatter.ofPattern("M/d HH:mm"))}–${end.atZone(zone).format(DateTimeFormatter.ofPattern("M/d HH:mm"))} (${zone.id})"
+        val sleepDetails = when {
+            client == null -> "Sleep: Health Connect is unavailable."
+            !sleepPermission -> "Sleep: grant Health Connect Sleep read access in Settings → Permissions."
+            sleepMillis == null -> "Sleep: no session was returned in this window; missing records are unknown, not zero."
+            else -> "Sleep: ${formatUsageDuration(sleepMillis)} from ${sessions.size} returned session(s), clipped to this window; overlaps count once."
+        }
+        val appUseDetails = when {
+            !usageAccess -> "App use: grant Android Usage access in Settings → Permissions."
+            appUseMillis == null -> "App use: Android Usage Events could not be read."
+            else -> "App use: ${formatUsageDuration(appUseMillis)} of foreground-app time, excluding this app."
+        }
+        val supportingText = "Trailing 24-hour window: $window. $sleepDetails $appUseDetails The two durations are independent and may overlap; they are not added together. App foreground time is not device screen-on time. Android does not guarantee complete Usage Events coverage; events from the preceding day are used to infer foreground state at the window start."
+        return HealthWidget(
+            title = title,
+            value = value,
+            supportingText = supportingText,
+            hasPermission = sleepPermission || usageAccess,
+            source = "Health Connect sleep sessions and Android Usage Events",
+            meter = meter,
+            hasData = meter != null,
+        )
+    }
+
 
     private suspend fun weatherSleepAssociationWidget(
         granted: Set<String>,

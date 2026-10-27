@@ -2,6 +2,7 @@ package com.github.typingtanuki.healthdroido
 
 import android.app.AppOpsManager
 import android.app.NotificationManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
@@ -55,6 +56,39 @@ object WellnessData {
                 .filterKeys { it >= firstDate && it < endDate }
                 .mapValues { (_, stats) -> stats.sumOf { it.totalTimeInForeground } }
         }.getOrDefault(emptyMap())
+    }
+
+    fun foregroundAppUsageMillis(context: Context, startMillis: Long, endMillis: Long): Long? {
+        if (startMillis >= endMillis) return 0L
+        if (!hasUsageAccess(context)) return null
+        return runCatching {
+            val queryStart = (startMillis - 24L * 60 * 60 * 1000).coerceAtLeast(0L)
+            val query = context.getSystemService(UsageStatsManager::class.java).queryEvents(queryStart, endMillis)
+            val events = buildList {
+                val event = UsageEvents.Event()
+                while (query.hasNextEvent()) {
+                    query.getNextEvent(event)
+                    val foreground = when {
+                        event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                            event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND -> true
+                        event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                            event.eventType == UsageEvents.Event.ACTIVITY_STOPPED ||
+                            event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND -> false
+                        else -> null
+                    } ?: continue
+                    val packageName = event.packageName ?: continue
+                    add(
+                        ForegroundAppUsageEvent(
+                            packageName,
+                            event.className.orEmpty(),
+                            event.timeStamp,
+                            foreground,
+                        ),
+                    )
+                }
+            }
+            foregroundAppUsageMillis(events, context.packageName, startMillis, endMillis)
+        }.getOrNull()
     }
 
     fun widgets(context: Context): List<HealthWidget> {

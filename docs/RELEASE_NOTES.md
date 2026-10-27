@@ -176,3 +176,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Standardized widget cards with one-line titles, top-right information buttons, and value placement suited to plain metrics, histories, lists, and meters; contextual comments now appear in details.
 - Standardized duration displays to hours and minutes, or minutes and seconds for shorter durations, instead of decimal-hour values.
 - Documented reusable widget layout, information-popup, meter, sizing, and duration conventions for future widgets.
+- Added a trailing-24-hour sleep and foreground-app ring to Tonight and Wellness, with independent Health Connect and Usage Events tracks and explicit overlap, window, permission, and coverage details.

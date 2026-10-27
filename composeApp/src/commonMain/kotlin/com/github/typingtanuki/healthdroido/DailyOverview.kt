@@ -38,6 +38,7 @@ fun dailyOverviewSections(
         DailyOverviewPeriod.Tonight -> listOf(
             "Today's activity" to listOf(HealthCategory.Activity to "Steps today"),
             "Today's wellness" to listOf(
+                HealthCategory.Wellness to "Sleep + app use · 24h",
                 HealthCategory.Wellness to "Screen time today",
                 HealthCategory.Wellness to "Notifications today",
                 HealthCategory.Wellness to "Media listening today",

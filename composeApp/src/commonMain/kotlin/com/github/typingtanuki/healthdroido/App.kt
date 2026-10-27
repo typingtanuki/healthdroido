@@ -231,21 +231,53 @@ private fun WidgetMeterDisplay(
                     style = Stroke(strokeWidth, cap = StrokeCap.Round),
                 )
             } else {
-                val inset = strokeWidth / 2
-                val diameter = minOf(size.width, size.height) - strokeWidth
-                val left = (size.width - diameter) / 2
-                val top = (size.height - diameter) / 2
-                val topLeft = Offset(left + inset, top + inset)
-                val circleSize = Size(diameter, diameter)
-                drawArc(
-                    MutedGold.copy(alpha = 0.3f),
-                    -90f,
-                    360f,
-                    false,
-                    topLeft = topLeft,
-                    size = circleSize,
-                    style = Stroke(strokeWidth),
-                )
+                val center = Offset(size.width / 2, size.height / 2)
+                val maxRadius = minOf(size.width, size.height) / 2 - strokeWidth / 2
+                val baseSize = Size(maxRadius * 2, maxRadius * 2)
+                val baseTopLeft = Offset(center.x - maxRadius, center.y - maxRadius)
+                if (meter.tracks.isEmpty() || meter.segments.isNotEmpty()) {
+                    drawArc(
+                        MutedGold.copy(alpha = 0.3f),
+                        -90f,
+                        360f,
+                        false,
+                        topLeft = baseTopLeft,
+                        size = baseSize,
+                        style = Stroke(strokeWidth),
+                    )
+                }
+                meter.tracks.forEachIndexed { index, track ->
+                    val radius = maxRadius - index * strokeWidth * 1.5f
+                    if (radius >= strokeWidth / 2) {
+                        val trackSize = Size(radius * 2, radius * 2)
+                        val trackTopLeft = Offset(center.x - radius, center.y - radius)
+                        drawArc(
+                            MutedGold.copy(alpha = 0.3f),
+                            -90f,
+                            360f,
+                            false,
+                            topLeft = trackTopLeft,
+                            size = trackSize,
+                            style = Stroke(strokeWidth),
+                        )
+                        val color = when (track.color) {
+                            HealthWidgetMeterColor.Gold -> Gold
+                            HealthWidgetMeterColor.Blue -> BrightGold
+                            HealthWidgetMeterColor.Green -> HealthPalette.green
+                            HealthWidgetMeterColor.Orange -> ButtonGold
+                            HealthWidgetMeterColor.Purple -> HealthPalette.purple
+                        }
+                        drawArc(
+                            color,
+                            -90f,
+                            360f * track.fraction.coerceIn(0f, 1f),
+                            false,
+                            topLeft = trackTopLeft,
+                            size = trackSize,
+                            style = Stroke(strokeWidth, cap = StrokeCap.Round),
+                        )
+                    }
+                }
                 var startAngle = -90f
                 meter.segments.forEachIndexed { index, segment ->
                     val sweep = 360f * segment.fraction.coerceIn(0f, 1f)
@@ -255,8 +287,8 @@ private fun WidgetMeterDisplay(
                             startAngle,
                             sweep,
                             false,
-                            topLeft = topLeft,
-                            size = circleSize,
+                            topLeft = baseTopLeft,
+                            size = baseSize,
                             style = Stroke(strokeWidth),
                         )
                         startAngle += sweep
@@ -763,7 +795,7 @@ fun App(
                                 section.widgets.forEach { (widgetCategory, widget) ->
                                     item(key = "morning-${widgetVisibilityKey(widgetCategory, widget)}") {
                                         Card(
-                                            Modifier.fillMaxWidth().height(112.dp).clickable {
+                                            Modifier.fillMaxWidth().height(if (widget.meter != null) 180.dp else 112.dp).clickable {
                                                 expandedWidgetId.value = widgetVisibilityKey(widgetCategory, widget)
                                             },
                                             colors = CardDefaults.cardColors(containerColor = CardGold),
@@ -775,6 +807,13 @@ fun App(
                                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                     if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness) && !widget.hasDisplayableContent()) {
                                                         CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                                    } else if (widget.meter != null) {
+                                                        WidgetMeterDisplay(
+                                                            widget.meter,
+                                                            "${widget.title}: ${widget.value ?: "No data"}",
+                                                            widget.value,
+                                                            Modifier.fillMaxHeight().aspectRatio(1f),
+                                                        )
                                                     } else {
                                                         Text(
                                                             widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed",
@@ -2359,7 +2398,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 90d", "Body fat · 90d", "Lean mass · 90d",
     )
     HealthCategory.Wellness -> listOf(
-        "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
+        "Sleep + app use · 24h", "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
         "Noisiest apps today", "Noisiest apps this week",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")

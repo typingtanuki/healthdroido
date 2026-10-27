@@ -29,4 +29,23 @@ class HealthMeterTest {
         assertNull(sleepDurationMeter(0))
         assertNull(sleepDurationMeter(-10))
     }
+
+    @Test
+    fun durationDayMeterUsesIndependentFullDayTracks() {
+        val meter = durationDayMeter(8 * 60 * 60 * 1000L, 4 * 60 * 60 * 1000L)
+
+        assertEquals(HealthWidgetMeterStyle.Circle, meter?.style)
+        assertEquals(
+            listOf(
+                HealthWidgetMeterTrack(1f / 3f, HealthWidgetMeterColor.Blue),
+                HealthWidgetMeterTrack(1f / 6f, HealthWidgetMeterColor.Gold),
+            ),
+            meter?.tracks,
+        )
+        assertEquals("Sleep · app use", meter?.centerText)
+        val appOnly = durationDayMeter(null, 4 * 60 * 60 * 1000L)
+        assertEquals("app use", appOnly?.centerText)
+        assertEquals(HealthWidgetMeterColor.Gold, appOnly?.tracks?.single()?.color)
+        assertNull(durationDayMeter(null, null))
+    }
 }

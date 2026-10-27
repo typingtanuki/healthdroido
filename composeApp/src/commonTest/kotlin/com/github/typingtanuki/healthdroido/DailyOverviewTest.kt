@@ -67,6 +67,30 @@ class DailyOverviewTest {
     }
 
     @Test
+    fun tonightOverviewIncludesTrailingDaySleepAndAppRing() {
+        val ring = HealthWidget(
+            "Sleep + app use · 24h",
+            "8h 0m / 4h 0m",
+            "Trailing 24 hours",
+            true,
+            meter = durationDayMeter(8 * 60 * 60 * 1000L, 4 * 60 * 60 * 1000L),
+        )
+        val widgets = mapOf(HealthCategory.Wellness to listOf(ring))
+
+        val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Tonight)
+
+        assertEquals(listOf(ring), sections.single { it.title == "Today's wellness" }.widgets.map { it.second })
+        assertEquals(
+            emptyList(),
+            dailyOverviewSections(
+                widgets,
+                DailyOverviewPeriod.Tonight,
+                hiddenWidgetIds = setOf(widgetVisibilityKey(HealthCategory.Wellness, ring)),
+            ).single { it.title == "Today's wellness" }.widgets,
+        )
+    }
+
+    @Test
     fun morningOverviewCombinesOnlyThePreviousLocalNightVitalHours() {
         val nightDate = LocalDate.parse("2026-05-01")
         val evening = MutableList<JournalSparklinePoint?>(24) { null }
