@@ -2342,6 +2342,7 @@ class MainActivity : ComponentActivity() {
             updatedAt = latest?.metadata?.lastModifiedTime?.atZone(zone)?.format(timeFormat),
             sourceComparisons = latest?.let { sleepSourceComparisons(sessions, it, zone) }.orEmpty(),
             barItems = stageItems,
+            meter = duration?.toMinutes()?.let(::sleepDurationMeter),
             historySourceAttributionRelevant = true,
         )
     }
