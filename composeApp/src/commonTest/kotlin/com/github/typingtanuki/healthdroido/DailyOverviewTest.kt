@@ -28,22 +28,29 @@ class DailyOverviewTest {
     fun morningOverviewReusesLastSleepReadingsAndWeatherAndRespectsHiddenWidgets() {
         val sleep = HealthWidget("Last sleep", "7h 30m", "23:00–06:30", true)
         val heartRate = HealthWidget("Heart rate", "62 bpm", "8:00", true)
+        val hrv = HealthWidget(
+            "Last night's HRV",
+            "45 ms",
+            "Last night's sleep interval",
+            true,
+            meter = overnightHrvMeter(45.0, 40.0),
+        )
         val weather = HealthWidget("Current conditions", "clear", "Sampled 08:00", true)
         val widgets = mapOf(
             HealthCategory.Sleep to listOf(sleep),
-            HealthCategory.Vitals to listOf(heartRate),
+            HealthCategory.Vitals to listOf(heartRate, hrv),
             HealthCategory.Weather to listOf(weather),
         )
 
         val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Morning)
 
         assertEquals(listOf("Last night", "Today's weather"), sections.map { it.title })
-        assertEquals(listOf(sleep), sections[0].widgets.map { it.second })
+        assertEquals(listOf(sleep, hrv), sections[0].widgets.map { it.second })
         assertEquals(listOf(weather), sections[1].widgets.map { it.second })
         assertEquals(emptyList(), sections.flatMap { it.widgets }.filter { it.second == heartRate })
         assertEquals(
-            emptyList(),
-            dailyOverviewSections(widgets, DailyOverviewPeriod.Morning, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleep)))[0].widgets,
+            listOf(hrv),
+            dailyOverviewSections(widgets, DailyOverviewPeriod.Morning, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleep)))[0].widgets.map { it.second },
         )
     }
 

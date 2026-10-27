@@ -117,9 +117,16 @@ object DashboardWidgetCache {
     private fun HealthWidgetMeter.toJson() = JSONObject()
         .put("style", style.name)
         .put("segments", JSONArray().apply { segments.forEach { put(it.toJson()) } })
+        .put("tracks", JSONArray().apply { tracks.forEach { put(it.toJson()) } })
         .putNullable("centerText", centerText)
+        .putNullable("averageMarkerFraction", averageMarkerFraction)
+        .putNullable("averageMarkerLabel", averageMarkerLabel)
 
     private fun HealthWidgetMeterSegment.toJson() = JSONObject()
+        .put("fraction", fraction.toDouble())
+        .put("color", color.name)
+
+    private fun HealthWidgetMeterTrack.toJson() = JSONObject()
         .put("fraction", fraction.toDouble())
         .put("color", color.name)
 
@@ -128,6 +135,9 @@ object DashboardWidgetCache {
             style = HealthWidgetMeterStyle.valueOf(json.getString("style")),
             segments = json.optJSONArray("segments").decode(::decodeMeterSegment),
             centerText = json.nullableString("centerText"),
+            tracks = json.optJSONArray("tracks").decode(::decodeMeterTrack),
+            averageMarkerFraction = json.nullableFloat("averageMarkerFraction"),
+            averageMarkerLabel = json.nullableString("averageMarkerLabel"),
         )
     }.getOrNull()
 
@@ -135,6 +145,12 @@ object DashboardWidgetCache {
         fraction = json.getDouble("fraction").toFloat(),
         color = HealthWidgetMeterColor.valueOf(json.getString("color")),
     )
+
+    private fun decodeMeterTrack(json: JSONObject) = HealthWidgetMeterTrack(
+        fraction = json.getDouble("fraction").toFloat(),
+        color = HealthWidgetMeterColor.valueOf(json.getString("color")),
+    )
+
     private fun HistoryBar.toJson() = JSONObject()
         .put("min", min.toDouble()).put("max", max.toDouble()).put("average", average.toDouble())
         .put("hasValue", hasValue).putNullable("label", label).putNullable("sourceSummary", sourceSummary)

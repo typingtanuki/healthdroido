@@ -14,6 +14,8 @@ data class HealthWidgetMeter(
     val segments: List<HealthWidgetMeterSegment>,
     val centerText: String? = null,
     val tracks: List<HealthWidgetMeterTrack> = emptyList(),
+    val averageMarkerFraction: Float? = null,
+    val averageMarkerLabel: String? = null,
 )
 
 fun oxygenSaturationMeter(percentage: Double): HealthWidgetMeter? {

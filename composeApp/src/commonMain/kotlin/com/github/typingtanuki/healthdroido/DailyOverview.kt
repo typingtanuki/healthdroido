@@ -32,7 +32,10 @@ fun dailyOverviewSections(
 ): List<DailyOverviewSection> {
     val sections = when (period) {
         DailyOverviewPeriod.Morning -> listOf(
-            "Last night" to listOf(HealthCategory.Sleep to "Last sleep"),
+            "Last night" to listOf(
+                HealthCategory.Sleep to "Last sleep",
+                HealthCategory.Vitals to "Last night's HRV",
+            ),
             "Today's weather" to listOf(HealthCategory.Weather to "Current conditions"),
         )
         DailyOverviewPeriod.Tonight -> listOf(

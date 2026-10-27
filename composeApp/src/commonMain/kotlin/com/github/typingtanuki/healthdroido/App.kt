@@ -81,6 +81,9 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val Gold = HealthPalette.amber
 private val MutedGold = HealthPalette.cyan
@@ -190,9 +193,10 @@ private fun WidgetMeterDisplay(
     modifier: Modifier = Modifier,
 ) {
     val arc = meter.style == HealthWidgetMeterStyle.Arc
+    val accessibleDescription = meter.averageMarkerLabel?.let { "$description; $it" } ?: description
     Box(
         modifier.fillMaxSize()
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = accessibleDescription },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -230,6 +234,23 @@ private fun WidgetMeterDisplay(
                     size = arcSize,
                     style = Stroke(strokeWidth, cap = StrokeCap.Round),
                 )
+                meter.averageMarkerFraction?.let { markerFraction ->
+                    val angle = (180.0 + 180.0 * markerFraction.coerceIn(0f, 1f)) * PI / 180.0
+                    val centerX = left + diameter / 2
+                    val centerY = arcTop + diameter / 2
+                    val radius = diameter / 2
+                    val innerRadius = radius - strokeWidth
+                    val outerRadius = radius + strokeWidth
+                    val directionX = cos(angle).toFloat()
+                    val directionY = sin(angle).toFloat()
+                    drawLine(
+                        Gold,
+                        Offset(centerX + directionX * innerRadius, centerY + directionY * innerRadius),
+                        Offset(centerX + directionX * outerRadius, centerY + directionY * outerRadius),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
             } else {
                 val center = Offset(size.width / 2, size.height / 2)
                 val maxRadius = minOf(size.width, size.height) / 2 - strokeWidth / 2
@@ -296,12 +317,16 @@ private fun WidgetMeterDisplay(
                 }
             }
         }
-        if (value != null || (!arc && meter.centerText != null)) {
+        if (value != null || (!arc && meter.centerText != null) || (arc && meter.averageMarkerLabel != null)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 value?.let {
                     Text(it, color = Gold, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!arc) {
+                if (arc) {
+                    meter.averageMarkerLabel?.let {
+                        Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
                     meter.centerText?.let {
                         Text(it, color = PrimaryText, style = MaterialTheme.typography.labelSmall)
                     }
@@ -2390,7 +2415,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
     HealthCategory.Vitals -> listOf(
-        "Personal trends", "Heart rate", "Heart-rate variability", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
+        "Personal trends", "Heart rate", "Heart-rate variability", "Last night's HRV", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature", "VO₂ max",
     )
     HealthCategory.Body -> listOf(

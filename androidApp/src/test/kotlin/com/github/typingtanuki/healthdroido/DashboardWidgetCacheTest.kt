@@ -5,6 +5,7 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class DashboardWidgetCacheTest {
     @Test
@@ -35,8 +36,11 @@ class DashboardWidgetCacheTest {
                 VitalMeasurementDay(date, listOf(VitalMeasurement(Instant.parse("2026-10-21T09:30:00Z"), "120/80 mmHg", "Monitor"))),
             ),
             meter = HealthWidgetMeter(
-                HealthWidgetMeterStyle.Arc,
-                listOf(HealthWidgetMeterSegment(0.96f, HealthWidgetMeterColor.Gold)),
+                style = HealthWidgetMeterStyle.Arc,
+                segments = listOf(HealthWidgetMeterSegment(0.96f, HealthWidgetMeterColor.Gold)),
+                tracks = listOf(HealthWidgetMeterTrack(0.5f, HealthWidgetMeterColor.Blue)),
+                averageMarkerFraction = 0.75f,
+                averageMarkerLabel = "14-night avg: 52 ms",
             ),
         )
         val sleepDays = listOf(SleepDay("21", 7.5f, true), SleepDay("22", 0f, false))
@@ -47,6 +51,20 @@ class DashboardWidgetCacheTest {
         assertEquals(mapOf(HealthCategory.Vitals to listOf(widget)), decoded.widgets)
         assertEquals(sleepDays, decoded.sleepDays)
         assertEquals(30, decoded.historyDays)
+    }
+
+    @Test
+    fun readsLegacyMeterWithoutOptionalTracksOrAverageMarker() {
+        val legacySnapshot = """{"version":1,"widgets":{"Vitals":[{"title":"Legacy HRV","value":"50 ms","hasPermission":true,"meter":{"style":"Arc","segments":[{"fraction":0.5,"color":"Purple"}]}}]},"sleepDays":[],"historyDays":14}"""
+
+        val meter = DashboardWidgetCache.decodeSnapshot(legacySnapshot)
+            .widgets[HealthCategory.Vitals]
+            ?.single()
+            ?.meter
+
+        assertEquals(emptyList(), meter?.tracks)
+        assertNull(meter?.averageMarkerFraction)
+        assertNull(meter?.averageMarkerLabel)
     }
 
     @Test

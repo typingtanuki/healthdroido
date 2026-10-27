@@ -1109,6 +1109,7 @@ class MainActivity : ComponentActivity() {
                     historySourcesAvailable = true,
                     conversionNote = "milliseconds; rounded to a whole number",
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
+                lastNightHrvWidget(granted, zone),
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
                 },
@@ -2582,6 +2583,94 @@ class MainActivity : ComponentActivity() {
                 sourceSummary = summarizeHistorySources(records[day].orEmpty().map { sourceLabelOrNull(it.metadata.dataOrigin.packageName) }),
             )
         }
+    }
+
+    private suspend fun lastNightHrvWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Last night's HRV"
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
+        val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) in granted
+        if (!sleepPermission || !hrvPermission) {
+            val missing = buildList {
+                if (!sleepPermission) add("Health Connect Sleep read access")
+                if (!hrvPermission) add("Health Connect HRV read access")
+            }
+            return HealthWidget(
+                title,
+                null,
+                "Requires ${missing.joinToString(" and ")} to match HRV samples to recorded sleep intervals.",
+                false,
+                source = "Health Connect sleep sessions and RMSSD samples",
+                hasData = false,
+            )
+        }
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            source = "Health Connect",
+            hasData = false,
+        )
+        val now = Instant.now()
+        val today = now.atZone(zone).toLocalDate()
+        val lookbackDates = if (historyAccessGranted) 365 else 30
+        val firstNight = today.minusDays((lookbackDates - 1).toLong())
+        val queryStart = firstNight.atStartOfDay(zone).toInstant()
+        val range = TimeRangeFilter.between(queryStart, now)
+        val sleepSessions = readAllRecords(client, SleepSessionRecord::class, range)
+            .distinctBy { it.startTime to it.endTime }
+            .filter { session ->
+                session.endTime.isAfter(session.startTime) &&
+                    !session.endTime.isAfter(now) &&
+                    isOvernightSleepStart(session.startTime.atZone(zone).toLocalTime()) &&
+                    !journalBucketDate(
+                        session.startTime.atZone(zone).toLocalDate(),
+                        session.startTime.atZone(zone).toLocalTime(),
+                    ).isBefore(firstNight)
+            }
+        val sessionsByNight = sleepSessions.groupBy { session ->
+            val start = session.startTime.atZone(zone)
+            journalBucketDate(start.toLocalDate(), start.toLocalTime())
+        }
+        val hrvRecords = readAllRecords(client, HeartRateVariabilityRmssdRecord::class, range)
+            .distinctBy { it.metadata.id }
+        val nights = sessionsByNight.map { (night, sessions) ->
+            SleepNightHrvSamples(
+                night,
+                hrvRecords.asSequence()
+                    .filter { record ->
+                        sessions.any { session ->
+                            !record.time.isBefore(session.startTime) && record.time.isBefore(session.endTime)
+                        }
+                    }
+                    .map { it.heartRateVariabilityMillis }
+                    .toList(),
+            )
+        }
+        val summary = summarizeOvernightHrv(nights)
+        val value = formatHrvMillis(summary.currentMeanMillis)
+        val meter = overnightHrvMeter(summary.currentMeanMillis, summary.previousMeanMillis)
+        val currentNight = summary.currentNight?.format(DateTimeFormatter.ofPattern("EEE, MMM d"))
+        val currentCoverage = when {
+            currentNight == null -> "No completed overnight sleep session was returned in the searchable window; no HRV arc is shown."
+            summary.currentMeanMillis == null -> "Latest recorded overnight sleep: $currentNight, but no valid HRV samples fell inside its recorded sleep intervals; no arc is shown."
+            else -> "Latest recorded overnight sleep: $currentNight. The current value is the mean of ${summary.currentSampleCount} valid RMSSD sample(s) whose timestamps fall inside its recorded sleep intervals."
+        }
+        val previousCoverage = if (summary.previousMeanMillis != null) {
+            "Average tick: ${formatHrvMillis(summary.previousMeanMillis)} from the mean of the 14 preceding recorded sleep nights, excluding the current night; ${summary.previousSampleCount} HRV sample(s) contributed."
+        } else {
+            "Average tick unavailable: ${summary.previousNightsWithHrv}/14 preceding recorded sleep nights had valid HRV samples (${summary.previousSleepNights}/14 prior sleep records returned; ${summary.previousSampleCount} sample(s)). Missing sample nights are not treated as zero, and the tick requires complete 14-night coverage."
+        }
+        val supportingText = "$currentCoverage $previousCoverage Search scope: $lookbackDates local dates${if (historyAccessGranted) " with older-history access" else " under the default Health Connect history limit"}; provider access may return less. The arc and tick use a descriptive 0–100 ms visual scale; positions are clamped, while displayed means are rounded to the nearest whole millisecond and are not capped. This is descriptive, not a clinical range or assessment."
+        return HealthWidget(
+            title = title,
+            value = value,
+            supportingText = supportingText,
+            hasPermission = true,
+            source = "Health Connect sleep intervals with RMSSD samples during sleep",
+            meter = meter,
+            hasData = summary.currentMeanMillis != null,
+        )
     }
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
