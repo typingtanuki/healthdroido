@@ -167,3 +167,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Cleared enabled, running, and workout tracking state when location-service startup fails, including when Android rejects the foreground-service start.
 - Step-target notifications now check the foreground Health Connect sync as well as periodic background checks, and still post at most once per local day.
 - Updated Kotlin, Compose Multiplatform, Android Gradle Plugin, Gradle, org.json, and ZXing to current stable releases; other declared direct libraries were already current.
+
+## 2026-10-27
+
+- Persisted detected-activity records and their handled location points in one SharedPreferences transaction, so process interruption cannot strand handled points without the corresponding activities.

@@ -324,10 +324,12 @@ class LocationTrackingService : Service(), LocationListener {
         val known = existing.mapTo(mutableSetOf()) { it.id }
         val additions = detections.filterNot { it.id in known }
         if (detections.isNotEmpty()) {
-            prefs.edit().putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points, detections))).apply()
-        }
-        if (additions.isNotEmpty()) {
-            prefs.edit().putString(ACTIVITIES_KEY, serializeActivities(existing + additions)).apply()
+            val editor = prefs.edit()
+                .putString(POINTS_KEY, serializeTrackPoints(markTrackPointsHandled(points, detections)))
+            if (additions.isNotEmpty()) {
+                editor.putString(ACTIVITIES_KEY, serializeActivities(existing + additions))
+            }
+            editor.apply()
         }
         additions.forEach(::notifyActivityDetected)
     }
