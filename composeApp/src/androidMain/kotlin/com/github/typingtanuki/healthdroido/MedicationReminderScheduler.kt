@@ -3,7 +3,6 @@ package com.github.typingtanuki.healthdroido
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -153,8 +152,14 @@ object MedicationReminderScheduler {
 
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(REMINDER_CHANNEL, "Medication reminders", NotificationManager.IMPORTANCE_DEFAULT),
+            val manager = context.getSystemService(NotificationManager::class.java)
+            NotificationCategories.createGroups(manager)
+            NotificationCategories.createChannel(
+                manager,
+                REMINDER_CHANNEL,
+                "Medication reminders",
+                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationCategories.ALERT,
             )
         }
     }

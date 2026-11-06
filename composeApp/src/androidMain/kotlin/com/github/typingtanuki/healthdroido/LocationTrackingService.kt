@@ -386,11 +386,21 @@ class LocationTrackingService : Service(), LocationListener {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel("location_tracking", "Activity tracking", NotificationManager.IMPORTANCE_LOW),
+            val manager = getSystemService(NotificationManager::class.java)
+            NotificationCategories.createGroups(manager)
+            NotificationCategories.createChannel(
+                manager,
+                "location_tracking",
+                "Activity tracking",
+                NotificationManager.IMPORTANCE_LOW,
+                NotificationCategories.TRACKING,
             )
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel("detected_activities", "Detected activities", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationCategories.createChannel(
+                manager,
+                "detected_activities",
+                "Detected activities",
+                NotificationManager.IMPORTANCE_DEFAULT,
+                NotificationCategories.ALERT,
             )
         }
     }

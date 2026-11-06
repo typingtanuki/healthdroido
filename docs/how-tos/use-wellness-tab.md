@@ -4,10 +4,11 @@ The Android **More → Wellness** page shows today's total screen time and a cou
 
 ## Grant optional access
 
-1. Open **More → Wellness**.
+1. Open **More → Settings → Permissions**.
 2. Choose **Allow usage access** and enable healthdroido in Android's Usage access settings to see total and per-app screen time.
-3. Choose **Allow notification access** and enable healthdroido in Notification access settings to count new notifications at default-or-higher importance.
-4. Return to the app; it refreshes the widgets when resumed.
+3. Under **Media session tracking**, choose **Allow** and enable healthdroido in Notification access settings to count new notifications at default-or-higher importance and optionally track active media sessions.
+4. Return to **Permissions**. Once notification access is granted, use **Track active media sessions** to start or stop playback tracking.
+
 
 Both grants are optional and can be revoked in Android settings. **Screen time today** uses Android Usage Events to union app-foreground intervals; on Android 9 and later, keyguard and screen-interactivity events explicitly exclude locked or non-interactive periods. **Screen time this week** uses the full seven local dates from Android's aggregated foreground UsageStats, so it can differ from the lock-aware daily total and overlapping app time can count more than once. **Top apps today** shows separate per-package Android UsageStats. Notification counts begin only after notification access is enabled; earlier notifications are not available. Media tracking is off by default and also requires notification access. Turn on **Track active media sessions** in **More → Settings → Permissions** to start collecting playback durations; disabling it ends the active interval. Clear listening history from Wellness.
 

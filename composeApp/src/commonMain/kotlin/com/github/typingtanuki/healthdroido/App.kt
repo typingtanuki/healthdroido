@@ -1344,45 +1344,45 @@ fun App(
                                 Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                 if (healthConnectStatus == HealthConnectStatus.Available) {
                                     HealthCategory.entries.filter { it != HealthCategory.Wellness && it != HealthCategory.Weather }.forEach { healthCategory ->
-                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "${healthCategory.title}: ${if (permissionsGranted[healthCategory] == true) "allowed" else "not allowed"}",
-                                                color = SecondaryText,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (permissionsGranted[healthCategory] != true) {
-                                                WhiteTextButton(onClick = { onRequestPermissions(healthCategory) }) { Text("Allow") }
-                                            }
-                                        }
+                                        PermissionSetting(
+                                            label = healthCategory.title,
+                                            allowed = permissionsGranted[healthCategory] == true,
+                                            onAllow = { onRequestPermissions(healthCategory) },
+                                        )
                                     }
                                     Text(
-                                        "Exercise intensity: ${when { !activityIntensityFeatureAvailable -> "not supported"; activityIntensityPermissionGranted -> "allowed"; else -> "not allowed" }}",
-                                        color = SecondaryText,
+                                        "Workout data permissions",
+                                        color = PrimaryText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.padding(top = 8.dp),
                                     )
-                                    if (activityIntensityFeatureAvailable && !activityIntensityPermissionGranted) {
-                                        WhiteTextButton(onClick = onRequestActivityIntensityPermission) { Text("Allow exercise intensity") }
+                                    if (!activityIntensityFeatureAvailable) {
+                                        Text("Exercise intensity: not supported", color = SecondaryText)
+                                    } else {
+                                        PermissionSetting(
+                                            "Exercise intensity",
+                                            activityIntensityPermissionGranted,
+                                            onRequestActivityIntensityPermission,
+                                        )
                                     }
-                                    Text(
-                                        "Workout power: ${if (workoutPowerPermissionGranted) "allowed" else "not allowed"}",
-                                        color = SecondaryText,
+                                    PermissionSetting(
+                                        "Workout power",
+                                        workoutPowerPermissionGranted,
+                                        onRequestWorkoutPowerPermission,
                                     )
-                                    if (!workoutPowerPermissionGranted) {
-                                        WhiteTextButton(onClick = onRequestWorkoutPowerPermission) { Text("Allow workout power") }
-                                    }
-                                    Text(
-                                        "Workout speed: ${if (workoutSpeedPermissionGranted) "allowed" else "not allowed"}; running cadence: ${if (runningCadencePermissionGranted) "allowed" else "not allowed"}",
-                                        color = SecondaryText,
+                                    PermissionSetting(
+                                        "Workout speed and running cadence",
+                                        workoutSpeedPermissionGranted && runningCadencePermissionGranted,
+                                        onRequestWorkoutSeriesPermissions,
                                     )
-                                    if (!workoutSpeedPermissionGranted || !runningCadencePermissionGranted) {
-                                        WhiteTextButton(onClick = onRequestWorkoutSeriesPermissions) { Text("Allow workout speed and running cadence") }
-                                    }
                                     Text("Optional Health Connect reads are processed on-device, not copied into the app cache or uploaded by this app. Missing logs are unknown, not zero.", color = SecondaryText)
-                                    Text("Hydration: ${if (hydrationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
-                                    if (!hydrationPermissionGranted) WhiteTextButton(onClick = onRequestHydrationPermission) { Text("Allow hydration") }
-                                    Text("Nutrition: ${if (nutritionPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText)
-                                    if (!nutritionPermissionGranted) WhiteTextButton(onClick = onRequestNutritionPermission) { Text("Allow nutrition") }
-                                    Text("Mindfulness: ${when { !mindfulnessFeatureAvailable -> "not supported"; mindfulnessPermissionGranted -> "allowed"; else -> "not allowed" }}", color = SecondaryText)
-                                    if (mindfulnessFeatureAvailable && !mindfulnessPermissionGranted) WhiteTextButton(onClick = onRequestMindfulnessPermission) { Text("Allow mindfulness") }
+                                    PermissionSetting("Hydration", hydrationPermissionGranted, onRequestHydrationPermission)
+                                    PermissionSetting("Nutrition", nutritionPermissionGranted, onRequestNutritionPermission)
+                                    if (!mindfulnessFeatureAvailable) {
+                                        Text("Mindfulness: not supported", color = SecondaryText)
+                                    } else {
+                                        PermissionSetting("Mindfulness", mindfulnessPermissionGranted, onRequestMindfulnessPermission)
+                                    }
                                     Text(
                                         when {
                                             historyAccessGranted -> "Older Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
@@ -1392,17 +1392,18 @@ fun App(
                                         color = SecondaryText,
                                         modifier = Modifier.padding(vertical = 8.dp),
                                     )
-                                    if (historyAccessAvailable && !historyAccessGranted) {
-                                        WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history access") }
+                                    if (historyAccessAvailable) {
+                                        PermissionSetting("Older Health Connect history access", historyAccessGranted, onRequestHistoryAccess)
                                     }
                                 } else {
                                     Text("Health Connect is not available. Install or update it to manage health-data permissions.", color = SecondaryText)
                                 }
                                 Text("Android access", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Location access for tracking and weather: ${if (locationPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
-                                    if (!locationPermissionGranted) WhiteTextButton(onClick = onRequestLocationPermission) { Text("Allow") }
-                                }
+                                PermissionSetting(
+                                    "Location access for tracking and weather",
+                                    locationPermissionGranted,
+                                    onRequestLocationPermission,
+                                )
                                 Text("Location is requested only when you choose to allow it or enable one of these optional features.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Background activity detection", color = PrimaryText, modifier = Modifier.weight(1f))
@@ -1426,36 +1427,42 @@ fun App(
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Camera access: ${if (cameraPermissionGranted) "allowed" else "not allowed"}", color = SecondaryText, modifier = Modifier.weight(1f))
-                                    if (!cameraPermissionGranted) WhiteTextButton(onClick = onRequestCameraPermission) { Text("Allow") }
-                                }
-                                Text("Usage access: ${if (wellnessUsageAccessGranted) "allowed" else "not allowed"}", color = SecondaryText)
-                                if (!wellnessUsageAccessGranted) {
-                                    WhiteTextButton(onClick = onRequestUsageAccess) { Text("Allow usage access") }
-                                }
-                                Text("Notification access (counts and optional media tracking): ${if (wellnessNotificationAccessGranted) "allowed" else "not allowed"}", color = SecondaryText)
-                                if (!wellnessNotificationAccessGranted) {
-                                    WhiteTextButton(onClick = onRequestNotificationAccess) { Text("Allow notification access") }
-                                }
+                                Text(
+                                    "Medication notebook scanner",
+                                    color = PrimaryText,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                                PermissionSetting("Camera access", cameraPermissionGranted, onRequestCameraPermission)
+                                Text(
+                                    "Used to scan medication QR codes. No storage access is requested; scans are decoded on-device.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                PermissionSetting("Usage access", wellnessUsageAccessGranted, onRequestUsageAccess)
                                 Text("Media session tracking", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
-                                    Switch(
-                                        checked = musicListeningEnabled,
-                                        enabled = wellnessNotificationAccessGranted || musicListeningEnabled,
-                                        onCheckedChange = onMusicListeningEnabledChanged,
-                                    )
+                                PermissionSetting(
+                                    "Notification access (counts and optional media tracking)",
+                                    wellnessNotificationAccessGranted,
+                                    onRequestNotificationAccess,
+                                )
+                                if (wellnessNotificationAccessGranted) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
+                                        Switch(
+                                            checked = musicListeningEnabled,
+                                            onCheckedChange = onMusicListeningEnabledChanged,
+                                        )
+                                    }
                                 }
                                 Text(
                                     "Optional and on-device. Uses playback state and creator metadata only; no audio is collected. Requires notification access; concurrent sessions may count as one.",
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                Text("App notifications: ${if (notificationsEnabled) "enabled" else "disabled"}", color = SecondaryText)
+                                PermissionSetting("App notifications", notificationsEnabled, onRequestMedicationNotifications)
                                 if (!notificationsEnabled) {
                                     Text("Enable notifications in app settings to receive activity alerts and medication reminders.", color = SecondaryText)
-                                    WhiteTextButton(onClick = onRequestMedicationNotifications) { Text("Open notification settings") }
                                 }
                                 GoldButton(
                                     onClick = onOpenBatterySettings,
@@ -1803,33 +1810,6 @@ fun App(
                                                         )
                                                     }
                                                 }
-                                            }
-                                            if (widget.title == "Workout power, speed + cadence" && !workoutPowerPermissionGranted) {
-                                                GoldButton(
-                                                    onClick = onRequestWorkoutPowerPermission,
-                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                                                ) { Text("Allow workout power") }
-                                            }
-                                            if (widget.title == "Workout power, speed + cadence" &&
-                                                (!workoutSpeedPermissionGranted || !runningCadencePermissionGranted)
-                                            ) {
-                                                GoldButton(
-                                                    onClick = onRequestWorkoutSeriesPermissions,
-                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                                ) { Text("Allow speed and running cadence") }
-                                            }
-                                            if (widget.title == "Activity intensity" && activityIntensityFeatureAvailable &&
-                                                !activityIntensityPermissionGranted
-                                            ) {
-                                                GoldButton(
-                                                    onClick = onRequestActivityIntensityPermission,
-                                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                                    colors = ButtonDefaults.buttonColors(
-                                                        containerColor = ButtonGold,
-                                                        contentColor = BlackGold,
-                                                    ),
-                                                ) { Text("Grant permission") }
                                             }
                                         }
                                     }
@@ -2640,6 +2620,23 @@ private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, conten
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
         content()
+    }
+}
+
+@Composable
+private fun PermissionSetting(
+    label: String,
+    allowed: Boolean,
+    onAllow: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (allowed) {
+            Text("$label: allowed", color = SecondaryText, modifier = Modifier.weight(1f))
+            Text("✓", color = HealthPalette.green, style = MaterialTheme.typography.titleMedium)
+        } else {
+            Text(label, color = SecondaryText, modifier = Modifier.weight(1f))
+            WhiteTextButton(onClick = onAllow) { Text("Allow") }
+        }
     }
 }
 

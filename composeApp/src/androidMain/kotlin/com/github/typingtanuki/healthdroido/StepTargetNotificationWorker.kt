@@ -2,7 +2,6 @@ package com.github.typingtanuki.healthdroido
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -91,8 +90,13 @@ class StepTargetNotificationWorker(
                 ) return
                 val manager = context.getSystemService(NotificationManager::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    manager.createNotificationChannel(
-                        NotificationChannel(CHANNEL_ID, "Step target notifications", NotificationManager.IMPORTANCE_DEFAULT),
+                    NotificationCategories.createGroups(manager)
+                    NotificationCategories.createChannel(
+                        manager,
+                        CHANNEL_ID,
+                        "Step target notifications",
+                        NotificationManager.IMPORTANCE_DEFAULT,
+                        NotificationCategories.PROGRESS,
                     )
                 }
                 val notification = Notification.Builder(context, CHANNEL_ID)
