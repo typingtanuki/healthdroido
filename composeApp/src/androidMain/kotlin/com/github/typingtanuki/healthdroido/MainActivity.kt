@@ -908,6 +908,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMedicationNotebook() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            medicationScanMessage = "Camera access is required. Grant it in Settings → Permissions, then scan again."
+            showApp()
+            return
+        }
         medicationQrScannerRequest.launch(
             Intent(this, MedicationQrScannerActivity::class.java)
                 .putExtra(MedicationQrScannerActivity.EXTRA_ALLOW_CONTINUATION, pendingMedicationQrPayloads.isNotEmpty()),

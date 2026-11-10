@@ -201,3 +201,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Reused a shared medication-record card frame for local and Health Connect records while keeping their content and controls distinct.
 - Added physical activity recognition permission state and a Settings permission action that does not implicitly start tracking.
 - Added Health Connect medical-record support and medication-read permission status to Settings without starting a record load.
+- Removed the medication scanner's separate camera permission prompt; denied access now directs users to Settings → Permissions.

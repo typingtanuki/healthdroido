@@ -9,7 +9,6 @@ import android.util.Size
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -49,18 +48,13 @@ class MedicationQrScannerActivity : ComponentActivity() {
         const val EXTRA_ALLOW_CONTINUATION = "allow_jahis_qr_continuation"
     }
 
-    private val cameraPermissionRequest = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) startCamera() else cameraMessage = "Camera permission is needed to scan medication QR codes."
-    }
     private val cameraExecutor = Executors.newSingleThreadExecutor()
     private val capturedLock = Any()
     private val capturedPayloads = linkedSetOf<String>()
     private lateinit var previewView: PreviewView
     private var cameraProvider: ProcessCameraProvider? = null
     private var scannedPayloads by mutableStateOf(emptyList<String>())
-    private var cameraMessage by mutableStateOf("Requesting camera permission…")
+    private var cameraMessage by mutableStateOf("Camera access is managed in Settings → Permissions.")
     private var sawOtherQr by mutableStateOf(false)
     private var lastAnalyzedAt = 0L
     private var allowContinuation = false
@@ -95,14 +89,6 @@ class MedicationQrScannerActivity : ComponentActivity() {
                             },
                             color = amber,
                         )
-                        if (ContextCompat.checkSelfPermission(this@MedicationQrScannerActivity, Manifest.permission.CAMERA) !=
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
-                            Button(
-                                onClick = { cameraPermissionRequest.launch(Manifest.permission.CAMERA) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Allow camera") }
-                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { setResult(RESULT_CANCELED); finish() }, modifier = Modifier.weight(1f)) {
                                 Text("Cancel")
@@ -121,7 +107,7 @@ class MedicationQrScannerActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else {
-            cameraPermissionRequest.launch(Manifest.permission.CAMERA)
+            cameraMessage = "Camera access is not granted. Grant it in Settings → Permissions before scanning."
         }
     }
 
