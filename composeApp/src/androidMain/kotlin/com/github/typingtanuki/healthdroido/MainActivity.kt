@@ -89,6 +89,14 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_DETECTED_TAB = "open_detected_tab"
         const val EXTRA_OPEN_MEDICATION_TAB = "open_medication_tab"
+        private const val PENDING_POST_NOTIFICATION_FLOW = "pending_post_notification_flow"
+        private const val PENDING_TRACKING_WORKOUT = "pending_tracking_workout"
+    }
+
+    private enum class PostNotificationPermissionFlow {
+        TRACKING,
+        STEP_TARGET,
+        SETTINGS,
     }
 
     private val permissionsByCategory by lazy {
@@ -225,19 +233,27 @@ class MainActivity : ComponentActivity() {
     private var medicationTabRequest = 0
     private var medicationNotificationPermissionDenied = false
 
-    private val notificationPermissionRequest = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { requestLocationPermission() }
-    private val medicationNotificationPermissionRequest = registerForActivityResult(
+    private val postNotificationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        medicationNotificationPermissionDenied = !granted
-        showApp()
-    }
-    private val stepTargetNotificationPermissionRequest = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) requestStepTargetHealthPermissions() else showApp()
+        val preferences = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+        val flow = preferences.getString(PENDING_POST_NOTIFICATION_FLOW, null)
+        val workout = preferences.getBoolean(PENDING_TRACKING_WORKOUT, false)
+        preferences.edit().remove(PENDING_POST_NOTIFICATION_FLOW).apply()
+        when (flow) {
+            PostNotificationPermissionFlow.TRACKING.name -> {
+                pendingWorkoutStart = workout
+                requestLocationPermission()
+            }
+            PostNotificationPermissionFlow.STEP_TARGET.name -> {
+                if (granted) requestStepTargetHealthPermissions() else showApp()
+            }
+            PostNotificationPermissionFlow.SETTINGS.name -> {
+                medicationNotificationPermissionDenied = !granted
+                showApp()
+            }
+            else -> showApp()
+        }
     }
     private val healthConnectMedicationPermissionRequest = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
@@ -274,9 +290,17 @@ class MainActivity : ComponentActivity() {
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         val weatherStart = pendingWeatherStart
         pendingWeatherStart = false
-        if (!locationGranted) showApp()
-        else if (weatherStart) updateWeatherTracking(true)
-        else startLocationTracking()
+        if (!locationGranted) {
+            getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                .remove(PENDING_TRACKING_WORKOUT)
+                .apply()
+            showApp()
+        } else if (weatherStart) updateWeatherTracking(true)
+        else {
+            pendingWorkoutStart = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+                .getBoolean(PENDING_TRACKING_WORKOUT, pendingWorkoutStart)
+            startLocationTracking()
+        }
     }
     private val settingsLocationPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -284,23 +308,39 @@ class MainActivity : ComponentActivity() {
     private val cameraPermissionRequest = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { showApp() }
+    private val activityRecognitionPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val preferences = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+        val workout = preferences.getBoolean(PENDING_TRACKING_WORKOUT, false)
+        preferences.edit()
+            .putBoolean("activity_recognition_permission_prompted", true)
+            .apply()
+        pendingWorkoutStart = workout
+        if (granted) startLocationTracking() else startLocationTracking(requireMotionRecognition = false)
+    }
 
     private fun requestTrackingPermission(workout: Boolean) {
-        pendingWorkoutStart = workout
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else requestLocationPermission()
+        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+            .putBoolean(PENDING_TRACKING_WORKOUT, workout)
+            .apply()
+        if (hasPostNotificationPermission()) requestLocationPermission()
+        else requestPostNotificationPermission(PostNotificationPermissionFlow.TRACKING)
     }
 
     private fun requestStepTargetNotificationPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            stepTargetNotificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            requestStepTargetHealthPermissions()
-        }
+        if (hasPostNotificationPermission()) requestStepTargetHealthPermissions()
+        else requestPostNotificationPermission(PostNotificationPermissionFlow.STEP_TARGET)
+    }
+    private fun hasPostNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestPostNotificationPermission(flow: PostNotificationPermissionFlow) {
+        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+            .putString(PENDING_POST_NOTIFICATION_FLOW, flow.name)
+            .apply()
+        postNotificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun requestStepTargetHealthPermissions() {
@@ -315,11 +355,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestMedicationNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !medicationNotificationPermissionDenied
-        ) {
-            medicationNotificationPermissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (!hasPostNotificationPermission() && !medicationNotificationPermissionDenied) {
+            requestPostNotificationPermission(PostNotificationPermissionFlow.SETTINGS)
         } else {
             startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -332,6 +369,8 @@ class MainActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         ) {
+            pendingWorkoutStart = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+                .getBoolean(PENDING_TRACKING_WORKOUT, pendingWorkoutStart)
             startLocationTracking()
         } else {
             locationPermissionRequest.launch(arrayOf(
@@ -363,9 +402,22 @@ class MainActivity : ComponentActivity() {
         if (healthClient == null) showApp() else requestRefreshData(force = true)
     }
 
-    private fun startLocationTracking() {
+    private fun startLocationTracking(requireMotionRecognition: Boolean = true) {
         val workout = pendingWorkoutStart
+        if (requireMotionRecognition && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                .putBoolean("activity_recognition_permission_prompted", true)
+                .putBoolean(PENDING_TRACKING_WORKOUT, workout)
+                .apply()
+            activityRecognitionPermissionRequest.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            return
+        }
         pendingWorkoutStart = false
+        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+            .remove(PENDING_TRACKING_WORKOUT)
+            .apply()
         val locationManager = getSystemService(LocationManager::class.java)
         val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             locationManager.isLocationEnabled
@@ -442,6 +494,21 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshNextAlarmClock()
+        if (LocationTrackingStore.enabled(this)) {
+            val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                !ActivityTransitionTracking.permissionGranted(this) &&
+                !settings.getBoolean("activity_recognition_permission_prompted", false)
+            ) {
+                settings.edit().putBoolean("activity_recognition_permission_prompted", true).apply()
+                pendingWorkoutStart = LocationTrackingStore.workoutActive(this)
+                settings.edit()
+                    .putBoolean(PENDING_TRACKING_WORKOUT, pendingWorkoutStart)
+                    .apply()
+                activityRecognitionPermissionRequest.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            }
+            ActivityTransitionTracking.enable(this)
+        }
         if (LocationTrackingStore.enabled(this) || WeatherContextStore.enabled(this)) {
             LocationTrackingStore.syncService(this)
         }
