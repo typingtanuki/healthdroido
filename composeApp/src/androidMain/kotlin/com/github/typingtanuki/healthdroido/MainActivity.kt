@@ -712,6 +712,8 @@ class MainActivity : ComponentActivity() {
                 trackingSettingsAvailable = true,
                 locationPermissionGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+                activityRecognitionPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                    checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED,
                 cameraPermissionGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
                 onRequestLocationPermission = {
                     if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
@@ -725,6 +727,9 @@ class MainActivity : ComponentActivity() {
                     if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                         cameraPermissionRequest.launch(Manifest.permission.CAMERA)
                     }
+                },
+                onRequestActivityRecognitionPermission = {
+                    requestActivityRecognitionPermissionFromSettings()
                 },
                 hiddenWidgetIds = hiddenWidgetIds,
                 onWidgetVisibilityChanged = { hidden ->
@@ -820,6 +825,23 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+    }
+
+    private val activityRecognitionSettingsPermissionRequest = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { showApp() }
+
+    private fun requestActivityRecognitionPermissionFromSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+        ) {
+            showApp()
+            return
+        }
+        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+            .putBoolean("activity_recognition_permission_prompted", true)
+            .apply()
+        activityRecognitionSettingsPermissionRequest.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 
     private fun loadHealthConnectMedicationRecords() {

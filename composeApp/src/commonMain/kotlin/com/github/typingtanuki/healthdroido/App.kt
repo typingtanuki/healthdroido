@@ -421,8 +421,10 @@ fun App(
     permissionSettingsAvailable: Boolean = false,
     trackingSettingsAvailable: Boolean = false,
     locationPermissionGranted: Boolean = false,
+    activityRecognitionPermissionGranted: Boolean = false,
     cameraPermissionGranted: Boolean = false,
     onRequestLocationPermission: () -> Unit = {},
+    onRequestActivityRecognitionPermission: () -> Unit = {},
     onRequestCameraPermission: () -> Unit = {},
     hiddenWidgetIds: Set<String> = emptySet(),
     onWidgetVisibilityChanged: (Set<String>) -> Unit = {},
@@ -1389,6 +1391,11 @@ fun App(
                                     Text("Health Connect is not available. Install or update it to manage health-data permissions.", color = SecondaryText)
                                 }
                                 Text("Android access", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                PermissionSetting(
+                                    "Physical activity recognition",
+                                    activityRecognitionPermissionGranted,
+                                    onRequestActivityRecognitionPermission,
+                                )
                                 PermissionSetting(
                                     "Location access for tracking and weather",
                                     locationPermissionGranted,
