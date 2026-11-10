@@ -2128,103 +2128,85 @@ fun App(
                 )
             }
             deletingDailyContextDate.value?.let { date ->
-                AlertDialog(
-                    onDismissRequest = { deletingDailyContextDate.value = null },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Delete daily context?") },
+                ConfirmationDialog(
+                    title = "Delete daily context?",
                     text = {
                         Column {
                             Text("This permanently deletes the context recorded for ${date.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}.")
                             dailyContextDeleteError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            if (onDeleteDailyContext(date)) deletingDailyContextDate.value = null
-                            else dailyContextDeleteError.value = "The saved context could not be deleted."
-                        }) { Text("Delete") }
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                        if (onDeleteDailyContext(date)) deletingDailyContextDate.value = null
+                        else dailyContextDeleteError.value = "The saved context could not be deleted."
                     },
-                    dismissButton = { WhiteTextButton(onClick = { deletingDailyContextDate.value = null }) { Text("Cancel") } },
+                    onDismissRequest = { deletingDailyContextDate.value = null },
                 )
             }
             if (clearDailyContextRequested.value) {
-                AlertDialog(
-                    onDismissRequest = { clearDailyContextRequested.value = false },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Clear all context entries?") },
+                ConfirmationDialog(
+                    title = "Clear all context entries?",
                     text = {
                         Column {
                             Text("This permanently deletes all locally stored daily context entries. Health Connect records are not changed.")
                             clearDailyContextError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            if (onClearDailyContext()) clearDailyContextRequested.value = false
-                            else clearDailyContextError.value = "The saved context could not be cleared."
-                        }) { Text("Clear all") }
+                    confirmLabel = "Clear all",
+                    onConfirm = {
+                        if (onClearDailyContext()) clearDailyContextRequested.value = false
+                        else clearDailyContextError.value = "The saved context could not be cleared."
                     },
-                    dismissButton = { WhiteTextButton(onClick = { clearDailyContextRequested.value = false }) { Text("Cancel") } },
+                    onDismissRequest = { clearDailyContextRequested.value = false },
                 )
             }
             if (clearMusicListeningDataRequested.value) {
-                AlertDialog(
-                    onDismissRequest = { clearMusicListeningDataRequested.value = false },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Clear listening history?") },
+                ConfirmationDialog(
+                    title = "Clear listening history?",
                     text = { Text("This permanently deletes the locally stored listening totals for the last 30 days.") },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            onClearMusicListeningData()
-                            clearMusicListeningDataRequested.value = false
-                        }) { Text("Clear history") }
+                    confirmLabel = "Clear history",
+                    onConfirm = {
+                        onClearMusicListeningData()
+                        clearMusicListeningDataRequested.value = false
                     },
-                    dismissButton = { WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = false }) { Text("Cancel") } },
+                    onDismissRequest = { clearMusicListeningDataRequested.value = false },
                 )
             }
             if (clearTrackingDataRequested.value) {
-                AlertDialog(
-                    onDismissRequest = { clearTrackingDataRequested.value = false },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Clear tracking data?") },
+                ConfirmationDialog(
+                    title = "Clear tracking data?",
                     text = { Text("This stops tracking and permanently deletes saved location samples and all detected activities.") },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            onClearTrackingData()
-                            clearTrackingDataRequested.value = false
-                        }) { Text("Clear data") }
+                    confirmLabel = "Clear data",
+                    onConfirm = {
+                        onClearTrackingData()
+                        clearTrackingDataRequested.value = false
                     },
-                    dismissButton = { WhiteTextButton(onClick = { clearTrackingDataRequested.value = false }) { Text("Cancel") } },
+                    onDismissRequest = { clearTrackingDataRequested.value = false },
                 )
             }
             autoActivities.firstOrNull { it.id == deletingActivityId.value }?.let { activity ->
-                AlertDialog(
-                    onDismissRequest = { deletingActivityId.value = null },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Delete activity?") },
+                ConfirmationDialog(
+                    title = "Delete activity?",
                     text = { Text("This permanently removes the saved activity from this device.") },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            onDeleteAutoActivity(activity.id)
-                            deletingActivityId.value = null
-                        }) { Text("Delete") }
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                        onDeleteAutoActivity(activity.id)
+                        deletingActivityId.value = null
                     },
-                    dismissButton = { WhiteTextButton(onClick = { deletingActivityId.value = null }) { Text("Cancel") } },
+                    onDismissRequest = { deletingActivityId.value = null },
                 )
             }
             medicationEntries.firstOrNull { it.id == deletingMedicationId.value }?.let { entry ->
-                AlertDialog(
-                    onDismissRequest = { deletingMedicationId.value = null },
-                    containerColor = HealthPalette.navy,
-                    title = { Text("Delete imported record?") },
+                ConfirmationDialog(
+                    title = "Delete imported record?",
                     text = { Text("This removes ${entry.name} and its recorded dose statuses from this device.") },
-                    confirmButton = {
-                        WhiteTextButton(onClick = {
-                            onDeleteMedicationEntry(entry.id)
-                            deletingMedicationId.value = null
-                        }) { Text("Delete") }
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                        onDeleteMedicationEntry(entry.id)
+                        deletingMedicationId.value = null
                     },
-                    dismissButton = { WhiteTextButton(onClick = { deletingMedicationId.value = null }) { Text("Cancel") } },
+                    onDismissRequest = { deletingMedicationId.value = null },
                 )
             }
             medicationEntries.firstOrNull { it.id == editingReminderId.value }?.let { entry ->
@@ -2621,6 +2603,28 @@ private fun WhiteTextButton(enabled: Boolean = true, onClick: () -> Unit, conten
     ) {
         content()
     }
+}
+
+@Composable
+private fun ConfirmationDialog(
+    title: String,
+    text: @Composable () -> Unit,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        containerColor = HealthPalette.navy,
+        title = { Text(title) },
+        text = text,
+        confirmButton = {
+            WhiteTextButton(onClick = onConfirm) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            WhiteTextButton(onClick = onDismissRequest) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

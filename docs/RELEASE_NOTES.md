@@ -193,3 +193,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Centralized workout permission requests in Permissions and replaced the disabled media-tracking switch with an Allow action when notification access is missing.
 - Replaced separate denied-permission labels and Allow buttons in Settings with a single contextual Allow action.
 - Standardized permission settings with a reusable Allow action or green allowed checkmark.
+
+## 2026-11-10
+
+- Added a shared confirmation-dialog shell for destructive actions while preserving action-specific text, callbacks, and failure states.
