@@ -1159,11 +1159,7 @@ fun App(
                                     }
                                 }
                                 items(medicationEntries, key = { "local-${it.id}" }) { entry ->
-                                    Card(
-                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CardGold),
-                                    ) {
-                                        Column(Modifier.padding(12.dp)) {
+                                    MedicationRecordCard {
                                             Text(
                                                 "${if (entry.recordType == MedicationRecordType.OverTheCounter) "OTC" else "Prescription"} · ${entry.name}",
                                                 color = PrimaryText,
@@ -1248,7 +1244,6 @@ fun App(
                                                 }
                                             }
                                             WhiteTextButton(onClick = { deletingMedicationId.value = entry.id }) { Text("Delete record") }
-                                        }
                                     }
                                 }
                                 if (healthConnectMedicationRecords.isNotEmpty()) {
@@ -1256,11 +1251,7 @@ fun App(
                                         Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
                                     }
                                     items(healthConnectMedicationRecords, key = { "health-${it.id}" }) { record ->
-                                        Card(
-                                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                            colors = CardDefaults.cardColors(containerColor = CardGold),
-                                        ) {
-                                            Column(Modifier.padding(12.dp)) {
+                                        MedicationRecordCard {
                                                 Text(record.name, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                                 Text(record.resourceType, color = SecondaryText)
                                                 Text("Source: ${record.source}", color = SecondaryText)
@@ -1271,7 +1262,6 @@ fun App(
                                                     color = SecondaryText,
                                                     style = MaterialTheme.typography.bodySmall,
                                                 )
-                                            }
                                         }
                                     }
                                 }
@@ -2635,6 +2625,18 @@ private fun SettingsSwitchRow(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = PrimaryText, modifier = Modifier.weight(1f))
         Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun MedicationRecordCard(content: @Composable () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = CardGold),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            content()
+        }
     }
 }
 

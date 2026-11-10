@@ -198,3 +198,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Added a shared confirmation-dialog shell for destructive actions while preserving action-specific text, callbacks, and failure states.
 - Reused a standard label, switch, alignment, and enablement row for Settings toggles.
+- Reused a shared medication-record card frame for local and Health Connect records while keeping their content and controls distinct.
