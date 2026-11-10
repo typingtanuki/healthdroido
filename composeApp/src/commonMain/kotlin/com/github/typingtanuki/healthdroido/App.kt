@@ -638,13 +638,12 @@ fun App(
             if (!metricsLoading && healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather && permissionsGranted[category] != true
             ) {
-                GoldButton(
-                    onClick = { onRequestPermissions(category) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                ) {
-                    Text("Allow all ${category.title.lowercase()} permissions")
-                }
+                HealthCategoryPermissionControl(
+                    category = category,
+                    allowed = permissionsGranted[category] == true,
+                    onRequest = { onRequestPermissions(category) },
+                    presentation = HealthCategoryPermissionPresentation.DashboardButton,
+                )
             }
             if (category == HealthCategory.Wellness) {
                 Text("Manage media tracking in Settings → Permissions.", color = SecondaryText)
@@ -1339,10 +1338,11 @@ fun App(
                                 Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                 if (healthConnectStatus == HealthConnectStatus.Available) {
                                     HealthCategory.entries.filter { it != HealthCategory.Wellness && it != HealthCategory.Weather }.forEach { healthCategory ->
-                                        PermissionSetting(
-                                            label = healthCategory.title,
+                                        HealthCategoryPermissionControl(
+                                            category = healthCategory,
                                             allowed = permissionsGranted[healthCategory] == true,
-                                            onAllow = { onRequestPermissions(healthCategory) },
+                                            onRequest = { onRequestPermissions(healthCategory) },
+                                            presentation = HealthCategoryPermissionPresentation.SettingsRow,
                                         )
                                     }
                                     when (healthConnectMedicationFeatureAvailable) {
@@ -2672,6 +2672,34 @@ private fun PermissionSetting(
         } else {
             Text(label, color = SecondaryText, modifier = Modifier.weight(1f))
             WhiteTextButton(onClick = onAllow) { Text("Allow") }
+        }
+    }
+}
+
+private enum class HealthCategoryPermissionPresentation {
+    DashboardButton,
+    SettingsRow,
+}
+
+@Composable
+private fun HealthCategoryPermissionControl(
+    category: HealthCategory,
+    allowed: Boolean,
+    onRequest: () -> Unit,
+    presentation: HealthCategoryPermissionPresentation,
+) {
+    when (presentation) {
+        HealthCategoryPermissionPresentation.DashboardButton -> if (!allowed) {
+            GoldButton(
+                onClick = onRequest,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+            ) {
+                Text("Allow all ${category.title.lowercase()} permissions")
+            }
+        }
+        HealthCategoryPermissionPresentation.SettingsRow -> {
+            PermissionSetting(category.title, allowed, onRequest)
         }
     }
 }

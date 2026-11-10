@@ -203,3 +203,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added Health Connect medical-record support and medication-read permission status to Settings without starting a record load.
 - Removed the medication scanner's separate camera permission prompt; denied access now directs users to Settings → Permissions.
 - Routed tracking, step-target, and app notification prompts through one persisted request/result flow, preserving workout intent across permission prompt recreation.
+- Shared Health Connect category permission actions between Dashboard and Settings while preserving each context's existing presentation.
