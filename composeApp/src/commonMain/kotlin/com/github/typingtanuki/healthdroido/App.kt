@@ -365,9 +365,12 @@ fun App(
     medicationScanMessage: String? = null,
     medicationQrPartsPending: Int = 0,
     healthConnectMedicationRecords: List<HealthConnectMedicationSummary> = emptyList(),
+    healthConnectMedicationFeatureAvailable: Boolean? = null,
+    healthConnectMedicationPermissionGranted: Boolean = false,
     healthConnectMedicationMessage: String? = null,
     healthConnectMedicationLoading: Boolean = false,
     onLoadHealthConnectMedicationRecords: () -> Unit = {},
+    onRequestHealthConnectMedicationPermission: () -> Unit = {},
     onScanMedicationNotebook: () -> Unit = {},
     onDeleteMedicationEntry: (String) -> Unit = {},
     onUpdateMedicationEntry: (MedicationEntry) -> Unit = {},
@@ -1341,6 +1344,15 @@ fun App(
                                             allowed = permissionsGranted[healthCategory] == true,
                                             onAllow = { onRequestPermissions(healthCategory) },
                                         )
+                                    }
+                                    when (healthConnectMedicationFeatureAvailable) {
+                                        true -> PermissionSetting(
+                                            "Medication records",
+                                            healthConnectMedicationPermissionGranted,
+                                            onRequestHealthConnectMedicationPermission,
+                                        )
+                                        false -> Text("Medication records: not supported", color = SecondaryText)
+                                        null -> Text("Checking medication record support…", color = SecondaryText)
                                     }
                                     Text(
                                         "Workout data permissions",

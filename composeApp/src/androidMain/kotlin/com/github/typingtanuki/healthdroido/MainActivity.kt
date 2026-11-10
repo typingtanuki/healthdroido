@@ -172,6 +172,8 @@ class MainActivity : ComponentActivity() {
     private var healthConnectMedicationLoading by mutableStateOf(false)
     private var healthConnectMedicationMessage by mutableStateOf<String?>(null)
     private var healthConnectMedicationRecords by mutableStateOf(emptyList<HealthConnectMedicationSummary>())
+    private var healthConnectMedicationPermissionGranted by mutableStateOf(false)
+    private var healthConnectMedicationFeatureAvailable by mutableStateOf<Boolean?>(null)
     private val pendingMedicationQrPayloads = mutableListOf<String>()
     private var healthConnectStatus = HealthConnectStatus.Unavailable
     private var healthClient: HealthConnectClient? = null
@@ -240,12 +242,21 @@ class MainActivity : ComponentActivity() {
     private val healthConnectMedicationPermissionRequest = registerForActivityResult(
         PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
-        if (HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS in granted) {
+        healthConnectMedicationPermissionGranted =
+            HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS in granted
+        if (healthConnectMedicationPermissionGranted) {
             loadHealthConnectMedicationRecords()
         } else {
             healthConnectMedicationMessage = "Health Connect medication permission was not granted."
             showApp()
         }
+    }
+    private val healthConnectMedicationSettingsPermissionRequest = registerForActivityResult(
+        PermissionController.createRequestPermissionResultContract(),
+    ) { granted ->
+        healthConnectMedicationPermissionGranted =
+            HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS in granted
+        showApp()
     }
     private val medicationQrScannerRequest = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -524,6 +535,8 @@ class MainActivity : ComponentActivity() {
                 medicationScanMessage = medicationScanMessage,
                 medicationQrPartsPending = pendingMedicationQrPayloads.size,
                 healthConnectMedicationRecords = healthConnectMedicationRecords,
+                healthConnectMedicationFeatureAvailable = healthConnectMedicationFeatureAvailable,
+                healthConnectMedicationPermissionGranted = healthConnectMedicationPermissionGranted,
                 healthConnectMedicationMessage = healthConnectMedicationMessage,
                 healthConnectMedicationLoading = healthConnectMedicationLoading,
                 onLoadHealthConnectMedicationRecords = ::loadHealthConnectMedicationRecords,
@@ -823,6 +836,11 @@ class MainActivity : ComponentActivity() {
                         if (missing.isNotEmpty()) permissionRequest.launch(missing)
                     }
                 },
+                onRequestHealthConnectMedicationPermission = {
+                    healthConnectMedicationSettingsPermissionRequest.launch(
+                        setOf(HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS),
+                    )
+                },
             )
         }
     }
@@ -965,6 +983,11 @@ class MainActivity : ComponentActivity() {
         healthConnectWorkouts = emptyList()
         val granted = client.permissionController.getGrantedPermissions()
         permissionsGranted = permissionsByCategory.mapValues { (_, permissions) -> permissions.all { it in granted } }
+        healthConnectMedicationPermissionGranted =
+            HealthPermission.PERMISSION_READ_MEDICAL_DATA_MEDICATIONS in granted
+        healthConnectMedicationFeatureAvailable =
+            client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PERSONAL_HEALTH_RECORD) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         historyAccessAvailable = client.features.getFeatureStatus(
             HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY,
         ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
