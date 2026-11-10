@@ -1405,10 +1405,11 @@ fun App(
                                     onRequestLocationPermission,
                                 )
                                 Text("Location is requested only when you choose to allow it or enable one of these optional features.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Background activity detection", color = PrimaryText, modifier = Modifier.weight(1f))
-                                    Switch(checked = locationTrackingEnabled, onCheckedChange = onToggleLocationTracking)
-                                }
+                                SettingsSwitchRow(
+                                    label = "Background activity detection",
+                                    checked = locationTrackingEnabled,
+                                    onCheckedChange = onToggleLocationTracking,
+                                )
                                 Text(
                                     when {
                                         !locationTrackingEnabled -> "Off · detects walk, run, or cycle from location samples when enabled."
@@ -1418,10 +1419,11 @@ fun App(
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Collect hourly weather context", color = PrimaryText, modifier = Modifier.weight(1f))
-                                    Switch(checked = weatherContextEnabled, onCheckedChange = onWeatherContextChanged)
-                                }
+                                SettingsSwitchRow(
+                                    label = "Collect hourly weather context",
+                                    checked = weatherContextEnabled,
+                                    onCheckedChange = onWeatherContextChanged,
+                                )
                                 Text(
                                     "Optional and independent of activity detection. Requires system Location and uses a low-frequency location service; coordinates are rounded before sending to Open-Meteo.",
                                     color = SecondaryText,
@@ -1447,13 +1449,11 @@ fun App(
                                     onRequestNotificationAccess,
                                 )
                                 if (wellnessNotificationAccessGranted) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Track active media sessions", color = PrimaryText, modifier = Modifier.weight(1f))
-                                        Switch(
-                                            checked = musicListeningEnabled,
-                                            onCheckedChange = onMusicListeningEnabledChanged,
-                                        )
-                                    }
+                                    SettingsSwitchRow(
+                                        label = "Track active media sessions",
+                                        checked = musicListeningEnabled,
+                                        onCheckedChange = onMusicListeningEnabledChanged,
+                                    )
                                 }
                                 Text(
                                     "Optional and on-device. Uses playback state and creator metadata only; no audio is collected. Requires notification access; concurrent sessions may count as one.",
@@ -1512,14 +1512,12 @@ fun App(
                                     stepTargetError.value = null
                                 }) { Text("Clear target") }
                                 Text("Step target notification", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Notify me when today's target is reached", color = PrimaryText, modifier = Modifier.weight(1f))
-                                    Switch(
-                                        checked = stepTargetNotificationsEnabled,
-                                        enabled = (stepTargetNotificationBackgroundReadAvailable && stepTarget != null) || stepTargetNotificationsEnabled,
-                                        onCheckedChange = onStepTargetNotificationsChanged,
-                                    )
-                                }
+                                SettingsSwitchRow(
+                                    label = "Notify me when today's target is reached",
+                                    checked = stepTargetNotificationsEnabled,
+                                    enabled = (stepTargetNotificationBackgroundReadAvailable && stepTarget != null) || stepTargetNotificationsEnabled,
+                                    onCheckedChange = onStepTargetNotificationsChanged,
+                                )
                                 Text(
                                     "When enabled, healthdroido reads today's Health Connect step total about every 30 minutes. Android may delay background checks; this is not an exact schedule.",
                                     color = SecondaryText,
@@ -2625,6 +2623,19 @@ private fun ConfirmationDialog(
             WhiteTextButton(onClick = onDismissRequest) { Text("Cancel") }
         },
     )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = PrimaryText, modifier = Modifier.weight(1f))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+    }
 }
 
 @Composable

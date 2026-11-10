@@ -197,3 +197,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-11-10
 
 - Added a shared confirmation-dialog shell for destructive actions while preserving action-specific text, callbacks, and failure states.
+- Reused a standard label, switch, alignment, and enablement row for Settings toggles.
