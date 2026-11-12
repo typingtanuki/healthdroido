@@ -176,13 +176,13 @@ object MedicationReminderScheduler {
         val notification = Notification.Builder(context, REMINDER_CHANNEL)
             .setContentTitle("Medication reminder")
             .setContentText(entry.name)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setAppNotificationIcon(context)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 Notification.Builder(context, REMINDER_CHANNEL)
                     .setContentTitle("Medication reminder")
                     .setContentText("A reminder you set is due.")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setAppNotificationIcon(context)
                     .build(),
             )
             .setContentIntent(openNotebook)

@@ -204,3 +204,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Removed the medication scanner's separate camera permission prompt; denied access now directs users to Settings → Permissions.
 - Routed tracking, step-target, and app notification prompts through one persisted request/result flow, preserving workout intent across permission prompt recreation.
 - Shared Health Connect category permission actions between Dashboard and Settings while preserving each context's existing presentation.
+- Display the app icon in activity, tracking, medication, and step-target notifications.

@@ -351,7 +351,7 @@ class LocationTrackingService : Service(), LocationListener {
         val notification = Notification.Builder(this, "detected_activities")
             .setContentTitle("Activity detected")
             .setContentText("Activity ${activity.type} detected")
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setAppNotificationIcon(this)
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()
@@ -374,7 +374,7 @@ class LocationTrackingService : Service(), LocationListener {
                     else -> "Location is checked about once an hour for weather"
                 },
             )
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setAppNotificationIcon(this)
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

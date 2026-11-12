@@ -1,8 +1,17 @@
 package com.github.typingtanuki.healthdroido
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
+import android.content.Context
+import android.graphics.drawable.Icon
+
+internal fun Notification.Builder.setAppNotificationIcon(context: Context): Notification.Builder {
+    val appIconResource = context.applicationInfo.icon
+    return setSmallIcon(appIconResource)
+        .setLargeIcon(Icon.createWithResource(context, appIconResource))
+}
 
 internal object NotificationCategories {
     const val TRACKING = "tracking"

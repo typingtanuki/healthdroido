@@ -100,7 +100,7 @@ class StepTargetNotificationWorker(
                     )
                 }
                 val notification = Notification.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setAppNotificationIcon(context)
                     .setContentTitle("Daily step target reached")
                     .setContentText("You’ve met your step goal for today.")
                     .setVisibility(Notification.VISIBILITY_PRIVATE)
