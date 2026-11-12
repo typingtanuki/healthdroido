@@ -19,6 +19,12 @@
 - Keep the relevant docs current whenever behavior, calculations, permissions, architecture, or developer workflows change; update README links when adding key docs.
 - Prefer concise Markdown, accurate Mermaid C4 diagrams where architecture is described, and runnable, verified commands.
 
+## Git workflow
+
+- Project override: create a Conventional Commit after every completed task, including documentation-only work. This overrides the conservative commit default in the Beads guidance below.
+- Stage only changes for the current task; preserve unrelated uncommitted work.
+- Push commits and sync Beads remotely only when explicitly requested.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:46cd31e7 -->
 ## Beads Issue Tracker
 
