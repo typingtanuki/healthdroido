@@ -7,11 +7,16 @@ import kotlin.test.assertTrue
 
 class AutoActivityTest {
     @Test
-    fun weatherTrackingRunsIndependentlyAndAcceptsCoarserLocationFixes() {
+    fun motionGatingStartsPassiveLocationOnlyOnMovementAndPreservesWorkoutAndWeather() {
         assertFalse(locationTrackingServiceRequired(false, false))
         assertTrue(locationTrackingServiceRequired(true, false))
         assertTrue(locationTrackingServiceRequired(false, true))
         assertTrue(locationTrackingServiceRequired(true, true))
+        assertFalse(activityLocationUpdatesRequired(false, false, false, true))
+        assertFalse(activityLocationUpdatesRequired(true, false, false, true))
+        assertTrue(activityLocationUpdatesRequired(true, false, true, true))
+        assertTrue(activityLocationUpdatesRequired(true, true, false, true))
+        assertTrue(activityLocationUpdatesRequired(true, false, false, false))
         assertTrue(isWeatherLocationAccuracyAcceptable(1_000f))
         assertFalse(isTrackingLocationAccuracyAcceptable(1_000f))
         assertTrue(isWeatherLocationAccuracyAcceptable(MAX_WEATHER_LOCATION_ACCURACY_METERS))

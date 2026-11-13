@@ -62,6 +62,13 @@ fun locationIntervalMillis(workoutActive: Boolean) =
 fun locationTrackingServiceRequired(activityTrackingEnabled: Boolean, weatherTrackingEnabled: Boolean) =
     activityTrackingEnabled || weatherTrackingEnabled
 
+fun activityLocationUpdatesRequired(
+    activityTrackingEnabled: Boolean,
+    workoutActive: Boolean,
+    motionActive: Boolean,
+    motionRecognitionReady: Boolean,
+) = activityTrackingEnabled && (workoutActive || motionActive || !motionRecognitionReady)
+
 data class LocationTrackingState(val enabled: Boolean, val running: Boolean, val workoutActive: Boolean)
 
 fun locationTrackingStateAfterStartupFailure() = LocationTrackingState(enabled = false, running = false, workoutActive = false)

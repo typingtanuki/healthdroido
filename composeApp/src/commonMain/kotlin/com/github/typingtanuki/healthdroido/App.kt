@@ -1421,10 +1421,15 @@ fun App(
                                 )
                                 Text(
                                     when {
-                                        !locationTrackingEnabled -> "Off · detects walk, run, or cycle from location samples when enabled."
+                                        !locationTrackingEnabled -> "Off · low-power motion detection starts location sampling when movement is detected."
                                         locationTrackingRunning -> "Active · location updates continue in the background."
-                                        else -> "Starting or stopped by Android."
+                                        else -> "Motion monitoring is on; location updates start when movement is detected."
                                     },
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Text(
+                                    "Android 10+ asks for physical activity recognition. If declined, activity detection remains available but uses five-minute location sampling and more battery.",
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -1434,7 +1439,7 @@ fun App(
                                     onCheckedChange = onWeatherContextChanged,
                                 )
                                 Text(
-                                    "Optional and independent of activity detection. Requires system Location and uses a low-frequency location service; coordinates are rounded before sending to Open-Meteo.",
+                                    "Optional and independent of activity detection. Uses low-power network location for hourly weather; the pressure sensor is sampled briefly once per hour. Coordinates are rounded before sending to Open-Meteo.",
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -1595,7 +1600,7 @@ fun App(
                                 ) { Text(if (workoutActive) "End workout recording" else "Start workout recording") }
                                 Text(
                                     if (workoutActive) "Workout mode samples location about every 30 seconds and uses more battery."
-                                    else "Optional workout recording samples about every 30 seconds; passive tracking remains about every 5 minutes.",
+                                    else "Optional workout recording samples about every 30 seconds; passive tracking uses low-power motion detection and starts location sampling when movement is detected.",
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )

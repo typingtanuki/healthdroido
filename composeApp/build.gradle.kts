@@ -27,6 +27,7 @@ kotlin {
             implementation(libs.camera.camera2)
             implementation(libs.camera.lifecycle)
             implementation(libs.camera.view)
+            implementation(libs.play.services.location)
             implementation(libs.zxing.core)
         }
         commonMain.dependencies {

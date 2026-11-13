@@ -196,6 +196,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 ## 2026-11-10
 
+- Reduced background location power use by gating passive GPS updates on Android activity-recognition transitions, using low-power network location for hourly weather, and sampling the pressure sensor briefly each hour.
 - Added a shared confirmation-dialog shell for destructive actions while preserving action-specific text, callbacks, and failure states.
 - Reused a standard label, switch, alignment, and enablement row for Settings toggles.
 - Reused a shared medication-record card frame for local and Health Connect records while keeping their content and controls distinct.

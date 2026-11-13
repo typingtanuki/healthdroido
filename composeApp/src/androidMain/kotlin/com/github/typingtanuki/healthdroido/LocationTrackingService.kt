@@ -31,6 +31,7 @@ private const val LAST_ANALYSIS_KEY = "last_analysis"
 private const val START_ACTION = "com.github.typingtanuki.healthdroido.location.START"
 private const val STOP_ACTION = "com.github.typingtanuki.healthdroido.location.STOP"
 private const val WEATHER_SAMPLE_INTERVAL_MILLIS = 60 * 60_000L
+private const val BAROMETER_SAMPLE_WINDOW_MILLIS = 10_000L
 
 private fun serializeTrackPoints(points: List<TrackPoint>) = JSONArray().apply {
     points.forEach { point ->
@@ -76,6 +77,7 @@ object LocationTrackingStore {
         prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false)
             .putBoolean("workout_active", false).remove(POINTS_KEY).remove(ACTIVITIES_KEY)
             .remove(LAST_ANALYSIS_KEY).remove("last_location_time").remove("last_location_accuracy").apply()
+        ActivityTransitionTracking.disable(context)
         WeatherContextStore.clear(context)
         syncService(context)
     }
@@ -151,17 +153,23 @@ object LocationTrackingStore {
     fun start(context: Context, workout: Boolean = false) {
         prefs(context).edit().putBoolean("enabled", true).putBoolean("running", false)
             .putBoolean("workout_active", workout).apply()
-        if (!syncService(context)) writeState(prefs(context), locationTrackingStateAfterStartupFailure())
+        ActivityTransitionTracking.enable(context)
+        if (!syncService(context)) {
+            writeState(prefs(context), locationTrackingStateAfterStartupFailure())
+            ActivityTransitionTracking.disable(context)
+        }
     }
 
     fun endWorkout(context: Context) {
         prefs(context).edit().putBoolean("workout_active", false).apply()
+        if (enabled(context)) ActivityTransitionTracking.enable(context)
         if (enabled(context)) syncService(context)
     }
 
     fun stop(context: Context) {
         prefs(context).edit().putBoolean("enabled", false).putBoolean("running", false)
             .putBoolean("workout_active", false).apply()
+        ActivityTransitionTracking.disable(context)
         syncService(context)
     }
 
@@ -204,6 +212,7 @@ class LocationTrackingService : Service(), LocationListener {
     private var barometerPressureHpa: Float? = null
     private var barometerUpdatedAt = 0L
     private var latestWeatherLocation: Location? = null
+    private val stopBarometerSample = Runnable { unregisterBarometer() }
     private val barometerListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             barometerPressureHpa = event.values.firstOrNull()?.takeIf { it.isFinite() && it > 0f }
@@ -211,6 +220,12 @@ class LocationTrackingService : Service(), LocationListener {
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+    private var weatherSamplePending = false
+    private val finishWeatherSample = Runnable {
+        weatherSamplePending = false
+        unregisterBarometer()
+        collectWeather(latestWeatherLocation, System.currentTimeMillis())
     }
     private val handler = Handler(Looper.getMainLooper())
     private val hourlyCheck = object : Runnable {
@@ -220,7 +235,7 @@ class LocationTrackingService : Service(), LocationListener {
                 LocationTrackingStore.prefs(this@LocationTrackingService).edit().putLong(LAST_ANALYSIS_KEY, now).apply()
                 analyzeBuffer(now)
             }
-            collectWeather(latestWeatherLocation, now)
+            beginWeatherSample()
             handler.postDelayed(this, WEATHER_SAMPLE_INTERVAL_MILLIS)
         }
     }
@@ -233,25 +248,46 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!locationTrackingServiceRequired(LocationTrackingStore.enabled(this), WeatherContextStore.enabled(this))) {
+        val activityEnabled = LocationTrackingStore.enabled(this)
+        val weatherEnabled = WeatherContextStore.enabled(this)
+        val workoutActive = activityEnabled && LocationTrackingStore.workoutActive(this)
+        val motionReady = ActivityTransitionTracking.registered(this) ||
+            ActivityTransitionTracking.registrationPending(this)
+        val locationActive = activityLocationUpdatesRequired(
+            activityEnabled,
+            workoutActive,
+            ActivityTransitionTracking.active(this),
+            motionReady,
+        )
+        if (!locationTrackingServiceRequired(activityEnabled, weatherEnabled)) {
             stopTracking()
             return START_NOT_STICKY
         }
-        val activityTracking = LocationTrackingStore.enabled(this)
-        val workoutActive = activityTracking && LocationTrackingStore.workoutActive(this)
         try {
-            startAsForeground(activityTracking, WeatherContextStore.enabled(this), workoutActive)
-            updateBarometerRegistration()
+            startAsForeground(activityEnabled, weatherEnabled, workoutActive, motionReady)
             locationManager.removeUpdates(this)
-            val interval = if (activityTracking) locationIntervalMillis(workoutActive) else WEATHER_SAMPLE_INTERVAL_MILLIS
-            locationManager.getProviders(true).forEach { provider ->
+            val interval = if (locationActive) locationIntervalMillis(workoutActive) else WEATHER_SAMPLE_INTERVAL_MILLIS
+            val providers = when {
+                locationActive && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
+                    listOf(LocationManager.GPS_PROVIDER)
+                locationActive && locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
+                    listOf(LocationManager.NETWORK_PROVIDER)
+                weatherEnabled && locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
+                    listOf(LocationManager.NETWORK_PROVIDER)
+                else -> emptyList()
+            }
+            providers.forEach { provider ->
                 locationManager.requestLocationUpdates(provider, interval, 0f, this)
             }
-            LocationTrackingStore.prefs(this).edit().putBoolean("running", true).apply()
+            LocationTrackingStore.prefs(this).edit().putBoolean("running", locationActive).apply()
             handler.removeCallbacks(hourlyCheck)
-            if (WeatherContextStore.enabled(this)) {
+            if (weatherEnabled) {
                 latestWeatherLocation = lastKnownWeatherLocation()
-                collectWeather(latestWeatherLocation, System.currentTimeMillis())
+                beginWeatherSample()
+            } else {
+                weatherSamplePending = false
+                handler.removeCallbacks(finishWeatherSample)
+                unregisterBarometer()
             }
             handler.postDelayed(hourlyCheck, WEATHER_SAMPLE_INTERVAL_MILLIS)
         } catch (_: SecurityException) {
@@ -271,7 +307,6 @@ class LocationTrackingService : Service(), LocationListener {
         val weatherLocationAccepted = WeatherContextStore.enabled(this) &&
             isWeatherLocationAccuracyAcceptable(location.accuracy)
         if (!activityLocationAccepted && !weatherLocationAccepted) return
-        if (weatherLocationAccepted) latestWeatherLocation = location
         if (LocationTrackingStore.enabled(this) && activityLocationAccepted && LocationTrackingStore.validPoints(this)) {
             val prefs = LocationTrackingStore.prefs(this)
             val points = LocationTrackingStore.points(this).filter { now - it.timeMillis in 0..86_400_000 } +
@@ -292,7 +327,10 @@ class LocationTrackingService : Service(), LocationListener {
                 analyzeBuffer(now, bounded)
             }
         }
-        if (weatherLocationAccepted) collectWeather(location, now)
+        if (weatherLocationAccepted) {
+            latestWeatherLocation = location
+            if (!weatherSamplePending) beginWeatherSample()
+        }
     }
 
     private fun lastKnownWeatherLocation(): Location? = locationManager.getProviders(true).mapNotNull { provider ->
@@ -359,7 +397,12 @@ class LocationTrackingService : Service(), LocationListener {
     }
 
     @Suppress("DEPRECATION")
-    private fun startAsForeground(activityTracking: Boolean, weatherTracking: Boolean, workoutActive: Boolean) {
+    private fun startAsForeground(
+        activityTracking: Boolean,
+        weatherTracking: Boolean,
+        workoutActive: Boolean,
+        motionRecognitionReady: Boolean,
+    ) {
         val notification = Notification.Builder(this, "location_tracking")
             .setContentTitle(when {
                 workoutActive -> "Workout recording is on"
@@ -370,8 +413,9 @@ class LocationTrackingService : Service(), LocationListener {
             .setContentText(
                 when {
                     workoutActive -> "Location is checked about every 30 seconds; battery use is higher"
+                    activityTracking && motionRecognitionReady -> "Low-power motion detection starts location updates only during movement"
                     activityTracking -> "Location is checked about every 5 minutes"
-                    else -> "Location is checked about once an hour for weather"
+                    else -> "Low-power network location is checked about once an hour for weather"
                 },
             )
             .setAppNotificationIcon(this)
@@ -405,22 +449,33 @@ class LocationTrackingService : Service(), LocationListener {
         }
     }
 
-    private fun updateBarometerRegistration() {
-        if (WeatherContextStore.enabled(this) && !barometerRegistered) {
-            val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
-            barometerRegistered = sensor?.let {
-                sensorManager.registerListener(barometerListener, it, SensorManager.SENSOR_DELAY_NORMAL)
-            } ?: false
-        } else if (!WeatherContextStore.enabled(this) && barometerRegistered) {
-            sensorManager.unregisterListener(barometerListener)
-            barometerRegistered = false
-            barometerPressureHpa = null
-        }
+    private fun beginWeatherSample() {
+        if (!WeatherContextStore.enabled(this) || weatherSamplePending) return
+        val now = System.currentTimeMillis()
+        val prefs = LocationTrackingStore.prefs(this)
+        if (now - prefs.getLong("weather_last_sample_time", 0L) < WEATHER_SAMPLE_INTERVAL_MILLIS) return
+        latestWeatherLocation = lastKnownWeatherLocation() ?: latestWeatherLocation
+        val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+        barometerRegistered = sensor?.let {
+            sensorManager.registerListener(barometerListener, it, SensorManager.SENSOR_DELAY_NORMAL)
+        } ?: false
+        weatherSamplePending = true
+        handler.removeCallbacks(stopBarometerSample)
+        handler.removeCallbacks(finishWeatherSample)
+        handler.postDelayed(stopBarometerSample, BAROMETER_SAMPLE_WINDOW_MILLIS)
+        handler.postDelayed(finishWeatherSample, BAROMETER_SAMPLE_WINDOW_MILLIS)
+    }
+
+    private fun unregisterBarometer() {
+        handler.removeCallbacks(stopBarometerSample)
+        if (barometerRegistered) sensorManager.unregisterListener(barometerListener)
+        barometerRegistered = false
     }
 
     private fun stopTracking() {
-        if (barometerRegistered) sensorManager.unregisterListener(barometerListener)
-        barometerRegistered = false
+        weatherSamplePending = false
+        handler.removeCallbacks(finishWeatherSample)
+        unregisterBarometer()
         LocationTrackingStore.prefs(this).edit().putBoolean("running", false).putBoolean("workout_active", false).apply()
         handler.removeCallbacks(hourlyCheck)
         runCatching { locationManager.removeUpdates(this) }
@@ -435,8 +490,9 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        if (barometerRegistered) sensorManager.unregisterListener(barometerListener)
-        barometerRegistered = false
+        weatherSamplePending = false
+        handler.removeCallbacks(finishWeatherSample)
+        unregisterBarometer()
         LocationTrackingStore.prefs(this).edit().putBoolean("running", false).apply()
         handler.removeCallbacks(hourlyCheck)
         super.onDestroy()
