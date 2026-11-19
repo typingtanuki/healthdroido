@@ -19,7 +19,7 @@ This roadmap captures potential improvements for healthdroido. It is a prioritiz
 
 ## Prioritized improvements
 
-Remaining roadmap work is tracked in Beads issues rather than this document. Run `bd ready` to find available work or `bd list --status=open` to see all open tasks. Each issue links to its supporting brief under `docs/tasks/`.
+Remaining roadmap work is tracked in Beads issues rather than this document. Run `bd ready` to find available work or `bd list --status=open` to see all open tasks. Issues link to their supporting briefs or investigations. The [health metrics and wellness insights investigation](investigations/health-metrics-and-insights.md#delivery) explains the priorities and evidence behind epic `health-6x9`.
 
 ## Recently completed
 

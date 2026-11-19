@@ -51,6 +51,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [Reference: Data models](docs/reference/data-models.md)
 - [Reference: ADR register](docs/reference/adr.md)
 - [Investigations](docs/investigations/README.md)
+  - [Investigation: Additional health metrics and practical wellness insights](docs/investigations/health-metrics-and-insights.md)
 - [Release notes](docs/RELEASE_NOTES.md)
 
 Contributor instructions: [AGENTS.md](AGENTS.md).

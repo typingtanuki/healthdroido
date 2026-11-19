@@ -206,3 +206,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Routed tracking, step-target, and app notification prompts through one persisted request/result flow, preserving workout intent across permission prompt recreation.
 - Shared Health Connect category permission actions between Dashboard and Settings while preserving each context's existing presentation.
 - Display the app icon in activity, tracking, medication, and step-target notifications.
+
+## 2026-11-19
+
+- Published a [health metrics and wellness insights investigation](investigations/health-metrics-and-insights.md) covering potential Android data sources, useful personal trends, and why wearable changes should not be labeled as illness or stress. No app behavior changed.
