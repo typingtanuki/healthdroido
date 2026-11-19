@@ -223,3 +223,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Fixed activity-intensity daily aggregation to use local-date boundaries, preventing Health Connect refresh failures on Android.
 - Added read-only workout lap/segment details and optional feature-gated planned sessions with explicit-ID completion links; missing links remain unknown and no training-compliance score is inferred.
 - Added optional per-source wheelchair-push counts for seven complete local dates with record coverage, a dedicated Health Connect permission, and explicit missing-data handling; no steps-equivalence or calorie estimate is inferred.
+- Recorded a no-go decision on cycle-history display until a compatible Health Connect writer, real records and a clear user need are verified; no new permissions or UI were added.
