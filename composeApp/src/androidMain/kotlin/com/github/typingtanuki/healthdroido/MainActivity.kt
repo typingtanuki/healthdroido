@@ -61,6 +61,7 @@ import androidx.health.connect.client.records.PlannedExerciseSessionRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WheelchairPushesRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
@@ -209,6 +210,7 @@ class MainActivity : ComponentActivity() {
     private var plannedExerciseFeatureAvailable: Boolean? = null
     private var plannedExercisePermissionGranted = false
     private var plannedExerciseReadFailed = false
+    private var wheelchairPushesPermissionGranted = false
     private var stepTargetBackgroundReadAvailable by mutableStateOf(false)
     private var stepTargetStepPermissionGranted by mutableStateOf(false)
     private var stepTargetBackgroundPermissionGranted by mutableStateOf(false)
@@ -225,6 +227,9 @@ class MainActivity : ComponentActivity() {
     private val skinTemperatureReadPermission by lazy { HealthPermission.getReadPermission(SkinTemperatureRecord::class) }
     private val plannedExerciseReadPermission by lazy {
         HealthPermission.getReadPermission(PlannedExerciseSessionRecord::class)
+    }
+    private val wheelchairPushesReadPermission by lazy {
+        HealthPermission.getReadPermission(WheelchairPushesRecord::class)
     }
     private var pendingWorkoutStart = false
     private var pendingWeatherStart = false
@@ -791,6 +796,10 @@ class MainActivity : ComponentActivity() {
                 onRequestActivityIntensityPermission = {
                     permissionRequest.launch(setOf(activityIntensityReadPermission))
                 },
+                wheelchairPushesPermissionGranted = wheelchairPushesPermissionGranted,
+                onRequestWheelchairPushesPermission = {
+                    permissionRequest.launch(setOf(wheelchairPushesReadPermission))
+                },
                 workoutPowerPermissionGranted = workoutPowerPermissionGranted,
                 onRequestWorkoutPowerPermission = {
                     permissionRequest.launch(setOf(workoutPowerReadPermission))
@@ -1140,6 +1149,7 @@ class MainActivity : ComponentActivity() {
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PLANNED_EXERCISE) ==
                 HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         plannedExercisePermissionGranted = plannedExerciseReadPermission in granted
+        wheelchairPushesPermissionGranted = wheelchairPushesReadPermission in granted
         hydrationPermissionGranted = hydrationReadPermission in granted
         nutritionPermissionGranted = nutritionReadPermission in granted
         mindfulnessPermissionGranted = mindfulnessReadPermission in granted
@@ -1242,7 +1252,7 @@ class MainActivity : ComponentActivity() {
         plannedExerciseReadFailed = plannedWorkouts == null
         healthConnectPlannedWorkouts = plannedWorkouts.orEmpty()
         val loadedWidgets = mapOf(
-            HealthCategory.Activity to listOf(
+            HealthCategory.Activity to (listOf(
                 stepsWidget(granted),
                 weeklyStepsWidget(granted),
                 weeklyActivityWidget(granted),
@@ -1288,7 +1298,7 @@ class MainActivity : ComponentActivity() {
                     HealthPermission.getReadPermission(DistanceRecord::class) in granted,
                     HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted,
                 ),
-            ),
+            ) + wheelchairPushWidgets(granted, zone)),
             HealthCategory.Sleep to listOf(
                 sleepWidgetEntries[0],
                 sleepWidgetEntries[1],
@@ -2520,6 +2530,97 @@ class MainActivity : ComponentActivity() {
             barItems = items,
             hasData = stepsCoverage > 0 || intensityCoverage > 0,
         )
+    }
+
+    private suspend fun wheelchairPushWidgets(granted: Set<String>, zone: ZoneId): List<HealthWidget> {
+        val title = "Wheelchair pushes · 7 days"
+        if (wheelchairPushesReadPermission !in granted) {
+            return listOf(
+                HealthWidget(
+                    title,
+                    "Permission needed",
+                    "This optional Health Connect record needs separate READ_WHEELCHAIR_PUSHES access. Grant it under More → Settings → Permissions.",
+                    false,
+                    source = "Health Connect · WheelchairPushesRecord",
+                    hasData = false,
+                ),
+            )
+        }
+        val client = healthClient ?: return listOf(
+            HealthWidget(
+                title,
+                "Health Connect unavailable",
+                "Wheelchair-push records require a connected Health Connect provider.",
+                false,
+                source = "Health Connect",
+                hasData = false,
+            ),
+        )
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(7)
+        val records = readOptionalHealthRecords(
+            client,
+            WheelchairPushesRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+            "wheelchair-push",
+        ) ?: return listOf(
+            HealthWidget(
+                title,
+                "Read unavailable",
+                "Health Connect did not return wheelchair-push records. Check the optional permission and source-app sync.",
+                true,
+                source = "Health Connect",
+                hasData = false,
+            ),
+        )
+        val dates = (0L until 7L).map { firstDay.plusDays(it) }
+        val trends = wheelchairPushSourceTrends(
+            dates.map { it.toString() },
+            records.map { record ->
+                WheelchairPushReading(
+                    localDate = record.startTime.atZone(zone).toLocalDate().toString(),
+                    count = record.count,
+                    sourceId = record.metadata.dataOrigin.packageName,
+                )
+            },
+        )
+        if (trends.isEmpty()) {
+            return listOf(
+                HealthWidget(
+                    title,
+                    "No records returned",
+                    "No wheelchair-push records were returned for the last 7 complete local dates. This is not a zero count and does not establish whether a compatible source app is available.",
+                    true,
+                    source = "Health Connect",
+                    hasData = false,
+                ),
+            )
+        }
+
+        val sourceLabels = trends.associate { it.sourceId to sourceLabel(it.sourceId) }
+        val duplicateLabels = sourceLabels.values.groupingBy { it }.eachCount()
+        return trends.map { trend ->
+            val sourceName = sourceLabels.getValue(trend.sourceId)
+            val displaySource = if ((duplicateLabels[sourceName] ?: 0) > 1) "$sourceName (${trend.sourceId})" else sourceName
+            val maxCount = trend.days.mapNotNull { it.count }.maxOrNull()?.toFloat()?.coerceAtLeast(1f) ?: 1f
+            val bars = trend.days.map { day ->
+                WellnessBarItem(
+                    label = LocalDate.parse(day.localDate).format(DateTimeFormatter.ofPattern("EEE M/d")),
+                    detail = day.count?.let { "$it pushes" } ?: "No record",
+                    fraction = (day.count?.toFloat() ?: 0f) / maxCount,
+                )
+            }
+            HealthWidget(
+                title = "Wheelchair pushes · $displaySource",
+                value = "${trend.recordedPushes} recorded pushes",
+                supportingText = "Last 7 complete local dates · records on ${trend.recordedDays}/7 dates · source $sourceName. Missing dates are unknown, not zero or proof of inactivity. Counts are assigned to the local date of each record's start; intervals crossing midnight cannot be split.",
+                hasPermission = true,
+                source = sourceName,
+                goalText = "Bars scale to this source's highest returned daily count. Sources remain separate; no steps-equivalent, calorie estimate, sedentary time, or activity target is inferred.",
+                barItems = bars,
+                hasData = trend.recordedDays > 0,
+            )
+        }
     }
 
     private suspend fun activityIntensityWidget(granted: Set<String>): HealthWidget {

@@ -394,6 +394,8 @@ fun App(
     activityIntensityFeatureAvailable: Boolean = false,
     activityIntensityPermissionGranted: Boolean = false,
     onRequestActivityIntensityPermission: () -> Unit = {},
+    wheelchairPushesPermissionGranted: Boolean = false,
+    onRequestWheelchairPushesPermission: () -> Unit = {},
     plannedExerciseFeatureAvailable: Boolean? = null,
     plannedExercisePermissionGranted: Boolean = false,
     plannedExerciseReadFailed: Boolean = false,
@@ -1490,6 +1492,15 @@ fun App(
                                             onRequestActivityIntensityPermission,
                                         )
                                     }
+                                    PermissionSetting(
+                                        "Wheelchair push counts",
+                                        wheelchairPushesPermissionGranted,
+                                        onRequestWheelchairPushesPermission,
+                                    )
+                                    Text(
+                                        "Optional, source-provided daily counts; missing records are unknown and are not converted to steps or calories.",
+                                        color = SecondaryText,
+                                    )
                                     when (plannedExerciseFeatureAvailable) {
                                         true -> {
                                             PermissionSetting(
@@ -1915,9 +1926,15 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = {
+                            if (widget.title.startsWith("Wheelchair pushes · ") ||
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")
+                            ) GridItemSpan(maxLineSpan) else GridItemSpan(1)
+                        }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")) {
+                            val cardModifier = if (widget.title.startsWith("Wheelchair pushes · ") ||
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")
+                            ) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -1983,7 +2000,10 @@ fun App(
                                                         }
                                                     } else {
                                                         Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                            widget.barItems.take(3).forEach { item ->
+                                                            val displayedItems =
+                                                                if (widget.title.startsWith("Wheelchair pushes · ")) widget.barItems
+                                                                else widget.barItems.take(3)
+                                                            displayedItems.forEach { item ->
                                                                 Row(
                                                                     Modifier.fillMaxWidth().weight(1f).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
                                                                     verticalAlignment = Alignment.CenterVertically,
@@ -2621,7 +2641,7 @@ private fun weatherBackgroundIcon(widget: HealthWidget): String = when (widget.t
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout HR, pace, power + cadence", "Activity · 7 days",
+        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout HR, pace, power + cadence", "Activity · 7 days", "Wheelchair pushes · 7 days",
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep + vitals · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
     HealthCategory.Vitals -> listOf(
