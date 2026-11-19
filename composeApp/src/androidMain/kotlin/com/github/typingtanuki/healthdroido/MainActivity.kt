@@ -2429,7 +2429,7 @@ class MainActivity : ComponentActivity() {
         val historyGroups = client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(
                 setOf(weightedMetric),
-                TimeRangeFilter.between(firstHistoryDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
+                TimeRangeFilter.between(firstHistoryDay.atStartOfDay(), today.plusDays(1).atStartOfDay()),
                 Period.ofDays(1),
             ),
         )
@@ -2451,8 +2451,8 @@ class MainActivity : ComponentActivity() {
             AggregateGroupByPeriodRequest(
                 setOf(moderateMetric, vigorousMetric),
                 TimeRangeFilter.between(
-                    completeFirstDay.atStartOfDay(zone).toInstant(),
-                    today.atStartOfDay(zone).toInstant(),
+                    completeFirstDay.atStartOfDay(),
+                    today.atStartOfDay(),
                 ),
                 Period.ofDays(1),
             ),
