@@ -35,7 +35,10 @@ object DashboardWidgetCache {
     fun encodeSnapshot(widgets: Map<HealthCategory, List<HealthWidget>>, sleepDays: List<SleepDay>, historyDays: Int): String? = runCatching {
         val storedWidgets = JSONObject()
         categories.forEach { category ->
-            widgets[category]?.let { entries -> storedWidgets.put(category.name, JSONArray().apply { entries.forEach { put(it.toJson()) } }) }
+            widgets[category]?.let { entries ->
+                val cacheableEntries = entries.filterNot { it.title == "Skin temperature · exploratory" }
+                storedWidgets.put(category.name, JSONArray().apply { cacheableEntries.forEach { put(it.toJson()) } })
+            }
         }
         JSONObject()
             .put("version", VERSION)
