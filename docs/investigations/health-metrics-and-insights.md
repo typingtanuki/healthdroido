@@ -93,7 +93,19 @@ Cycle history is highly sensitive reproductive-health data. Any future proposal 
 
 Revisit only after a compatible writer and user need are confirmed; until then, the decision is no implementation.
 
-- **Workout routes:** existing exercise sessions can carry GPS route data. The pinned SDK exposes `PERMISSION_READ_EXERCISE_ROUTES`; implement according to the [route guide's access/consent flow](https://developer.android.com/health-and-fitness/health-connect/features/exercise-routes), not the generic catalog's singular permission entry. Check actual vendor exports first. Request routes only from a foreground, user-initiated workout detail; never read third-party routes in background. Consider an on-device map or GPS-derived splits only if coverage and precision justify them; no upload or durable raw route cache.
+- **Workout routes — no-go for this release.** The pinned Health Connect client is `1.2.0-alpha06` and supports route reads, but no real route exporter or route record has been verified in the tested setup. Do not add `READ_EXERCISE_ROUTES` or route UI without that evidence and a clear user-initiated use case.
+
+#### Workout-route feasibility and consent decision
+
+| Source or case | Evidence and status |
+|---|---|
+| Health Connect | Reading a third-party route requires `READ_EXERCISE` plus `READ_EXERCISE_ROUTES`; the route result distinguishes data, consent required and no data. Third-party routes cannot be read in background, even with “Always allow”; request only from a foreground user action. [Exercise route guide](https://developer.android.com/health-and-fitness/health-connect/features/exercise-routes). |
+| Garmin Connect | Garmin documents one-way sync to Health Connect, but this does not establish route-specific export. No Garmin-sourced route was observed. [Garmin support](https://support.garmin.com/en-GB/?faq=JToBEy0jfe6pIygark2Ui5). |
+| Health Sync | Its overview documents GPS activity exports and says Health Connect route support varies across apps; it does not confirm that the current source/configuration writes route records to Health Connect. Treat as a candidate, not a verified exporter. [Health Sync overview](https://healthsync.app/about/). |
+| Current app and device | The app reads exercise sessions but has no route permission/read/result handling. On the unlocked device, the Movement view showed no imported Health Connect workout sessions; no real route or route-consent accepted/denied case could be exercised. |
+
+No-go is due to missing exporter/record evidence, not an API limitation. Do not request route permission without a route to show. Revisit when a supported source provides a real Health Connect route and foreground consent can be tested both granted and denied. If reconsidered, keep raw GPS in memory only; do not upload or durably cache it, and label any GPS-derived splits with route/sample coverage.
+
 - **Vendor and clinical data:** ordinary fitness records do not expose Garmin Body Battery, perceived stress, raw beat-to-beat/ECG waveforms, or a diagnostic sleep-apnea index. Not derivable from sampled BPM and RMSSD. [Garmin Health API](https://developer.garmin.com/gc-developer-program/health-api) is a different, approved integration that can expose vendor metrics; evaluate demand, consent, approval and operational cost separately. The app already imports medication summaries via optional [Health Connect Medical Records](https://developer.android.com/health-and-fitness/health-connect/medical-records); further FHIR categories such as labs or conditions are separate scopes and require an authorized writer and a display-only use case. Neither broad clinical access nor proprietary score reconstruction is a prerequisite for wellness insights.
 
 ## What the app can recommend
