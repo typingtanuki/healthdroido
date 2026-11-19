@@ -41,6 +41,7 @@ import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
@@ -56,6 +57,7 @@ import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.PlannedExerciseSessionRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -157,6 +159,7 @@ class MainActivity : ComponentActivity() {
         ),
     )
     private var healthConnectWorkouts by mutableStateOf(emptyList<HealthConnectWorkoutSummary>())
+    private var healthConnectPlannedWorkouts by mutableStateOf(emptyList<HealthConnectPlannedWorkoutSummary>())
     private var weatherSleepWidget = HealthWidget(
         "Weather + sleep · exploratory",
         null,
@@ -203,6 +206,9 @@ class MainActivity : ComponentActivity() {
     private var mindfulnessFeatureAvailable = false
     private var skinTemperatureFeatureAvailable: Boolean? = null
     private var skinTemperaturePermissionGranted = false
+    private var plannedExerciseFeatureAvailable: Boolean? = null
+    private var plannedExercisePermissionGranted = false
+    private var plannedExerciseReadFailed = false
     private var stepTargetBackgroundReadAvailable by mutableStateOf(false)
     private var stepTargetStepPermissionGranted by mutableStateOf(false)
     private var stepTargetBackgroundPermissionGranted by mutableStateOf(false)
@@ -217,6 +223,9 @@ class MainActivity : ComponentActivity() {
         HealthPermission.getReadPermission(ActivityIntensityRecord::class)
     }
     private val skinTemperatureReadPermission by lazy { HealthPermission.getReadPermission(SkinTemperatureRecord::class) }
+    private val plannedExerciseReadPermission by lazy {
+        HealthPermission.getReadPermission(PlannedExerciseSessionRecord::class)
+    }
     private var pendingWorkoutStart = false
     private var pendingWeatherStart = false
     private var stepTarget: Long? = null
@@ -675,6 +684,7 @@ class MainActivity : ComponentActivity() {
                 medicationReminderNotificationsEnabled = MedicationReminderScheduler.notificationsEnabled(this),
                 onRequestMedicationNotifications = ::requestMedicationNotifications,
                 healthConnectWorkouts = healthConnectWorkouts,
+                healthConnectPlannedWorkouts = healthConnectPlannedWorkouts,
                 autoActivities = LocationTrackingStore.activities(this).map { activity ->
                     activity.copy(
                         startLabel = Instant.ofEpochMilli(activity.startMillis)
@@ -800,6 +810,12 @@ class MainActivity : ComponentActivity() {
                 skinTemperatureFeatureAvailable = skinTemperatureFeatureAvailable,
                 skinTemperaturePermissionGranted = skinTemperaturePermissionGranted,
                 onRequestSkinTemperaturePermission = { permissionRequest.launch(setOf(skinTemperatureReadPermission)) },
+                plannedExerciseFeatureAvailable = plannedExerciseFeatureAvailable,
+                plannedExercisePermissionGranted = plannedExercisePermissionGranted,
+                plannedExerciseReadFailed = plannedExerciseReadFailed,
+                onRequestPlannedExercisePermission = {
+                    permissionRequest.launch(setOf(plannedExerciseReadPermission))
+                },
                 onRequestHydrationPermission = { permissionRequest.launch(setOf(hydrationReadPermission)) },
                 onRequestNutritionPermission = { permissionRequest.launch(setOf(nutritionReadPermission)) },
                 onRequestMindfulnessPermission = { permissionRequest.launch(setOf(mindfulnessReadPermission)) },
@@ -1097,6 +1113,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun refreshData() {
         val client = healthClient ?: return
         healthConnectWorkouts = emptyList()
+        healthConnectPlannedWorkouts = emptyList()
+        plannedExerciseReadFailed = false
         val granted = client.permissionController.getGrantedPermissions()
         permissionsGranted = permissionsByCategory.mapValues { (_, permissions) -> permissions.all { it in granted } }
         healthConnectMedicationPermissionGranted =
@@ -1118,6 +1136,10 @@ class MainActivity : ComponentActivity() {
         skinTemperatureFeatureAvailable = client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE) ==
             HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         skinTemperaturePermissionGranted = skinTemperatureReadPermission in granted
+        plannedExerciseFeatureAvailable =
+            client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PLANNED_EXERCISE) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        plannedExercisePermissionGranted = plannedExerciseReadPermission in granted
         hydrationPermissionGranted = hydrationReadPermission in granted
         nutritionPermissionGranted = nutritionReadPermission in granted
         mindfulnessPermissionGranted = mindfulnessReadPermission in granted
@@ -1215,6 +1237,10 @@ class MainActivity : ComponentActivity() {
         } else emptyList()
 
 
+        val recentWorkouts = recentWorkoutsWidget(granted, zone, timeFormat)
+        val plannedWorkouts = readPlannedWorkoutSummaries(granted, zone, timeFormat)
+        plannedExerciseReadFailed = plannedWorkouts == null
+        healthConnectPlannedWorkouts = plannedWorkouts.orEmpty()
         val loadedWidgets = mapOf(
             HealthCategory.Activity to listOf(
                 stepsWidget(granted),
@@ -1250,7 +1276,7 @@ class MainActivity : ComponentActivity() {
                 }, historyLabel = "Minutes per day", compareSources = false) {
                     it.title?.takeIf(String::isNotBlank) ?: "Workout"
                 },
-                recentWorkoutsWidget(granted, zone, timeFormat),
+                recentWorkouts,
                 weeklyWorkoutsWidget(granted, zone),
                 activityIntensityWidget(granted),
                 workoutPerformanceWidget(
@@ -2287,7 +2313,7 @@ class MainActivity : ComponentActivity() {
             val type = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
                 ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
             HealthConnectWorkoutSummary(
-                id = "$source:${session.startTime}:${session.endTime}",
+                id = session.metadata.id,
                 type = type,
                 title = session.title?.takeIf(String::isNotBlank),
                 startLabel = session.startTime.atZone(zone).format(timeFormat),
@@ -2301,6 +2327,28 @@ class MainActivity : ComponentActivity() {
                 } else null,
                 source = sourceLabel(source),
                 startTimeMillis = session.startTime.toEpochMilli(),
+                plannedExerciseSessionId = session.plannedExerciseSessionId,
+                laps = session.laps.sortedBy { it.startTime }.mapIndexed { index, lap ->
+                    HealthConnectWorkoutLap(
+                        number = index + 1,
+                        startLabel = lap.startTime.atZone(zone).format(timeFormat),
+                        endLabel = lap.endTime.atZone(zone).format(timeFormat),
+                        durationSeconds = Duration.between(lap.startTime, lap.endTime).seconds,
+                        lengthMeters = lap.length?.inMeters,
+                    )
+                },
+                segments = session.segments.sortedBy { it.startTime }.map { segment ->
+                    HealthConnectWorkoutSegment(
+                        type = exerciseSegmentLabel(segment.segmentType),
+                        startLabel = segment.startTime.atZone(zone).format(timeFormat),
+                        endLabel = segment.endTime.atZone(zone).format(timeFormat),
+                        durationSeconds = Duration.between(segment.startTime, segment.endTime).seconds,
+                        repetitions = segment.repetitions,
+                        weightKilograms = segment.weight?.inKilograms,
+                        setIndex = segment.setIndex,
+                        rateOfPerceivedExertion = segment.rateOfPerceivedExertion,
+                    )
+                },
             )
         }
         val shown = sessions.take(3)
@@ -2333,6 +2381,74 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect sessions",
         )
+    }
+
+    private suspend fun readPlannedWorkoutSummaries(
+        granted: Set<String>,
+        zone: ZoneId,
+        timeFormat: DateTimeFormatter,
+    ): List<HealthConnectPlannedWorkoutSummary>? {
+        if (plannedExerciseFeatureAvailable != true || plannedExerciseReadPermission !in granted) return emptyList()
+        val client = healthClient ?: return null
+        val today = LocalDate.now(zone)
+        val firstDay = today.minusDays(if (historyAccessGranted) 89 else 29)
+        val endDay = today.plusDays(31)
+        val records = readOptionalHealthRecords(
+            client,
+            PlannedExerciseSessionRecord::class,
+            TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), endDay.atStartOfDay(zone).toInstant()),
+            "planned exercise",
+        ) ?: return null
+        return records.distinctBy { it.metadata.id }
+            .sortedBy { it.startTime }
+            .map { record ->
+                val type = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[record.exerciseType]
+                    ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
+                HealthConnectPlannedWorkoutSummary(
+                    id = record.metadata.id,
+                    type = type,
+                    title = record.title?.takeIf(String::isNotBlank),
+                    startLabel = if (record.hasExplicitTime) {
+                        record.startTime.atZone(zone).format(timeFormat)
+                    } else {
+                        record.startTime.atZone(zone).format(DateTimeFormatter.ofPattern("MMM d"))
+                    },
+                    hasExplicitTime = record.hasExplicitTime,
+                    durationMinutes = Duration.between(record.startTime, record.endTime).toMinutes(),
+                    source = sourceLabel(record.metadata.dataOrigin.packageName),
+                    blockCount = record.blocks.size,
+                    stepCount = record.blocks.sumOf { it.steps.size },
+                    completedExerciseSessionId = record.completedExerciseSessionId,
+                )
+            }
+    }
+
+    private fun exerciseSegmentLabel(segmentType: Int): String = when (segmentType) {
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_RUNNING -> "Running"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_RUNNING_TREADMILL -> "Treadmill running"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_WALKING -> "Walking"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_BIKING -> "Biking"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_BIKING_STATIONARY -> "Stationary biking"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_SWIMMING_POOL -> "Pool swimming"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_SWIMMING_OPEN_WATER -> "Open-water swimming"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_WEIGHTLIFTING -> "Weightlifting"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_SQUAT -> "Squat"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_BENCH_PRESS -> "Bench press"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_DEADLIFT -> "Deadlift"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_PLANK -> "Plank"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_ARM_CURL -> "Arm curl"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_PULL_UP -> "Pull-up"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_LUNGE -> "Lunge"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_JUMP_ROPE -> "Jump rope"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_ELLIPTICAL -> "Elliptical"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_ROWING_MACHINE -> "Rowing machine"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_STRETCHING -> "Stretching"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_YOGA -> "Yoga"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_PILATES -> "Pilates"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_REST -> "Rest"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_PAUSE -> "Pause"
+        ExerciseSegment.EXERCISE_SEGMENT_TYPE_OTHER_WORKOUT -> "Other workout"
+        else -> "Segment type $segmentType"
     }
 
     private fun sessionMetricValue(

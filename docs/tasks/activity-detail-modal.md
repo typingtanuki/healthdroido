@@ -19,4 +19,4 @@ Open a detailed modal when the user selects an activity in the activity tracker.
 
 ## Implementation status
 
-Movement entries have a Details action. Local detected activities store timestamped speed estimates and available altitude values without saving additional GPS coordinates; those samples are retained with the activity until it is deleted or tracking data is cleared. Imported Health Connect workouts show their available summary; time-series graphs are omitted because those records currently provide no graph samples.
+Movement details show available local speed/altitude samples and imported Health Connect workout summaries. Imported workout details also show provider-returned laps and segments, with absent fields omitted; planned-session links are displayed only when Health Connect explicitly records matching IDs. No routes or inferred plan matches are shown.

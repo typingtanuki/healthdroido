@@ -351,6 +351,7 @@ fun App(
     dailyOverviewsAvailable: Boolean = false,
     autoActivities: List<AutoActivity> = emptyList(),
     healthConnectWorkouts: List<HealthConnectWorkoutSummary> = emptyList(),
+    healthConnectPlannedWorkouts: List<HealthConnectPlannedWorkoutSummary> = emptyList(),
     detectedTabRequest: Int = 0,
     medicationTabRequest: Int = 0,
     locationTrackingEnabled: Boolean = false,
@@ -393,6 +394,10 @@ fun App(
     activityIntensityFeatureAvailable: Boolean = false,
     activityIntensityPermissionGranted: Boolean = false,
     onRequestActivityIntensityPermission: () -> Unit = {},
+    plannedExerciseFeatureAvailable: Boolean? = null,
+    plannedExercisePermissionGranted: Boolean = false,
+    plannedExerciseReadFailed: Boolean = false,
+    onRequestPlannedExercisePermission: () -> Unit = {},
     workoutPowerPermissionGranted: Boolean = false,
     onRequestWorkoutPowerPermission: () -> Unit = {},
     workoutSpeedPermissionGranted: Boolean = false,
@@ -1133,6 +1138,78 @@ fun App(
                                         }
                                     }
                                 }
+                                if (plannedExerciseFeatureAvailable == true) {
+                                    item(key = "planned-health-connect-workouts-header") {
+                                        Text("Planned Health Connect sessions", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    when {
+                                        !plannedExercisePermissionGranted -> item(key = "planned-health-connect-workouts-permission") {
+                                            Text(
+                                                "Optional planned-exercise access is not enabled. Open More → Settings → Permissions to allow it.",
+                                                color = SecondaryText,
+                                            )
+                                        }
+                                        plannedExerciseReadFailed -> item(key = "planned-health-connect-workouts-error") {
+                                            Text("Couldn't read planned exercise records. Check Health Connect access and retry.", color = SecondaryText)
+                                        }
+                                        healthConnectPlannedWorkouts.isEmpty() -> item(key = "planned-health-connect-workouts-empty") {
+                                            Text(
+                                                "No planned records were returned for this window. Missing records or completion links do not establish that no plan exists or that training was not completed.",
+                                                color = SecondaryText,
+                                            )
+                                        }
+                                        else -> items(healthConnectPlannedWorkouts, key = { "planned-health-workout-${it.id}" }) { plan ->
+                                            Card(
+                                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                colors = CardDefaults.cardColors(containerColor = CardGold),
+                                            ) {
+                                                Column(Modifier.padding(12.dp)) {
+                                                    Text(
+                                                        plan.title?.takeIf(String::isNotBlank)?.let { "Planned · ${plan.type} · $it" }
+                                                            ?: "Planned · ${plan.type}",
+                                                        color = PrimaryText,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                    )
+                                                    Text(
+                                                        if (plan.hasExplicitTime) "Scheduled ${plan.startLabel}"
+                                                        else "${plan.startLabel} · time unspecified",
+                                                        color = SecondaryText,
+                                                    )
+                                                    val planStructure = listOfNotNull(
+                                                        plan.blockCount.takeIf { it > 0 }?.let { "$it blocks" },
+                                                        plan.stepCount.takeIf { it > 0 }?.let { "$it planned steps" },
+                                                    ).joinToString(" · ")
+                                                    Text(
+                                                        listOfNotNull(
+                                                            "Planned ${formatDurationMinutes(plan.durationMinutes)}",
+                                                            planStructure.takeIf(String::isNotEmpty),
+                                                        ).joinToString(" · "),
+                                                        color = SecondaryText,
+                                                    )
+                                                    Text("Source: ${plan.source} · Health Connect · read-only", color = SecondaryText)
+                                                    when (val completion = resolvePlannedWorkoutCompletion(plan, healthConnectWorkouts)) {
+                                                        PlannedWorkoutCompletion.Unknown ->
+                                                            Text("No completion link returned; completion status is unknown.", color = SecondaryText)
+                                                        PlannedWorkoutCompletion.ConflictingLinks ->
+                                                            Text("Conflicting explicit completion links; no session was selected.", color = SecondaryText)
+                                                        PlannedWorkoutCompletion.LinkedSessionUnavailable ->
+                                                            Text("A completion link was returned, but its session is not in the displayed workout records.", color = SecondaryText)
+                                                        is PlannedWorkoutCompletion.Linked ->
+                                                            Text(
+                                                                "Explicitly linked completed session: ${completion.session.type} · ${completion.session.startLabel}",
+                                                                color = SecondaryText,
+                                                            )
+                                                    }
+                                                    Text(
+                                                        "A missing link does not establish non-completion or training compliance.",
+                                                        color = SecondaryText,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                     }
                 }
@@ -1412,6 +1489,21 @@ fun App(
                                             activityIntensityPermissionGranted,
                                             onRequestActivityIntensityPermission,
                                         )
+                                    }
+                                    when (plannedExerciseFeatureAvailable) {
+                                        true -> {
+                                            PermissionSetting(
+                                                "Planned exercise sessions",
+                                                plannedExercisePermissionGranted,
+                                                onRequestPlannedExercisePermission,
+                                            )
+                                            Text(
+                                                "Plans are optional Health Connect records; missing completion links do not establish non-completion.",
+                                                color = SecondaryText,
+                                            )
+                                        }
+                                        false -> Text("Planned exercise sessions: not supported by this Health Connect version", color = SecondaryText)
+                                        null -> Text("Checking planned-exercise support…", color = SecondaryText)
                                     }
                                     PermissionSetting(
                                         "Workout power",
@@ -2164,12 +2256,54 @@ fun App(
                     containerColor = HealthPalette.navy,
                     title = { Text("${workout.title ?: workout.type} · details") },
                     text = {
-                        Column {
+                        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                             Text("${workout.startLabel} – ${workout.endLabel}")
                             Text(formatDurationMinutes(workout.durationMinutes))
                             workout.distanceKilometers?.let { Text("Distance: ${"%.1f".format(it)} km") }
                             workout.energyKilocalories?.let { Text("Energy: ${it.toInt()} kcal") }
                             Text("Source: ${workout.source} · Health Connect · read-only", color = SecondaryText)
+                            workout.plannedExerciseSessionId?.let { plannedId ->
+                                val plan = healthConnectPlannedWorkouts.firstOrNull { it.id == plannedId }
+                                Text(
+                                    plan?.let { "Explicitly linked planned session: ${it.title?.takeIf(String::isNotBlank) ?: it.type}" }
+                                        ?: "This session records an explicit planned-exercise link; plan details are unavailable.",
+                                    color = SecondaryText,
+                                )
+                            }
+                            Text("Laps (${workout.laps.size})", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                            if (workout.laps.isEmpty()) {
+                                Text("No lap records returned.", color = SecondaryText)
+                            } else {
+                                workout.laps.forEach { lap ->
+                                    val length = lap.lengthMeters?.let { " · ${"%.1f".format(it)} m" }.orEmpty()
+                                    Text(
+                                        "Lap ${lap.number} · ${formatDurationSeconds(lap.durationSeconds)}$length",
+                                        color = SecondaryText,
+                                    )
+                                    Text("${lap.startLabel} – ${lap.endLabel}", color = SecondaryText)
+                                }
+                            }
+                            Text("Segments (${workout.segments.size})", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                            if (workout.segments.isEmpty()) {
+                                Text("No segment records returned.", color = SecondaryText)
+                            } else {
+                                workout.segments.forEach { segment ->
+                                    val details = listOfNotNull(
+                                        segment.repetitions?.let { "$it reps" },
+                                        segment.weightKilograms?.let { "${"%.1f".format(it)} kg" },
+                                        segment.setIndex?.let { "recorded set index $it" },
+                                        segment.rateOfPerceivedExertion?.let { "RPE ${"%.1f".format(it)}/10" },
+                                    ).joinToString(" · ")
+                                    Text(
+                                        listOfNotNull(
+                                            "${segment.type} · ${formatDurationSeconds(segment.durationSeconds)}",
+                                            details.takeIf(String::isNotEmpty),
+                                        ).joinToString(" · "),
+                                        color = SecondaryText,
+                                    )
+                                    Text("${segment.startLabel} – ${segment.endLabel}", color = SecondaryText)
+                                }
+                            }
                         }
                     },
                     confirmButton = { WhiteTextButton(onClick = { workoutDetailId.value = null }) { Text("Close") } },
