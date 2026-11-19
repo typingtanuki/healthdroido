@@ -61,10 +61,27 @@ object WellnessData {
     fun foregroundAppUsageMillis(context: Context, startMillis: Long, endMillis: Long): Long? {
         if (startMillis >= endMillis) return 0L
         if (!hasUsageAccess(context)) return null
-        return runCatching {
-            val queryStart = 0L
-            val query = context.getSystemService(UsageStatsManager::class.java).queryEvents(queryStart, endMillis)
-            val events = buildList {
+        val events = readForegroundUsageEvents(context, endMillis) ?: return null
+        return foregroundAppUsageMillis(events, context.packageName, startMillis, endMillis)
+    }
+
+    fun foregroundAppUsageWindows(
+        context: Context,
+        windows: List<Pair<Long, Long>>,
+    ): List<ForegroundAppUsageWindow?> {
+        if (windows.isEmpty()) return emptyList()
+        if (!hasUsageAccess(context)) return windows.map { null }
+        val events = readForegroundUsageEvents(context, windows.maxOf { it.second })
+            ?: return windows.map { null }
+        return windows.map { (start, end) ->
+            foregroundAppUsageWindow(events, context.packageName, start, end)
+        }
+    }
+
+    private fun readForegroundUsageEvents(context: Context, endMillis: Long): List<ForegroundAppUsageEvent>? =
+        runCatching {
+            val query = context.getSystemService(UsageStatsManager::class.java).queryEvents(0L, endMillis)
+            buildList {
                 val event = UsageEvents.Event()
                 while (query.hasNextEvent()) {
                     query.getNextEvent(event)
@@ -101,9 +118,7 @@ object WellnessData {
                     )
                 }
             }
-            foregroundAppUsageMillis(events, context.packageName, startMillis, endMillis)
         }.getOrNull()
-    }
 
     fun widgets(context: Context): List<HealthWidget> {
         val usageAccess = hasUsageAccess(context)

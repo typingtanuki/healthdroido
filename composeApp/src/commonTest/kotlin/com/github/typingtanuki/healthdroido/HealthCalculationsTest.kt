@@ -122,6 +122,80 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun sleepTimingReportsCircularMedianTimesAndIgnoresShortNaps() {
+        val day = java.time.LocalDate.of(2026, 2, 1)
+        fun time(date: java.time.LocalDate, hour: Int, minute: Int = 0) =
+            java.time.LocalDateTime.of(date, java.time.LocalTime.of(hour, minute))
+        val summary = sleepTimingVariability(
+            listOf(
+                SleepTimingSession(time(day, 23, 30), time(day.plusDays(1), 6, 30)),
+                SleepTimingSession(time(day.plusDays(1), 23, 45), time(day.plusDays(2), 6, 30)),
+                SleepTimingSession(time(day.plusDays(2), 23, 45), time(day.plusDays(3), 6, 30)),
+                SleepTimingSession(time(day.plusDays(3), 1), time(day.plusDays(3), 2)),
+            ),
+            day,
+            7,
+        )
+
+        assertEquals(3, summary.recordedNights)
+        assertEquals(java.time.LocalTime.of(23, 45), summary.typicalBedtime)
+        assertEquals(java.time.LocalTime.of(6, 30), summary.typicalWakeTime)
+    }
+
+    @Test
+    fun sleepTimingKeepsActualSessionDurationAcrossDaylightSavingFallback() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        fun session(start: String, end: String): SleepTimingSession {
+            val startInstant = Instant.parse(start)
+            val endInstant = Instant.parse(end)
+            return SleepTimingSession(
+                startInstant.atZone(zone).toLocalDateTime(),
+                endInstant.atZone(zone).toLocalDateTime(),
+                Duration.between(startInstant, endInstant).toMinutes(),
+            )
+        }
+        val summary = sleepTimingVariability(
+            listOf(
+                session("2026-10-24T20:00:00Z", "2026-10-24T22:00:00Z"),
+                session("2026-10-24T23:30:00Z", "2026-10-25T01:30:00Z"),
+                session("2026-10-25T21:00:00Z", "2026-10-26T05:00:00Z"),
+                session("2026-10-26T22:00:00Z", "2026-10-27T05:00:00Z"),
+            ),
+            java.time.LocalDate.parse("2026-10-24"),
+            7,
+        )
+
+        assertEquals(3, summary.recordedNights)
+    }
+
+    @Test
+    fun awakeStageDurationRequiresAtLeastEightyPercentStageCoverage() {
+        val start = Instant.EPOCH
+        val end = start.plus(Duration.ofHours(8))
+        val partial = summarizeSleepStagesWithCoverage(
+            start,
+            end,
+            listOf(
+                SleepStageInterval("Awake", start, start.plus(Duration.ofHours(2))),
+                SleepStageInterval("Light", start.plus(Duration.ofHours(1)), start.plus(Duration.ofHours(4))),
+            ),
+        )
+        assertEquals(0.5, partial.coverageFraction, 0.001)
+        assertNull(partial.recordedAwakeDuration())
+
+        val sufficient = summarizeSleepStagesWithCoverage(
+            start,
+            end,
+            listOf(
+                SleepStageInterval("Awake", start, start.plus(Duration.ofHours(1))),
+                SleepStageInterval("Light", start.plus(Duration.ofHours(1)), start.plus(Duration.ofMinutes(384))),
+            ),
+        )
+        assertEquals(0.8, sufficient.coverageFraction, 0.001)
+        assertEquals(Duration.ofHours(1), sufficient.recordedAwakeDuration())
+    }
+
+    @Test
     fun weeklyWorkoutSummaryDeduplicatesAndUnionsOverlappingSessionsAtWeekBoundary() {
         val start = Instant.parse("2026-03-02T00:00:00Z")
         fun at(minutes: Long) = start.plusSeconds(minutes * 60)

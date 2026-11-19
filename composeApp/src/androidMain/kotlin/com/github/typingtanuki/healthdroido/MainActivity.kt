@@ -92,6 +92,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_MEDICATION_TAB = "open_medication_tab"
         private const val PENDING_POST_NOTIFICATION_FLOW = "pending_post_notification_flow"
         private const val PENDING_TRACKING_WORKOUT = "pending_tracking_workout"
+        private const val SLEEP_OPPORTUNITY_GOAL_HOURS = "sleep_opportunity_goal_hours"
+        private const val PRE_SLEEP_APP_USE_ENABLED = "pre_sleep_app_use_enabled"
     }
 
     private enum class PostNotificationPermissionFlow {
@@ -214,6 +216,8 @@ class MainActivity : ComponentActivity() {
     private var pendingWorkoutStart = false
     private var pendingWeatherStart = false
     private var stepTarget: Long? = null
+    private var sleepOpportunityGoalHours by mutableStateOf<Int?>(null)
+    private var preSleepAppUseEnabled by mutableStateOf(false)
     private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
     private var healthInsightsEnabled by mutableStateOf(false)
     private var metricsLoading = false
@@ -453,6 +457,8 @@ class MainActivity : ComponentActivity() {
         sleepDays = cachedDashboard.sleepDays
         historyDays = cachedDashboard.historyDays
         stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
+        sleepOpportunityGoalHours = settings.getInt(SLEEP_OPPORTUNITY_GOAL_HOURS, 0).takeIf { it in 1..24 }
+        preSleepAppUseEnabled = settings.getBoolean(PRE_SLEEP_APP_USE_ENABLED, false)
         stepTargetNotificationsEnabled = settings.getBoolean(StepTargetNotificationWorker.KEY_ENABLED, false)
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
         healthInsightsEnabled = settings.getBoolean("health_insights_enabled", false)
@@ -886,6 +892,25 @@ class MainActivity : ComponentActivity() {
                         if (target == null || healthClient == null) StepTargetNotificationScheduler.sync(this, shouldRun = false)
                         if (healthClient == null) showApp() else requestRefreshData(force = true)
                     }
+                },
+                sleepOpportunityGoalHours = sleepOpportunityGoalHours,
+                onSleepOpportunityGoalHoursChanged = { hours ->
+                    if (hours == null || hours in 1..24) {
+                        sleepOpportunityGoalHours = hours
+                        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit().apply {
+                            if (hours == null) remove(SLEEP_OPPORTUNITY_GOAL_HOURS)
+                            else putInt(SLEEP_OPPORTUNITY_GOAL_HOURS, hours)
+                        }.apply()
+                        requestRefreshData(force = true)
+                    }
+                },
+                preSleepAppUseEnabled = preSleepAppUseEnabled,
+                onPreSleepAppUseEnabledChanged = { enabled ->
+                    preSleepAppUseEnabled = enabled
+                    getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                        .putBoolean(PRE_SLEEP_APP_USE_ENABLED, enabled)
+                        .apply()
+                    requestRefreshData(force = true)
                 },
                 onToggleLocationTracking = { enabled ->
                     if (!enabled) {
@@ -2526,27 +2551,97 @@ class MainActivity : ComponentActivity() {
         if (permission !in granted) return HealthWidget(title, null, null, false)
         val client = healthClient ?: return HealthWidget(title, null, null, true)
         val today = LocalDate.now(zone)
-        val firstDay = today.minusDays(7)
+        val firstDay = today.minusDays(30)
         val sessions = readAllRecords(
             client,
             SleepSessionRecord::class,
             TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
-        ).distinctBy { it.startTime to it.endTime }.map {
-            SleepTimingSession(it.startTime.atZone(zone).toLocalDateTime(), it.endTime.atZone(zone).toLocalDateTime())
+        ).distinctBy { it.startTime to it.endTime }
+        val timingSessions = sessions.map {
+            SleepTimingSession(
+                it.startTime.atZone(zone).toLocalDateTime(),
+                it.endTime.atZone(zone).toLocalDateTime(),
+                Duration.between(it.startTime, it.endTime).toMinutes(),
+            )
         }
-        val variation = sleepTimingVariability(sessions, firstDay, 7)
-        val bedtime = variation.bedtimeMadMinutes
-        val wake = variation.wakeMadMinutes
+        val week = sleepTimingVariability(timingSessions, today.minusDays(7), 7)
+        val month = sleepTimingVariability(timingSessions, firstDay, 30)
+        val timeFormat = DateTimeFormatter.ofPattern("h:mm a")
+        fun timingRow(label: String, days: Int, result: SleepTimingVariability) = WellnessBarItem(
+            label,
+            if (result.typicalBedtime != null && result.typicalWakeTime != null) {
+                "Typical recorded start ${result.typicalBedtime.format(timeFormat)} ${formatVariation(result.bedtimeMadMinutes!!)} · end " +
+                    "${result.typicalWakeTime.format(timeFormat)} ${formatVariation(result.wakeMadMinutes!!)} · ${result.recordedNights}/$days nights"
+            } else {
+                "Need 3 qualifying nights · ${result.recordedNights}/$days recorded"
+            },
+            0f,
+        )
+        val rows = mutableListOf(
+            timingRow("Last 7 complete local nights", 7, week),
+            timingRow("Last 30 complete local nights", 30, month),
+        )
+        val preSleepDescription = when {
+            !preSleepAppUseEnabled ->
+                "Pre-sleep app use is off; optionally enable it in Settings → Targets and grant Usage access in Permissions."
+            !WellnessData.hasUsageAccess(this) ->
+                "Pre-sleep app use is enabled, but Usage access is unavailable; no app-use values are shown."
+            else -> {
+                val recentFirstNight = today.minusDays(7)
+                val sessionsByNight = sessions.filter { session ->
+                    val start = session.startTime.atZone(zone)
+                    val night = journalBucketDate(start.toLocalDate(), start.toLocalTime())
+                    Duration.between(session.startTime, session.endTime).toMinutes() >= 120 &&
+                        !night.isBefore(recentFirstNight) && night.isBefore(today)
+                }.groupBy { session ->
+                    val start = session.startTime.atZone(zone)
+                    journalBucketDate(start.toLocalDate(), start.toLocalTime())
+                }
+                val mainSessions = sessionsByNight.mapNotNull { (date, nightSessions) ->
+                    nightSessions.minByOrNull { it.startTime }?.let { date to it }
+                }.sortedByDescending { it.first }.take(7)
+                if (mainSessions.isEmpty()) {
+                    rows += WellnessBarItem("Pre-sleep foreground app use", "No qualifying recorded sleep sessions in the last 7 complete local nights.", 0f)
+                    "Pre-sleep app use is enabled. Sessions shorter than 2 hours are omitted as main-sleep candidates; this is a duration heuristic, not nap detection."
+                } else {
+                    val windows = mainSessions.map { (_, session) ->
+                        val end = session.startTime.toEpochMilli()
+                        end - Duration.ofHours(2).toMillis() to end
+                    }
+                    val usage = withContext(Dispatchers.IO) {
+                        WellnessData.foregroundAppUsageWindows(this@MainActivity, windows)
+                    }
+                    mainSessions.forEachIndexed { index, (date, session) ->
+                        val result = usage[index]
+                        rows += WellnessBarItem(
+                            date.format(DateTimeFormatter.ofPattern("MMM d")),
+                            if (result == null) {
+                                "No foreground transition events in the 2h before recorded session start · unavailable, not zero"
+                            } else {
+                                "${formatUsageDuration(result.foregroundMillis)} foreground in prior 2h · ${result.eventCount} transitions · " +
+                                    "session start ${session.startTime.atZone(zone).format(timeFormat)}"
+                            },
+                            0f,
+                        )
+                    }
+                    "Optional 2-hour window before each recorded session start; only windows with foreground transition events are shown. Android event retention and gaps do not prove complete coverage."
+                }
+            }
+        }
+        val bedtime = week.bedtimeMadMinutes
+        val wake = week.wakeMadMinutes
         return HealthWidget(
             title,
-            if (bedtime != null && wake != null) "Bedtime ${formatVariation(bedtime)} · wake ${formatVariation(wake)}" else null,
             if (bedtime != null && wake != null) {
-                "Typical variation from each median · ${variation.recordedNights}/7 recorded nights · last 7 complete local nights"
+                "Bed ${week.typicalBedtime!!.format(timeFormat)} · wake ${week.typicalWakeTime!!.format(timeFormat)}"
             } else {
-                "Need 3 recorded nights in the last 7 complete local nights; found ${variation.recordedNights}/7"
+                "Need 3 nights for a 7-night summary"
             },
+            "Recorded session boundaries, not measured time in bed. Sessions shorter than 2 hours are omitted as main-sleep candidates; local wall-clock times are compared across midnight and DST. Missing nights are excluded. $preSleepDescription",
             true,
-            source = "Health Connect records; sources may combine",
+            source = "Health Connect sleep${if (preSleepAppUseEnabled) " + optional Android Usage Events" else ""}; sleep sources may combine",
+            barItems = rows,
+            hasData = week.recordedNights > 0 || month.recordedNights > 0,
         )
     }
 
@@ -2561,12 +2656,13 @@ class MainActivity : ComponentActivity() {
         if (permission !in granted) return HealthWidget(title, null, null, false)
         val client = healthClient ?: return HealthWidget(title, null, null, true)
         val today = LocalDate.now(zone)
-        val firstDay = today.minusDays(14)
+        val firstDay = today.minusDays(30)
         val sessions = readAllRecords(
             client,
             SleepSessionRecord::class,
             TimeRangeFilter.between(firstDay.atTime(20, 0).atZone(zone).toInstant(), today.atTime(6, 0).atZone(zone).toInstant()),
-        )
+        ).distinctBy { it.startTime to it.endTime }
+            .filter { Duration.between(it.startTime, it.endTime).toMinutes() >= 120 }
         val hoursByDay = sessions.groupBy {
             val start = it.startTime.atZone(zone)
             journalBucketDate(start.toLocalDate(), start.toLocalTime())
@@ -2579,6 +2675,31 @@ class MainActivity : ComponentActivity() {
         val result = compareSleepWindows(true, window(1), window(8))
         val recent = result.recent
         val previous = result.previous
+        val monthValues = (1L..30L).mapNotNull { offset -> hoursByDay[today.minusDays(offset)] }
+        val monthMean = monthValues.takeIf { it.size >= 5 }?.average()
+        val goalHours = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
+            .getInt(SLEEP_OPPORTUNITY_GOAL_HOURS, 0)
+            .takeIf { it in 1..24 }
+        val recentGoalMean = recent?.takeIf { it.recordedNights >= 5 }?.averageHours
+        fun goalComparison(label: String, mean: Double?, days: Int, recorded: Int) = WellnessBarItem(
+            label,
+            when {
+                goalHours == null -> "Set a personal sleep goal in Settings → Targets."
+                mean == null -> "Need at least 5 recorded nights · $recorded/$days"
+                else -> {
+                    val difference = mean - goalHours
+                    val relation = if (difference < 0) "below" else "at or above"
+                    val distance = kotlin.math.abs(difference)
+                    "Recorded mean ${formatDurationHours(mean)} · your goal $goalHours h · " +
+                        "${formatDurationHours(distance)} $relation goal · $recorded/$days nights"
+                }
+            },
+            0f,
+        )
+        val detailRows = listOf(
+            goalComparison("Last 7 complete nights vs personal goal", recentGoalMean, 7, recent?.recordedNights ?: 0),
+            goalComparison("Last 30 complete nights vs personal goal", monthMean, 30, monthValues.size),
+        )
         return HealthWidget(
             title,
             recent?.let { "${formatDurationHours(it.averageHours)} per night" },
@@ -2590,7 +2711,10 @@ class MainActivity : ComponentActivity() {
                     append(" · previous 7: ${previous?.recordedNights ?: 0}/7 recorded")
                     append(" · comparison needs recorded sleep in both windows")
                 }
-                append(" · missing nights excluded · Health Connect records (sources may combine)")
+                append(" · last 30: ${monthValues.size}/30 recorded")
+                append(" · recorded session duration, not time in bed; missing nights excluded.")
+                if (goalHours != null) append(" Personal goal is user-selected; not medical advice or sleep debt.")
+                append(" · Health Connect records (sources may combine)")
             },
             true,
             source = "Health Connect",
@@ -2602,6 +2726,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Insufficient records · ${recent?.recordedNights ?: 0}/7 recent, ${previous?.recordedNights ?: 0}/7 previous nights"
             },
+            barItems = detailRows,
         )
     }
 
@@ -2677,7 +2802,7 @@ class MainActivity : ComponentActivity() {
         sumNonOverlappingDurations(sessions.map { it.startTime to it.endTime })
 
     private fun sleepStageItems(session: SleepSessionRecord): List<WellnessBarItem> {
-        val totals = summarizeSleepStages(
+        val summary = summarizeSleepStagesWithCoverage(
             session.startTime,
             session.endTime,
             session.stages.map { stage ->
@@ -2693,15 +2818,31 @@ class MainActivity : ComponentActivity() {
                 SleepStageInterval(label, stage.startTime, stage.endTime)
             },
         )
-        if (totals.isEmpty()) return listOf(WellnessBarItem("Stages", "Not provided", 0f))
-        val totalSeconds = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(1)
-        return totals.map { total ->
+        if (summary.totals.isEmpty()) return listOf(WellnessBarItem("Stages", "Not provided", 0f))
+        val totalSeconds = summary.sessionDuration.seconds.coerceAtLeast(1)
+        val coveragePercent = (summary.coverageFraction * 100).roundToInt()
+        val items = summary.totals.filterNot { it.stage == "Awake" }.map { total ->
             WellnessBarItem(
                 total.stage,
                 formatDurationSeconds(total.duration.seconds),
                 (total.duration.seconds.toFloat() / totalSeconds).coerceIn(0f, 1f),
             )
-        }
+        }.toMutableList()
+        val awake = summary.recordedAwakeDuration()
+        items += WellnessBarItem(
+            "Recorded awake time",
+            when {
+                awake != null -> formatDurationSeconds(awake.seconds)
+                summary.coverageFraction < 0.8 -> "Not shown; stage coverage is $coveragePercent% (80% required)"
+                else -> "No awake interval reported"
+            },
+            awake?.seconds?.toFloat()?.div(totalSeconds)?.coerceIn(0f, 1f) ?: 0f,
+        )
+        items.add(
+            0,
+            WellnessBarItem("Stage interval coverage", "$coveragePercent% of recorded session · awake shown only at 80%+", summary.coverageFraction.toFloat()),
+        )
+        return items
     }
 
 

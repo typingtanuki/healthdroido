@@ -89,4 +89,38 @@ class UsageIntervalsTest {
         assertEquals(0L, foregroundAppUsageMillis(emptyList(), "self", 100, 100))
         assertEquals(0L, foregroundAppUsageMillis(emptyList(), "self", 200, 100))
     }
+
+    @Test
+    fun preSleepUsageRequiresForegroundTransitionsAndExcludesThisApp() {
+        assertEquals(
+            null,
+            foregroundAppUsageWindow(
+                listOf(ForegroundAppUsageEvent("system", "", 120, screenInteractive = true)),
+                "self",
+                100,
+                200,
+            ),
+        )
+        assertEquals(
+            null,
+            foregroundAppUsageWindow(
+                listOf(ForegroundAppUsageEvent("self", "Home", 120, foreground = true)),
+                "self",
+                100,
+                200,
+            ),
+        )
+        assertEquals(
+            ForegroundAppUsageWindow(50, 2),
+            foregroundAppUsageWindow(
+                listOf(
+                    ForegroundAppUsageEvent("app", "Main", 100, foreground = true),
+                    ForegroundAppUsageEvent("app", "Main", 150, foreground = false),
+                ),
+                "self",
+                100,
+                200,
+            ),
+        )
+    }
 }

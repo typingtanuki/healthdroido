@@ -9,6 +9,8 @@ data class ForegroundAppUsageEvent(
     val keyguardShown: Boolean? = null,
 )
 
+data class ForegroundAppUsageWindow(val foregroundMillis: Long, val eventCount: Int)
+
 fun foregroundAppUsageMillis(
     events: List<ForegroundAppUsageEvent>,
     excludedPackage: String,
@@ -61,4 +63,22 @@ fun foregroundAppUsageMillis(
         totalMillis += endMillis - (activeSince ?: startMillis)
     }
     return totalMillis.coerceIn(0L, endMillis - startMillis)
+}
+
+fun foregroundAppUsageWindow(
+    events: List<ForegroundAppUsageEvent>,
+    excludedPackage: String,
+    startMillis: Long,
+    endMillis: Long,
+): ForegroundAppUsageWindow? {
+    if (startMillis >= endMillis) return null
+    val transitionCount = events.count {
+        it.packageName != excludedPackage && it.foreground != null &&
+            it.timeMillis >= startMillis && it.timeMillis < endMillis
+    }
+    if (transitionCount == 0) return null
+    return ForegroundAppUsageWindow(
+        foregroundAppUsageMillis(events, excludedPackage, startMillis, endMillis),
+        transitionCount,
+    )
 }

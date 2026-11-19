@@ -447,6 +447,10 @@ fun App(
     onRequestStepTargetPermissions: () -> Unit = {},
     onOpenStepTargetNotificationSettings: () -> Unit = {},
     onStepTargetChanged: (Long?) -> Unit = {},
+    sleepOpportunityGoalHours: Int? = null,
+    onSleepOpportunityGoalHoursChanged: (Int?) -> Unit = {},
+    preSleepAppUseEnabled: Boolean = false,
+    onPreSleepAppUseEnabledChanged: (Boolean) -> Unit = {},
     wellnessAvailable: Boolean = false,
     wellnessUsageAccessGranted: Boolean = false,
     wellnessNotificationAccessGranted: Boolean = false,
@@ -529,6 +533,8 @@ fun App(
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
+            val sleepGoalInput = rememberSaveable { mutableStateOf(sleepOpportunityGoalHours?.toString().orEmpty()) }
+            val sleepGoalError = rememberSaveable { mutableStateOf<String?>(null) }
             val stepTargetError = rememberSaveable { mutableStateOf<String?>(null) }
             val manualActivityId = "__manual_activity__"
             fun openActivityEditor(activity: AutoActivity?) {
@@ -1560,6 +1566,52 @@ fun App(
                                     stepTargetInput.value = ""
                                     stepTargetError.value = null
                                 }) { Text("Clear target") }
+                                Text("Personal sleep-duration goal", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+                                Text(
+                                    "Choose your own recorded-sleep-duration goal (1–24 hours). The Sleep page compares it with recorded session duration; this is not measured time in bed, medical advice, or sleep debt.",
+                                    color = SecondaryText,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                                OutlinedTextField(
+                                    value = sleepGoalInput.value,
+                                    onValueChange = {
+                                        sleepGoalInput.value = it
+                                        sleepGoalError.value = null
+                                    },
+                                    label = { Text("Hours per night") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                )
+                                sleepOpportunityGoalHours?.let { Text("Current goal: $it hours/night", color = SecondaryText) }
+                                sleepGoalError.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                GoldButton(
+                                    onClick = {
+                                        val goal = sleepGoalInput.value.toIntOrNull()
+                                        if (goal == null || goal !in 1..24) {
+                                            sleepGoalError.value = "Enter a whole number from 1 to 24 hours."
+                                        } else {
+                                            onSleepOpportunityGoalHoursChanged(goal)
+                                            sleepGoalError.value = null
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) { Text("Save sleep goal") }
+                                WhiteTextButton(onClick = {
+                                    onSleepOpportunityGoalHoursChanged(null)
+                                    sleepGoalInput.value = ""
+                                    sleepGoalError.value = null
+                                }) { Text("Clear sleep goal") }
+                                SettingsSwitchRow(
+                                    label = "Include pre-sleep foreground app use",
+                                    checked = preSleepAppUseEnabled,
+                                    onCheckedChange = onPreSleepAppUseEnabledChanged,
+                                )
+                                Text(
+                                    "Optional, off by default. Shows aggregate foreground time in the 2 hours before qualifying recorded sleep-session starts (last 7 local nights); requires Usage access. No app names are shown or saved. Windows without foreground transition events are unavailable, not zero; event counts cannot prove full coverage.",
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                                 Text("Step target notification", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
                                 SettingsSwitchRow(
                                     label = "Notify me when today's target is reached",

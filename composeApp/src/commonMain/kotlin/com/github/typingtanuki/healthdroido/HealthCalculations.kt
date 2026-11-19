@@ -3,6 +3,7 @@ package com.github.typingtanuki.healthdroido
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class HealthyWeightRange(val minimumKg: Double, val maximumKg: Double)
 
@@ -49,27 +50,34 @@ fun sleepTimingVariability(sessions: List<SleepTimingSession>, firstDay: LocalDa
     val endDay = firstDay.plusDays(days.toLong())
     val nights = sessions.filter {
         val night = journalBucketDate(it.start.toLocalDate(), it.start.toLocalTime())
-        it.end.isAfter(it.start) && !night.isBefore(firstDay) && night.isBefore(endDay)
+        it.durationMinutes >= 120 && !night.isBefore(firstDay) && night.isBefore(endDay)
     }.groupBy { journalBucketDate(it.start.toLocalDate(), it.start.toLocalTime()) }
         .map { (_, night) -> night.minOf { it.start }.toLocalTime() to night.maxOf { it.end }.toLocalTime() }
     if (nights.size < 3) return SleepTimingVariability(nights.size, null, null)
 
-    fun mad(values: List<java.time.LocalTime>, noonAnchored: Boolean): Double {
-        val minutes = values.map { time ->
-            val minuteOfDay = time.hour * 60 + time.minute
-            if (noonAnchored) ((minuteOfDay - 720 + 1440) % 1440).toDouble() else minuteOfDay.toDouble()
-        }
-        val median = minutes.sorted().let { sorted ->
-            if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
-            else sorted[sorted.size / 2]
-        }
-        val deviations = minutes.map { kotlin.math.abs(it - median) }.sorted()
-        return deviations.let { sorted ->
-            if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
-            else sorted[sorted.size / 2]
-        }
+    fun anchoredMinute(time: java.time.LocalTime) = (time.hour * 60 + time.minute - 720 + 1440) % 1440
+    fun median(values: List<Double>): Double {
+        val sorted = values.sorted()
+        return if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0
+        else sorted[sorted.size / 2]
     }
-    return SleepTimingVariability(nights.size, mad(nights.map { it.first }, true), mad(nights.map { it.second }, false))
+    fun clockTime(minutes: Double): java.time.LocalTime {
+        val minuteOfDay = (minutes.roundToInt() + 720 + 1440) % 1440
+        return java.time.LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
+    }
+    fun mad(values: List<Double>, center: Double): Double = median(values.map { kotlin.math.abs(it - center) })
+
+    val bedtimes = nights.map { anchoredMinute(it.first).toDouble() }
+    val wakeTimes = nights.map { anchoredMinute(it.second).toDouble() }
+    val bedtimeMedian = median(bedtimes)
+    val wakeMedian = median(wakeTimes)
+    return SleepTimingVariability(
+        nights.size,
+        mad(bedtimes, bedtimeMedian),
+        mad(wakeTimes, wakeMedian),
+        clockTime(bedtimeMedian),
+        clockTime(wakeMedian),
+    )
 }
 
 fun activitySleepContext(
@@ -127,8 +135,18 @@ data class PersonalBaselineResult(
     val unavailableReason: BaselineUnavailableReason?,
 )
 data class WeeklyActivityDay(val date: LocalDate, val steps: Long?, val intensityMinutes: Long?)
-data class SleepTimingSession(val start: java.time.LocalDateTime, val end: java.time.LocalDateTime)
-data class SleepTimingVariability(val recordedNights: Int, val bedtimeMadMinutes: Double?, val wakeMadMinutes: Double?)
+data class SleepTimingSession(
+    val start: java.time.LocalDateTime,
+    val end: java.time.LocalDateTime,
+    val durationMinutes: Long = Duration.between(start, end).toMinutes(),
+)
+data class SleepTimingVariability(
+    val recordedNights: Int,
+    val bedtimeMadMinutes: Double?,
+    val wakeMadMinutes: Double?,
+    val typicalBedtime: java.time.LocalTime? = null,
+    val typicalWakeTime: java.time.LocalTime? = null,
+)
 data class WeeklyWorkoutSummary(val sessionCount: Int, val activeDays: Int, val durationMinutes: Long)
 data class ActivitySleepDay(val sleepDate: LocalDate, val sleepMinutes: Long?, val priorWorkoutMinutes: Long?)
 
@@ -238,13 +256,28 @@ fun sumUnambiguousSessionMetric(
 
 data class SleepStageInterval(val stage: String, val start: Instant, val end: Instant)
 data class SleepStageTotal(val stage: String, val duration: Duration)
+data class SleepStageSummary(
+    val totals: List<SleepStageTotal>,
+    val sessionDuration: Duration,
+    val coveredDuration: Duration,
+) {
+    val coverageFraction: Double
+        get() = if (sessionDuration.isZero || sessionDuration.isNegative) 0.0
+        else (coveredDuration.seconds.toDouble() / sessionDuration.seconds).coerceIn(0.0, 1.0)
 
-fun summarizeSleepStages(
+    fun recordedAwakeDuration(minimumCoverageFraction: Double = 0.8): Duration? {
+        if (minimumCoverageFraction !in 0.0..1.0 || coverageFraction < minimumCoverageFraction) return null
+        return totals.firstOrNull { it.stage == "Awake" }?.duration
+    }
+}
+
+fun summarizeSleepStagesWithCoverage(
     sessionStart: Instant,
     sessionEnd: Instant,
     intervals: List<SleepStageInterval>,
-): List<SleepStageTotal> {
-    if (!sessionEnd.isAfter(sessionStart)) return emptyList()
+): SleepStageSummary {
+    if (!sessionEnd.isAfter(sessionStart)) return SleepStageSummary(emptyList(), Duration.ZERO, Duration.ZERO)
+    val sessionDuration = Duration.between(sessionStart, sessionEnd)
     var cursor = sessionStart
     val totals = linkedMapOf<String, Duration>()
     intervals.sortedWith(compareBy<SleepStageInterval> { it.start }.thenBy { it.end }.thenBy { it.stage }).forEach { interval ->
@@ -256,5 +289,12 @@ fun summarizeSleepStages(
             cursor = end
         }
     }
-    return totals.map { (stage, duration) -> SleepStageTotal(stage, duration) }
+    val stageTotals = totals.map { (stage, duration) -> SleepStageTotal(stage, duration) }
+    return SleepStageSummary(stageTotals, sessionDuration, stageTotals.fold(Duration.ZERO) { total, stage -> total + stage.duration })
 }
+
+fun summarizeSleepStages(
+    sessionStart: Instant,
+    sessionEnd: Instant,
+    intervals: List<SleepStageInterval>,
+): List<SleepStageTotal> = summarizeSleepStagesWithCoverage(sessionStart, sessionEnd, intervals).totals
