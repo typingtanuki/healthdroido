@@ -95,7 +95,7 @@ Keep any implementation **opt-in and in-app-only**, not a push alert. The curren
 
 ### Check-ins
 
-Use explicit, editable Journal answers and optional self-reported energy or symptoms. Keep self-reports visibly separate from device data. Match by explicitly labeled dates (e.g. evening check-in date → following sleep interval), show paired counts and missingness, require enough observations in each comparison group, and retain “not recorded” as unknown. Start with the existing context/sleep comparison conventions where the temporal alignment fits; do not join by a similarly named date that uses the overnight 06:00 boundary instead. Compare sleep and similar-source vital patterns on logged days; never learn clinical labels from these observations. Do not add automatic reminders or imply that non-response means no symptoms.
+The Journal now supports the existing explicit illness/stress/caffeine/alcohol/routine answers, an optional user-rated 1–5 energy value, and optional free text for symptoms/notes. The Sleep-page comparison joins these entries by the same local calendar date to recorded sleep (session start date) and daily mean HR, RMSSD HRV and respiratory rate; it does not claim a next-night temporal sequence because check-ins have no timestamp. Vital groups remain separate by exact known source identity, require five dates per comparison side, and report date/read coverage. Energy compares 1–2 with 4–5; neutral or absent ratings are excluded. Unknown answers remain unknown, and free text is never parsed into labels. Editing/deleting entries refreshes the comparison. This is descriptive, not causal, and does not classify stress, symptoms, illness or clinical labels.
 
 ### Evidence and limits
 

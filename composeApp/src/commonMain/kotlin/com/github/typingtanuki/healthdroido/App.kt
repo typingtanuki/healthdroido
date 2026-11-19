@@ -2318,6 +2318,7 @@ private fun DailyContextEditor(
     val alcohol = remember(entry) { mutableStateOf(entry.alcohol) }
     val unusualRoutine = remember(entry) { mutableStateOf(entry.unusualRoutine) }
     val note = remember(entry) { mutableStateOf(entry.note.orEmpty()) }
+    val energyRating = remember(entry) { mutableStateOf(entry.energyRating) }
     val error = remember(entry) { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2331,10 +2332,11 @@ private fun DailyContextEditor(
                 DailyContextAnswer("Caffeine", caffeine.value) { caffeine.value = it }
                 DailyContextAnswer("Alcohol", alcohol.value) { alcohol.value = it }
                 DailyContextAnswer("Unusual routine", unusualRoutine.value) { unusualRoutine.value = it }
+                DailyContextEnergyAnswer(energyRating.value) { energyRating.value = it }
                 OutlinedTextField(
                     value = note.value,
                     onValueChange = { note.value = it.take(500) },
-                    label = { Text("Optional note · 500 characters max") },
+                    label = { Text("Optional note / symptoms · 500 characters max") },
                     maxLines = 4,
                 )
                 error.value?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -2348,10 +2350,11 @@ private fun DailyContextEditor(
                     caffeine = caffeine.value,
                     alcohol = alcohol.value,
                     unusualRoutine = unusualRoutine.value,
+                    energyRating = energyRating.value,
                     note = note.value.trim().takeIf(String::isNotEmpty),
                 )
                 if (!dailyContextHasContent(updated)) {
-                    error.value = "Record at least one answer or a note. Unanswered fields stay unknown."
+                    error.value = "Record at least one answer, energy rating, or note. Unanswered fields stay unknown."
                 } else if (onSave(updated)) {
                     onDismiss()
                 } else {
@@ -2379,6 +2382,27 @@ private fun DailyContextAnswer(label: String, answer: Boolean?, onAnswer: (Boole
     }
 }
 
+@Composable
+private fun DailyContextEnergyAnswer(rating: Int?, onRating: (Int?) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text("Energy (self-reported · 1 low–5 high)", color = PrimaryText, style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(
+                selected = rating == null,
+                onClick = { onRating(null) },
+                label = { Text("Not recorded") },
+            )
+            (1..5).forEach { value ->
+                FilterChip(
+                    selected = rating == value,
+                    onClick = { onRating(value) },
+                    label = { Text(value.toString()) },
+                )
+            }
+        }
+    }
+}
+
 private fun weatherBackgroundIcon(widget: HealthWidget): String = when (widget.title) {
     "Current conditions" -> "☁"
     "Temperature · 24h" -> "°"
@@ -2391,7 +2415,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
         "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout power, speed + cadence", "Activity · 7 days",
     )
-    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
+    HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep + vitals · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
     HealthCategory.Vitals -> listOf(
         "Personal trends", "Heart rate", "Heart-rate variability", "Last night's HRV", "Resting heart rate", "Blood pressure", "Pulse pressure", "Blood glucose",
         "Oxygen saturation", "Respiratory rate", "Body temperature", "VO₂ max",

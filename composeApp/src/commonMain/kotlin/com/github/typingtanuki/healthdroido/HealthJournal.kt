@@ -7,6 +7,13 @@ import java.time.ZoneId
 
 data class JournalMetricSummary(val minimum: Double, val average: Double, val maximum: Double)
 data class JournalSparklinePoint(val minimum: Double, val average: Double, val maximum: Double)
+data class JournalVitalSummary(
+    val title: String,
+    val unit: String,
+    val source: HealthMeasurementSource,
+    val summary: JournalMetricSummary,
+    val sampleCount: Int,
+)
 
 fun formatJournalMetricRange(name: String, summary: JournalMetricSummary, unit: String, precision: Int = 0): String {
     val values = listOf(summary.minimum, summary.average, summary.maximum)
@@ -28,6 +35,7 @@ data class JournalDay(
     val sleepMinutes: Long? = null,
     val workoutMetrics: List<WorkoutMetricObservation> = emptyList(),
     val bodyMetrics: List<BodyMetricObservation> = emptyList(),
+    val vitalMetrics: List<JournalVitalSummary> = emptyList(),
 )
 
 fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTitles: Set<String>): JournalDay {
@@ -46,6 +54,8 @@ fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTit
             incoming.workoutMetrics.filter { metricTitle(it.metric) in refreshedTitles },
         prior?.bodyMetrics.orEmpty().filterNot { it.title in refreshedTitles } +
             incoming.bodyMetrics.filter { it.title in refreshedTitles },
+        prior?.vitalMetrics.orEmpty().filterNot { it.title in refreshedTitles } +
+            incoming.vitalMetrics.filter { it.title in refreshedTitles },
     )
 }
 data class MedicationDoseOccurrence(

@@ -1425,10 +1425,24 @@ class MainActivity : ComponentActivity() {
             HealthPermission.getReadPermission(BasalMetabolicRateRecord::class) to setOf("Basal metabolic rate"),
         )
         val settings = getSharedPreferences("health_history_sync", MODE_PRIVATE)
-        val titles = titlesByPermission.filter { (permission, metricTitles) ->
+        val regularTitles = titlesByPermission.filter { (permission, metricTitles) ->
             permission in granted && ("Activity intensity" !in metricTitles || activityIntensityFeatureAvailable) &&
                 metricTitles.any { settings.getString(it, null) != today.toString() }
         }.flatMap { it.second }.toSet()
+        val contextVitalTitles = setOf("Heart rate", "Heart-rate variability", "Respiratory rate")
+        val pendingVitalBackfillTitles = titlesByPermission
+            .filter { it.first in granted }
+            .flatMap { it.second }
+            .filter {
+                it in contextVitalTitles && !settings.getBoolean("daily_vital_summary_backfilled_$it", false)
+            }
+            .toSet()
+        val titles = regularTitles + pendingVitalBackfillTitles
+        val requestedDates = if (pendingVitalBackfillTitles.isNotEmpty()) {
+            (30L downTo 0L).map { today.minusDays(it) }
+        } else {
+            listOf(today.minusDays(1), today)
+        }
         try {
             withContext(Dispatchers.IO) { HealthHistoryCache(this@MainActivity).use { it.prune(today) } }
             if (titles.isEmpty()) return
@@ -1436,12 +1450,15 @@ class MainActivity : ComponentActivity() {
                 granted,
                 journalWeekStart(today),
                 strictReads = true,
-                requestedDates = listOf(today.minusDays(1), today),
+                requestedDates = requestedDates,
             )
             withContext(Dispatchers.IO) {
                 HealthHistoryCache(this@MainActivity).use { it.replace(days, today, titles) }
             }
-            settings.edit().apply { titles.forEach { putString(it, today.toString()) } }.apply()
+            settings.edit().apply {
+                titles.forEach { putString(it, today.toString()) }
+                pendingVitalBackfillTitles.forEach { putBoolean("daily_vital_summary_backfilled_$it", true) }
+            }.apply()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -1454,6 +1471,7 @@ class MainActivity : ComponentActivity() {
         contexts: Map<LocalDate, DailyContextEntry>,
     ): HealthWidget {
         val sleep = history.mapNotNull { day -> day.sleepMinutes?.let { day.date to it / 60.0 } }.toMap()
+        val vitalsByDate = history.associate { it.date to it.vitalMetrics }
         val factors = listOf(
             "Illness" to { entry: DailyContextEntry -> entry.illness },
             "Stress" to { entry: DailyContextEntry -> entry.stress },
@@ -1461,26 +1479,71 @@ class MainActivity : ComponentActivity() {
             "Alcohol" to { entry: DailyContextEntry -> entry.alcohol },
             "Unusual routine" to { entry: DailyContextEntry -> entry.unusualRoutine },
         )
-        val comparisons = factors.mapNotNull { (name, answer) ->
+        val comparedVitalTitles = listOf("Heart rate", "Heart-rate variability", "Respiratory rate")
+        val sleepComparisons = factors.mapNotNull { (name, answer) ->
             compareContextAndSleep(contexts, sleep, answer)?.let { result ->
                 fun dates(group: ContextSleepGroup) = group.dates.take(5)
                     .joinToString(", ") { it.format(DateTimeFormatter.ofPattern("MMM d")) } +
                     if (group.nights > 5) ", …" else ""
                 WellnessBarItem(
-                    name,
+                    "$name · sleep",
                     "Yes ${formatDurationHours(result.yes.meanSleepHours)} (n=${result.yes.nights}; ${dates(result.yes)}) · No ${formatDurationHours(result.no.meanSleepHours)} (n=${result.no.nights}; ${dates(result.no)})",
                     0f,
                 )
             }
         }
+        val vitalComparisons = buildList {
+            for (metric in comparedVitalTitles) {
+                factors.forEach { (name, answer) ->
+                    addAll(compareContextAndVital(contexts, vitalsByDate, metric, name, "Yes", "No", answer))
+                }
+                addAll(
+                    compareContextAndVital(
+                        contexts,
+                        vitalsByDate,
+                        metric,
+                        "Energy",
+                        "Lower (1–2/5)",
+                        "Higher (4–5/5)",
+                        ::contextEnergyComparisonAnswer,
+                )
+                )
+            }
+        }.map { comparison ->
+            fun dates(group: ContextVitalGroup) = group.dates.take(5)
+                .joinToString(", ") { it.format(DateTimeFormatter.ofPattern("MMM d")) } +
+                if (group.days > 5) ", …" else ""
+            val sourceLabel = listOfNotNull(
+                comparison.source.packageName,
+                comparison.source.deviceManufacturer,
+                comparison.source.deviceModel,
+                comparison.source.deviceType?.let { "device type $it" },
+                comparison.source.recordingMethod?.let { "method $it" },
+                comparison.source.measurementSite?.let { "site $it" },
+            ).joinToString(" · ")
+            fun group(label: String, values: ContextVitalGroup) =
+                "$label ${"%.1f".format(values.mean)} ${comparison.unit} (n=${values.days} dates, ${values.sampleCount} readings; ${dates(values)})"
+            WellnessBarItem(
+                "${comparison.contextLabel} · ${comparison.metricTitle}",
+                "$sourceLabel · ${group(comparison.yesLabel, comparison.yes)} · ${group(comparison.noLabel, comparison.no)}",
+                0f,
+            )
+        }
+        val comparisons = sleepComparisons + vitalComparisons
         val pairedDates = contexts.keys.count { it in sleep }
+        val pairedVitalDates = vitalsByDate.count { (date, summaries) ->
+            date in contexts && summaries.any {
+                it.title in comparedVitalTitles &&
+                    it.source.packageName?.isNotBlank() == true
+            }
+        }
         val dateRange = history.map { it.date }.let { dates ->
             if (dates.isEmpty()) "no cached dates" else "${dates.minOrNull()}–${dates.maxOrNull()}"
         }
         return HealthWidget(
-            "Daily context + sleep · exploratory",
+            "Daily context + sleep + vitals · exploratory",
             if (comparisons.isEmpty()) "Not enough paired data" else "${comparisons.size} comparisons",
-            "$pairedDates context/sleep dates · $dateRange. Each comparison needs at least 5 nights per answer; details list up to 5 example dates per group, with older dates browsable in Journal. User-entered context; descriptive only, no cause inferred.",
+            "$pairedDates context/sleep dates · $pairedVitalDates context/vital dates · $dateRange. Groups need at least 5 dates per answer and keep each exact source separate. Daily readings and sleep are paired by the same local Journal date; check-ins have no time, so temporal order is unknown. Energy compares self-reported 1–2/5 with 4–5/5; neutral 3 and unrecorded are excluded. Means are descriptive associations, not causes, illness/stress predictions, or independent confirmation across co-moving signals.",
             hasPermission = true,
             source = "On-device Health Connect cache + journal context",
             barItems = comparisons,

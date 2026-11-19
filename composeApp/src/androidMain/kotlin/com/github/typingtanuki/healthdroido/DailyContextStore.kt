@@ -12,7 +12,9 @@ object DailyContextStore {
     fun entries(context: Context): Map<LocalDate, DailyContextEntry> = read(context)?.associateBy { it.date }.orEmpty()
 
     fun save(context: Context, entry: DailyContextEntry): Boolean {
-        if (entry.date.isAfter(LocalDate.now()) || !dailyContextHasContent(entry)) return false
+        if (entry.date.isAfter(LocalDate.now()) || entry.energyRating?.let { it !in 1..5 } == true ||
+            !dailyContextHasContent(entry)
+        ) return false
         val current = read(context) ?: return false
         val updated = current.filterNot { it.date == entry.date } + entry.copy(note = entry.note?.trim()?.take(500))
         return preferences(context).edit().putString(ENTRIES, serialize(updated)).commit()
@@ -41,6 +43,7 @@ object DailyContextStore {
                 alcohol = answer("alcohol"),
                 unusualRoutine = answer("unusualRoutine"),
                 note = item.optString("note").takeIf(String::isNotBlank),
+                energyRating = item.optInt("energyRating").takeIf { !item.isNull("energyRating") && it in 1..5 },
             )
         }
     }.getOrNull()
@@ -53,6 +56,7 @@ object DailyContextStore {
                 entry.caffeine?.let { put("caffeine", it) }
                 entry.alcohol?.let { put("alcohol", it) }
                 entry.unusualRoutine?.let { put("unusualRoutine", it) }
+                entry.energyRating?.let { put("energyRating", it) }
                 entry.note?.takeIf { it.isNotBlank() }?.let { put("note", it.take(500)) }
             })
         }

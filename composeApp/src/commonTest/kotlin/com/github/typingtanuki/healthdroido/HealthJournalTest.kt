@@ -62,6 +62,9 @@ class HealthJournalTest {
                 WorkoutMetricObservation("Running", "watch", "Running cadence (steps/min)", date, 1, 170.0),
             ),
             bodyMetrics = listOf(BodyMetricObservation("Weight", 1, 70.0, "watch")),
+            vitalMetrics = listOf(
+                JournalVitalSummary("Heart rate", "bpm", HealthMeasurementSource("watch"), JournalMetricSummary(50.0, 60.0, 70.0), 3),
+            ),
         )
         val incoming = JournalDay(
             date,
@@ -73,9 +76,16 @@ class HealthJournalTest {
                 WorkoutMetricObservation("Running", "watch", "Running cadence (steps/min)", date, 2, 175.0),
             ),
             bodyMetrics = listOf(BodyMetricObservation("Weight", 2, 69.0, "watch")),
+            vitalMetrics = listOf(
+                JournalVitalSummary("Heart rate", "bpm", HealthMeasurementSource("watch"), JournalMetricSummary(51.0, 61.0, 71.0), 4),
+            ),
         )
 
-        val refreshed = mergeCachedJournalDay(prior, incoming, setOf("Last sleep", "Workout power", "Workout speed", "Running cadence", "Weight"))
+        val refreshed = mergeCachedJournalDay(
+            prior,
+            incoming,
+            setOf("Last sleep", "Workout power", "Workout speed", "Running cadence", "Weight", "Heart rate"),
+        )
 
         assertEquals(listOf("Steps: 5000", "Sleep: 8h"), refreshed.lines.map { it.text })
         assertEquals(480, refreshed.sleepMinutes)
@@ -90,6 +100,8 @@ class HealthJournalTest {
         )
         assertEquals(69.0, refreshed.bodyMetrics.single().value)
         assertEquals(70.0, mergeCachedJournalDay(prior, incoming, emptySet()).bodyMetrics.single().value)
+        assertEquals(61.0, refreshed.vitalMetrics.single().summary.average)
+        assertEquals(60.0, mergeCachedJournalDay(prior, incoming, emptySet()).vitalMetrics.single().summary.average)
     }
 
     @Test

@@ -46,6 +46,12 @@ private suspend fun <T> journalReadOrNull(strict: Boolean = false, block: suspen
 }
 
 
+private data class JournalVitalSample(
+    val instant: java.time.Instant,
+    val value: Double,
+    val source: HealthMeasurementSource,
+)
+
 private fun List<JournalSparklinePoint?>.trendOrEmpty(): List<JournalSparklinePoint?> = journalSparklineValues(this).orEmpty()
 
 internal interface JournalRecordReader {
@@ -69,14 +75,18 @@ internal suspend fun loadHealthJournalWeek(
     val dates = requestedDates ?: (if (includePreviousDate) listOf(weekStart.minusDays(1)) else emptyList()) + journalWeekDates(weekStart)
     val content = dates.associateWith { mutableListOf<JournalLine>() }.toMutableMap()
     val sleepMinutesByDate = mutableMapOf<LocalDate, Long?>()
-    val vitalSamples = mutableMapOf<Pair<LocalDate, String>, MutableList<Pair<java.time.Instant, Double>>>()
+    val vitalSamples = mutableMapOf<Pair<LocalDate, String>, MutableList<JournalVitalSample>>()
     val activitySamples = mutableMapOf<Pair<LocalDate, String>, MutableMap<java.time.Instant, Double>>()
     val workoutMetricsByDate = mutableMapOf<LocalDate, MutableList<WorkoutMetricObservation>>()
     val bodyMetricsByDate = mutableMapOf<LocalDate, MutableList<BodyMetricObservation>>()
+    val vitalMetricsByDate = mutableMapOf<LocalDate, MutableList<JournalVitalSummary>>()
     fun add(date: LocalDate, line: JournalLine) { content[date]?.add(line) }
-    fun addVital(instant: java.time.Instant, name: String, value: Double) {
-        vitalSamples.getOrPut(instant.atZone(zone).toLocalDate() to name) { mutableListOf() }.add(instant to value)
+    fun addVital(instant: java.time.Instant, name: String, value: Double, source: HealthMeasurementSource) {
+        vitalSamples.getOrPut(instant.atZone(zone).toLocalDate() to name) { mutableListOf() }
+            .add(JournalVitalSample(instant, value, source))
     }
+    fun journalSource(packageName: String, deviceType: Int?, manufacturer: String?, model: String?, method: Int?) =
+        HealthMeasurementSource(packageName, deviceType, manufacturer, model, method)
     fun addMeasurement(
         instant: java.time.Instant,
         title: String,
@@ -264,18 +274,41 @@ internal suspend fun loadHealthJournalWeek(
             OxygenSaturationRecord::class to HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         )
         if (vitalPermissions[0].second in granted) journalReadOrNull(strictReads) {
-            reader.read(HeartRateRecord::class, range).forEach { record -> record.samples.forEach { sample ->
-                addVital(sample.time, "Heart rate", sample.beatsPerMinute.toDouble())
-            } }
+            reader.read(HeartRateRecord::class, range).forEach { record ->
+                val source = journalSource(
+                    record.metadata.dataOrigin.packageName,
+                    record.metadata.device?.type,
+                    record.metadata.device?.manufacturer,
+                    record.metadata.device?.model,
+                    record.metadata.recordingMethod,
+                )
+                record.samples.forEach { sample ->
+                    addVital(sample.time, "Heart rate", sample.beatsPerMinute.toDouble(), source)
+                }
+            }
         }
         if (vitalPermissions[1].second in granted) journalReadOrNull(strictReads) {
             reader.read(RespiratoryRateRecord::class, range).forEach { record ->
-                addVital(record.time, "Respiratory rate", record.rate)
+                val source = journalSource(
+                    record.metadata.dataOrigin.packageName,
+                    record.metadata.device?.type,
+                    record.metadata.device?.manufacturer,
+                    record.metadata.device?.model,
+                    record.metadata.recordingMethod,
+                )
+                addVital(record.time, "Respiratory rate", record.rate, source)
             }
         }
         if (vitalPermissions[2].second in granted) journalReadOrNull(strictReads) {
             reader.read(OxygenSaturationRecord::class, range).forEach { record ->
-                addVital(record.time, "Oxygen saturation", record.percentage.value)
+                val source = journalSource(
+                    record.metadata.dataOrigin.packageName,
+                    record.metadata.device?.type,
+                    record.metadata.device?.manufacturer,
+                    record.metadata.device?.model,
+                    record.metadata.recordingMethod,
+                )
+                addVital(record.time, "Oxygen saturation", record.percentage.value, source)
             }
         }
         val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
@@ -308,7 +341,14 @@ internal suspend fun loadHealthJournalWeek(
         val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
         if (hrvPermission in granted) journalReadOrNull(strictReads) {
             reader.read(HeartRateVariabilityRmssdRecord::class, range).forEach { record ->
-                addVital(record.time, "HRV", record.heartRateVariabilityMillis)
+                val source = journalSource(
+                    record.metadata.dataOrigin.packageName,
+                    record.metadata.device?.type,
+                    record.metadata.device?.manufacturer,
+                    record.metadata.device?.model,
+                    record.metadata.recordingMethod,
+                )
+                addVital(record.time, "HRV", record.heartRateVariabilityMillis, source)
             }
         }
         suspend fun <T : androidx.health.connect.client.records.Record> readBody(
@@ -344,10 +384,10 @@ internal suspend fun loadHealthJournalWeek(
     }
     vitalSamples.forEach { (key, values) ->
         val (date, name) = key
-        val summary = summarizeJournalMeasurements(values.map { it.second }) ?: return@forEach
+        val summary = summarizeJournalMeasurements(values.map { it.value }) ?: return@forEach
         val slices = journalTimeSlices(date, zone)
         val sparkline = slices.map { (start, end) ->
-            summarizeJournalMeasurements(values.filter { it.first >= start && it.first < end }.map { it.second })
+            summarizeJournalMeasurements(values.filter { it.instant >= start && it.instant < end }.map { it.value })
                 ?.let { JournalSparklinePoint(it.minimum, it.average, it.maximum) }
         }
         val line = when (name) {
@@ -357,6 +397,19 @@ internal suspend fun loadHealthJournalWeek(
             else -> formatJournalMetricRange(name, summary, "%")
         }
         val widgetTitle = if (name == "HRV") "Heart-rate variability" else name
+        val unit = when (name) {
+            "HRV" -> "ms"
+            "Heart rate" -> "bpm"
+            "Respiratory rate" -> "breaths/min"
+            else -> "%"
+        }
+        values.groupBy { it.source }.forEach sourceGroup@{ (source, sourceSamples) ->
+            val sourceValues = sourceSamples.map { it.value }.filter { it.isFinite() && it > 0.0 }
+            val sourceSummary = summarizeJournalMeasurements(sourceValues) ?: return@sourceGroup
+            vitalMetricsByDate.getOrPut(date) { mutableListOf() }.add(
+                JournalVitalSummary(widgetTitle, unit, source, sourceSummary, sourceValues.size),
+            )
+        }
         add(date, JournalLine(line, HealthCategory.Vitals, widgetTitle, sparkline))
     }
     weatherSamples.filter { it.timeMillis >= rangeStart.toEpochMilli() && it.timeMillis < rangeEnd.toEpochMilli() }
@@ -419,7 +472,14 @@ internal suspend fun loadHealthJournalWeek(
             }
         }
     }
-    return dates.map { date -> JournalDay(
-        date, content.getValue(date), sleepMinutesByDate[date], workoutMetricsByDate[date].orEmpty(), bodyMetricsByDate[date].orEmpty(),
-    ) }
+    return dates.map { date ->
+        JournalDay(
+            date,
+            content.getValue(date),
+            sleepMinutesByDate[date],
+            workoutMetricsByDate[date].orEmpty(),
+            bodyMetricsByDate[date].orEmpty(),
+            vitalMetricsByDate[date].orEmpty(),
+        )
+    }
 }
