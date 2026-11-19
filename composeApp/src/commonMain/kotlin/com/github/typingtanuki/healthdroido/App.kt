@@ -1807,9 +1807,9 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
+                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -2478,7 +2478,8 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Wellness -> listOf(
         "Sleep + app use · 24h", "Screen time today", "Notifications today", "Top apps today", "Screen time this week",
-        "Noisiest apps today", "Noisiest apps this week",
+        "Noisiest apps today", "Noisiest apps this week", "Hydration logged · 7d", "Nutrition logged · 7d", "Caffeine timing + sleep · exploratory",
+        "Mindfulness sessions · 7d",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
 }

@@ -1703,22 +1703,40 @@ class MainActivity : ComponentActivity() {
             if (records == null) {
                 HealthWidget(hydrationTitle, null, "Couldn't read hydration records. Try again later; provider support may vary.", true, hasData = false)
             } else {
-                val totals = records.distinctBy { it.metadata.id }
-                    .filter { it.endTime.atZone(zone).toLocalDate().let { date -> date >= firstDate && date < today } && it.volume.inLiters.isFinite() && it.volume.inLiters > 0.0 }
-                    .groupBy { it.endTime.atZone(zone).toLocalDate() to it.metadata.dataOrigin.packageName }
+                val uniqueRecords = records.distinctBy { it.metadata.id }
+                val loggedRecords = uniqueRecords.filter {
+                    val date = it.endTime.atZone(zone).toLocalDate()
+                    date >= firstDate && date < today && it.volume.inLiters.isFinite() && it.volume.inLiters >= 0.0
+                }
+                val totals = loggedRecords.groupBy { it.endTime.atZone(zone).toLocalDate() to it.metadata.dataOrigin.packageName }
                     .mapValues { (_, sourceRecords) -> sourceRecords.sumOf { it.volume.inLiters } }
                 val dates = totals.keys.map { it.first }.distinct()
-                val items = totals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, liters) ->
-                    WellnessBarItem(key.first.format(DateTimeFormatter.ofPattern("M/d")), "${"%.2f".format(liters)} L logged · ${sourceLabel(key.second)}", 0f)
+                fun binLabel(bin: Int) = "%02d–%02d".format(bin * 6, bin * 6 + 6)
+                val timeTotals = mutableMapOf<Triple<LocalDate, String, Int>, Double>()
+                var excludedIntervals = 0
+                loggedRecords.forEach { record ->
+                    val bin = loggedTimeBin(record.startTime, record.endTime, zone)
+                    if (bin == null) {
+                        excludedIntervals++
+                    } else {
+                        val key = Triple(record.endTime.atZone(zone).toLocalDate(), record.metadata.dataOrigin.packageName, bin)
+                        timeTotals[key] = timeTotals.getOrDefault(key, 0.0) + record.volume.inLiters
+                    }
+                }
+                val dailyItems = totals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second })).map { (key, liters) ->
+                    WellnessBarItem("${key.first.format(DateTimeFormatter.ofPattern("M/d"))} · daily", "${"%.2f".format(liters)} L logged · ${sourceLabel(key.second)}", 0f)
+                }
+                val timeItems = timeTotals.entries.sortedWith(compareBy({ it.key.first }, { it.key.second }, { it.key.third })).map { (key, liters) ->
+                    WellnessBarItem("${key.first.format(DateTimeFormatter.ofPattern("M/d"))} · ${binLabel(key.third)}", "${"%.2f".format(liters)} L logged · ${sourceLabel(key.second)}", 0f)
                 }
                 HealthWidget(
                     hydrationTitle,
                     if (dates.isEmpty()) null else "${dates.size}/7 dates logged",
-                    if (dates.isEmpty()) "No positive hydration amounts returned in the last 7 complete local dates. Missing logs are unknown, not zero."
-                    else "Logged amounts only · ${dates.size}/7 dates · rows stay separate by source; entries may be incomplete.",
+                    if (dates.isEmpty()) "No hydration records with a valid amount in the last 7 complete local dates. Missing logs are unknown, not zero."
+                    else "Logged amounts only · ${dates.size}/7 dates · rows stay separate by source. Time bins require the whole record interval within one 6-hour bin; $excludedIntervals spanning intervals are omitted from timing rows, not daily totals.",
                     true,
                     source = "Health Connect hydration records; sources kept separate",
-                    barItems = items,
+                    barItems = timeItems + dailyItems,
                     hasData = dates.isNotEmpty(),
                 )
             }
@@ -1739,34 +1757,82 @@ class MainActivity : ComponentActivity() {
                 val energyDates = mutableSetOf<LocalDate>()
                 val proteinDates = mutableSetOf<LocalDate>()
                 val caffeineDates = mutableSetOf<LocalDate>()
+                val fiberDates = mutableSetOf<LocalDate>()
+                val sodiumDates = mutableSetOf<LocalDate>()
+                val spanningRecords = mutableSetOf<Pair<String, String>>()
+                fun binLabel(bin: Int) = "%02d–%02d".format(bin * 6, bin * 6 + 6)
                 groups.forEach { (source, sourceRecords) ->
-                    fun totals(value: (NutritionRecord) -> Double) = sumLoggedDailyAmounts(
+                    fun totals(value: (NutritionRecord) -> Double?) = sumLoggedDailyAmounts(
                         firstDate,
                         7,
                         sourceRecords.mapNotNull { record ->
-                            value(record).takeIf { it.isFinite() && it > 0.0 }?.let {
-                                LoggedDailyAmount(record.endTime.atZone(zone).toLocalDate(), it)
-                            }
+                            value(record)?.let { LoggedDailyAmount(record.endTime.atZone(zone).toLocalDate(), it) }
                         },
                     )
-                    val energy = totals { it.energy?.inKilocalories ?: Double.NaN }
-                    val protein = totals { it.protein?.inGrams ?: Double.NaN }
-                    val caffeine = totals { it.caffeine?.inGrams?.times(1000.0) ?: Double.NaN }
+                    fun timeTotals(value: (NutritionRecord) -> Double?): Map<Pair<LocalDate, Int>, Double> {
+                        val values = mutableMapOf<Pair<LocalDate, Int>, Double>()
+                        sourceRecords.forEach records@{ record ->
+                            val date = record.endTime.atZone(zone).toLocalDate()
+                            if (date < firstDate || date >= today) return@records
+                            val amount = value(record)?.takeIf { it.isFinite() && it >= 0.0 } ?: return@records
+                            val bin = loggedTimeBin(record.startTime, record.endTime, zone)
+                            if (bin == null) {
+                                spanningRecords += source to record.metadata.id
+                            } else {
+                                val key = date to bin
+                                values[key] = values.getOrDefault(key, 0.0) + amount
+                            }
+                        }
+                        return values
+                    }
+                    val energy = totals { it.energy?.inKilocalories }
+                    val protein = totals { it.protein?.inGrams }
+                    val caffeine = totals { it.caffeine?.inGrams?.times(1000.0) }
+                    val fiber = totals { it.dietaryFiber?.inGrams }
+                    val sodium = totals { it.sodium?.inGrams?.times(1000.0) }
                     energyDates += energy.keys
                     proteinDates += protein.keys
                     caffeineDates += caffeine.keys
-                    (energy.keys + protein.keys + caffeine.keys).distinct().sorted().forEach { date ->
+                    fiberDates += fiber.keys
+                    sodiumDates += sodium.keys
+                    val dailyKeys = (energy.keys + protein.keys + caffeine.keys + fiber.keys + sodium.keys).distinct().sorted()
+                    dailyKeys.forEach { date ->
                         val amounts = listOfNotNull(
                             energy[date]?.let { "${it.roundToInt()} kcal logged" },
                             protein[date]?.let { "${"%.1f".format(it)} g protein" },
                             caffeine[date]?.let { "${it.roundToInt()} mg caffeine logged" },
+                            fiber[date]?.let { "${"%.1f".format(it)} g fiber" },
+                            sodium[date]?.let { "${it.roundToInt()} mg sodium" },
                         )
                         if (amounts.isNotEmpty()) {
                             loggedDates += date
                             rows += Triple(
                                 date,
                                 source,
-                                WellnessBarItem(date.format(DateTimeFormatter.ofPattern("M/d")), "${amounts.joinToString(" · ")} · ${sourceLabel(source)}", 0f),
+                                WellnessBarItem("${date.format(DateTimeFormatter.ofPattern("M/d"))} · daily", "${amounts.joinToString(" · ")} · ${sourceLabel(source)}", 0f),
+                            )
+                        }
+                    }
+                    val energyTime = timeTotals { it.energy?.inKilocalories }
+                    val proteinTime = timeTotals { it.protein?.inGrams }
+                    val caffeineTime = timeTotals { it.caffeine?.inGrams?.times(1000.0) }
+                    val fiberTime = timeTotals { it.dietaryFiber?.inGrams }
+                    val sodiumTime = timeTotals { it.sodium?.inGrams?.times(1000.0) }
+                    val timeKeys = (energyTime.keys + proteinTime.keys + caffeineTime.keys + fiberTime.keys + sodiumTime.keys)
+                        .distinct().sortedWith(compareBy({ it.first }, { it.second }))
+                    timeKeys.forEach { key ->
+                        val amounts = listOfNotNull(
+                            energyTime[key]?.let { "${it.roundToInt()} kcal" },
+                            proteinTime[key]?.let { "${"%.1f".format(it)} g protein" },
+                            caffeineTime[key]?.let { "${it.roundToInt()} mg caffeine" },
+                            fiberTime[key]?.let { "${"%.1f".format(it)} g fiber" },
+                            sodiumTime[key]?.let { "${it.roundToInt()} mg sodium" },
+                        )
+                        if (amounts.isNotEmpty()) {
+                            rows += Triple(
+                                key.first,
+                                source,
+                                WellnessBarItem("${key.first.format(DateTimeFormatter.ofPattern("M/d"))} · ${binLabel(key.second)}", "${amounts.joinToString(" · ")} · ${sourceLabel(source)}", 0f),
                             )
                         }
                     }
@@ -1774,11 +1840,11 @@ class MainActivity : ComponentActivity() {
                 HealthWidget(
                     nutritionTitle,
                     if (loggedDates.isEmpty()) null else "${loggedDates.size}/7 dates with values",
-                    if (loggedDates.isEmpty()) "No positive energy, protein, or caffeine amounts returned in the last 7 complete local dates. Missing logs are unknown, not zero."
-                    else "Logged-value coverage · energy ${energyDates.size}/7 dates · protein ${proteinDates.size}/7 · caffeine ${caffeineDates.size}/7. Food logs may be incomplete; source rows stay separate and are not intake targets.",
+                    if (loggedDates.isEmpty()) "No valid energy, protein, caffeine, fiber, or sodium values returned in the last 7 complete local dates. Missing fields are unknown, not zero."
+                    else "Logged-value days · energy ${energyDates.size}/7 · protein ${proteinDates.size}/7 · caffeine ${caffeineDates.size}/7 · fiber ${fiberDates.size}/7 · sodium ${sodiumDates.size}/7. Explicit zero values remain visible; source rows stay separate and are not intake targets. ${spanningRecords.size} records crossing a 6-hour/local-day boundary are excluded from time bins but retained in daily totals.",
                     true,
                     source = "Health Connect nutrition records; sources kept separate",
-                    barItems = rows.sortedWith(compareBy({ it.first }, { it.second })).map { it.third },
+                    barItems = rows.sortedWith(compareBy({ it.first }, { it.second }, { it.third.label })).map { it.third },
                     hasData = loggedDates.isNotEmpty(),
                 )
             }
@@ -1816,7 +1882,75 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        return listOf(hydration, nutrition, mindfulness)
+        val caffeineSleep = caffeineSleepTimingWidget(granted, zone)
+        return listOf(hydration, nutrition, caffeineSleep, mindfulness)
+    }
+
+    private suspend fun caffeineSleepTimingWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Caffeine timing + sleep · exploratory"
+        val nutritionPermission = HealthPermission.getReadPermission(NutritionRecord::class)
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+        if (nutritionPermission !in granted) {
+            return HealthWidget(title, null, "Optional Nutrition access is required. Enable it in Settings → Permissions.", false)
+        }
+        if (sleepPermission !in granted) {
+            return HealthWidget(title, null, "Health Connect sleep access is required for this descriptive comparison.", false)
+        }
+        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val today = LocalDate.now(zone)
+        val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        val days = if (historyPermission in granted) 30 else 29
+        val firstDate = today.minusDays(days.toLong())
+        val range = TimeRangeFilter.between(
+            firstDate.atStartOfDay(zone).toInstant().minus(Duration.ofHours(8)),
+            today.atStartOfDay(zone).toInstant(),
+        )
+        val nutritionRecords = readOptionalHealthRecords(client, NutritionRecord::class, range, "caffeine timing")
+        if (nutritionRecords == null) {
+            return HealthWidget(title, null, "Couldn't read nutrition records. Try again later; provider history support may vary.", true, hasData = false)
+        }
+        val sleepRecords = readOptionalHealthRecords(client, SleepSessionRecord::class, range, "caffeine timing sleep")
+        if (sleepRecords == null) {
+            return HealthWidget(title, null, "Couldn't read sleep records. Try again later; provider history support may vary.", true, hasData = false)
+        }
+        val caffeine = nutritionRecords.distinctBy { it.metadata.id }.mapNotNull { record ->
+            val milligrams = record.caffeine?.inGrams?.times(1000.0) ?: return@mapNotNull null
+            LoggedCaffeineInterval(
+                record.metadata.dataOrigin.packageName,
+                record.startTime,
+                record.endTime,
+                milligrams,
+            )
+        }
+        val sleep = sleepRecords.distinctBy { it.metadata.id }.map {
+            LoggedSleepInterval(it.metadata.dataOrigin.packageName, it.startTime, it.endTime)
+        }
+        val comparisons = compareLoggedCaffeineTimingWithSleep(caffeine, sleep, firstDate, days, zone)
+        val rows = comparisons.flatMap { comparison ->
+            val sourcePair = "${sourceLabel(comparison.caffeineSource)} → ${sourceLabel(comparison.sleepSource)}"
+            listOf(
+                WellnessBarItem(
+                    "Last caffeine log 4–8h before sleep",
+                    "${comparison.earlierNights} nights · ${formatDurationMinutes(comparison.earlierMeanSleepMinutes.roundToInt().toLong())} mean recorded sleep · $sourcePair",
+                    0f,
+                ),
+                WellnessBarItem(
+                    "Last caffeine log <4h before sleep",
+                    "${comparison.laterNights} nights · ${formatDurationMinutes(comparison.laterMeanSleepMinutes.roundToInt().toLong())} mean recorded sleep · $sourcePair",
+                    0f,
+                ),
+            )
+        }
+        return HealthWidget(
+            title,
+            if (rows.isEmpty()) "Not enough paired logs" else "${comparisons.size} source-pair comparisons",
+            if (rows.isEmpty()) "Up to $days complete local sleep-start dates; uses the longest recorded 2–16h session per source/date as a main-sleep heuristic; need at least 5 nights in both timing groups for one nutrition/sleep source pair. Nights with no caffeine log are excluded, not assumed caffeine-free."
+            else "Last $days complete local sleep-start dates · longest 2–16h session per source/date is used as a main-sleep heuristic · each source pair stays separate · timing uses whole caffeine-record intervals within one 4-hour half of the 8-hour window before sleep start · ambiguous boundary records are not categorized; no-log nights are excluded, not treated as caffeine-free. Descriptive association only; food logs may be incomplete, and session duration is not sleep quality.",
+            true,
+            source = "Health Connect nutrition and sleep records; sources kept separate",
+            barItems = rows,
+            hasData = rows.isNotEmpty(),
+        )
     }
 
     private suspend fun screenTimeSleepComparisonWidget(
