@@ -85,18 +85,11 @@ class HealthCalculationsTest {
     }
 
     @Test
-    fun reviewCriteriaRequireSubstantialWellCoveredPersonalChanges() {
+    fun sleepReviewCriteriaRequireSubstantialWellCoveredChanges() {
         assertEquals(true, sleepNeedsReview(SleepWindowMean(5.5, 6), SleepWindowMean(7.5, 7)))
         assertEquals(false, sleepNeedsReview(SleepWindowMean(6.0, 7), SleepWindowMean(7.5, 7)))
         assertEquals(false, sleepNeedsReview(SleepWindowMean(5.0, 4), SleepWindowMean(8.0, 7)))
         assertEquals(false, sleepNeedsReview(null, SleepWindowMean(8.0, 7)))
-
-        assertEquals(true, hrvNeedsReview(40.0, 100.0, 14, 3))
-        assertEquals(true, hrvNeedsReview(150.0, 100.0, 30, 3))
-        assertEquals(false, hrvNeedsReview(75.0, 100.0, 30, 3))
-        assertEquals(false, hrvNeedsReview(40.0, 100.0, 13, 3))
-        assertEquals(false, hrvNeedsReview(40.0, 100.0, 30, 2))
-        assertEquals(false, hrvNeedsReview(null, 100.0, 30, 3))
     }
 
     @Test

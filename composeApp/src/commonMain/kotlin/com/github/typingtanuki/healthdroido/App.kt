@@ -145,7 +145,8 @@ fun collectReviewWidgets(
     widgets: Map<HealthCategory, List<HealthWidget>>,
     hiddenWidgetIds: Set<String>,
     dataReady: Boolean,
-): List<ReviewWidget> = if (!dataReady) emptyList() else widgets.flatMap { (category, entries) ->
+    optedIn: Boolean = false,
+): List<ReviewWidget> = if (!dataReady || !optedIn) emptyList() else widgets.flatMap { (category, entries) ->
     entries.mapNotNull { widget ->
         val reason = widget.reviewNote?.takeIf { it.isNotBlank() }
         if (widget.hasPermission && widget.hasData && widgetVisibilityKey(category, widget) !in hiddenWidgetIds && reason != null) {
@@ -312,10 +313,12 @@ fun availableSettingsPages(
     tracking: Boolean,
     historyAccessAvailable: Boolean,
     historyAccessGranted: Boolean,
+    healthInsights: Boolean = false,
 ): List<String> = buildList {
     if (permissions || historyAccessAvailable || historyAccessGranted) add("Permissions")
     if (targets) add("Targets")
     if (widgets) add("Widgets")
+    if (healthInsights) add("Health insights")
     if (tracking) add("Tracking")
     add("Navigation")
 }
@@ -421,6 +424,9 @@ fun App(
     onNightOverviewOpened: () -> Unit = {},
     stepTargetSettingsAvailable: Boolean = false,
     widgetVisibilitySettingsAvailable: Boolean = false,
+    healthInsightsSettingsAvailable: Boolean = false,
+    healthInsightsEnabled: Boolean = false,
+    onHealthInsightsEnabledChanged: (Boolean) -> Unit = {},
     permissionSettingsAvailable: Boolean = false,
     trackingSettingsAvailable: Boolean = false,
     locationPermissionGranted: Boolean = false,
@@ -475,7 +481,7 @@ fun App(
                 }
             }
             val tabCategories = HealthCategory.entries.filter { wellnessAvailable || it != HealthCategory.Wellness }
-            val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null)
+            val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null, healthInsightsEnabled)
             val reviewTabVisible = reviewWidgets.isNotEmpty()
             val reviewOffset = if (reviewTabVisible) 1 else 0
             val overviewTabCount = if (dailyOverviewsAvailable) 2 else 0
@@ -553,6 +559,7 @@ fun App(
                 tracking = trackingSettingsAvailable,
                 historyAccessAvailable = historyAccessAvailable,
                 historyAccessGranted = historyAccessGranted,
+                healthInsights = healthInsightsSettingsAvailable,
             )
             val settingsPage = rememberSaveable(settingsPages) { mutableStateOf(settingsPages.firstOrNull().orEmpty()) }
             val activeSettingsPage = settingsPage.value.takeIf { it in settingsPages } ?: settingsPages.firstOrNull().orEmpty()
@@ -687,11 +694,18 @@ fun App(
                                         Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
                                             Text(finding.widget.value ?: "No data", color = Gold, style = MaterialTheme.typography.headlineSmall)
                                         }
+                                        Text(finding.reason, color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                                         Row {
                                             WhiteTextButton(onClick = {
                                                 selectedTab.intValue = tabCategories.indexOf(finding.category) + categoryOffset
                                             }) { Text("Open ${finding.category.title}") }
                                             WhiteTextButton(onClick = { expandedWidgetId.value = widgetId }) { Text("Details") }
+                                        }
+                                        if (finding.widget.title == "Overnight vital trends") {
+                                            WhiteTextButton(onClick = {
+                                                selectedTab.intValue = journalTab
+                                                onJournalTabOpened()
+                                            }) { Text("Journal check-in") }
                                         }
                                     }
                                 }
@@ -1308,6 +1322,27 @@ fun App(
                             }
                         }
                         when (activeSettingsPage) {
+                            "Health insights" -> if (healthInsightsSettingsAvailable) {
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
+                                    Text("Optional personal-pattern review preview", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "Off by default. When enabled, the For review page may show repeated recorded-sleep or overnight-vital patterns. Vital patterns require a stable source identity (including any recorded device, method and site metadata) on measured dates in the latest three night slots, at least 14 comparable prior nights, and repeated values outside that signal's own historical range. Missing nights are never filled from older observations, and a latest recorded sleep night older than yesterday suppresses overnight findings.",
+                                        color = SecondaryText,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                    SettingsSwitchRow(
+                                        "Enable in-app For review findings",
+                                        healthInsightsEnabled,
+                                        onCheckedChange = onHealthInsightsEnabledChanged,
+                                    )
+                                    Text(
+                                        "No notifications, health score, diagnosis, illness or stress prediction, or treatment advice. The personal range uses a 1.5×IQR exploratory fence and has not been clinically validated. Review frequency has not been evaluated with real exporter data; this remains an opt-in preview. Readings can vary with device fit, exercise, sleep, travel, alcohol, medication and illness; co-moving signals are not independent confirmation. You can turn this off here at any time.",
+                                        color = SecondaryText,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
                             "Navigation" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
                                 Text("Footer pages", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
                                 Text("Choose pages and their order. All pages remain available in More.", color = SecondaryText)

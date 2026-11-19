@@ -23,12 +23,13 @@ class WellnessReviewTest {
 
         assertEquals(
             listOf(ReviewWidget(HealthCategory.Sleep, sleepFinding, "Review sleep change")),
-            collectReviewWidgets(widgets, emptySet(), dataReady = true),
+            collectReviewWidgets(widgets, emptySet(), dataReady = true, optedIn = true),
         )
         assertEquals(
             emptyList(),
-            collectReviewWidgets(widgets, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleepFinding)), dataReady = true),
+            collectReviewWidgets(widgets, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleepFinding)), dataReady = true, optedIn = true),
         )
-        assertEquals(emptyList(), collectReviewWidgets(widgets, emptySet(), dataReady = false))
+        assertEquals(emptyList(), collectReviewWidgets(widgets, emptySet(), dataReady = false, optedIn = true))
+        assertEquals(emptyList(), collectReviewWidgets(widgets, emptySet(), dataReady = true))
     }
 }

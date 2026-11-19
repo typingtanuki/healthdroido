@@ -20,4 +20,12 @@ class SettingsPagesTest {
         assertEquals(listOf("Permissions", "Navigation"), availableSettingsPages(false, false, false, false, true, false))
         assertEquals(listOf("Navigation"), availableSettingsPages(false, false, false, false, false, false))
     }
+
+    @Test
+    fun exposesOptionalHealthReviewSettingsOnlyWhenAvailable() {
+        assertEquals(
+            listOf("Health insights", "Navigation"),
+            availableSettingsPages(false, false, false, false, false, false, healthInsights = true),
+        )
+    }
 }

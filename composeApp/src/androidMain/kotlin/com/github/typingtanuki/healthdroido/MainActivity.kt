@@ -215,6 +215,7 @@ class MainActivity : ComponentActivity() {
     private var pendingWeatherStart = false
     private var stepTarget: Long? = null
     private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
+    private var healthInsightsEnabled by mutableStateOf(false)
     private var metricsLoading = false
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
@@ -454,6 +455,7 @@ class MainActivity : ComponentActivity() {
         stepTarget = settings.getLong("daily_steps_target", 0L).takeIf { validateStepTarget(it) == null }
         stepTargetNotificationsEnabled = settings.getBoolean(StepTargetNotificationWorker.KEY_ENABLED, false)
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
+        healthInsightsEnabled = settings.getBoolean("health_insights_enabled", false)
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
@@ -789,6 +791,14 @@ class MainActivity : ComponentActivity() {
                 onRequestNutritionPermission = { permissionRequest.launch(setOf(nutritionReadPermission)) },
                 onRequestMindfulnessPermission = { permissionRequest.launch(setOf(mindfulnessReadPermission)) },
                 stepTargetSettingsAvailable = true,
+                healthInsightsSettingsAvailable = true,
+                healthInsightsEnabled = healthInsightsEnabled,
+                onHealthInsightsEnabledChanged = { enabled ->
+                    healthInsightsEnabled = enabled
+                    getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                        .putBoolean("health_insights_enabled", enabled)
+                        .apply()
+                },
                 widgetVisibilitySettingsAvailable = true,
                 permissionSettingsAvailable = true,
                 trackingSettingsAvailable = true,
@@ -2289,12 +2299,6 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect",
             hasData = result.current != null || currentReadings > 0,
-            reviewNote = comparison?.takeIf {
-                title == "HRV baseline" && hrvNeedsReview(it.current, it.median, result.baselineDays, currentReadings)
-            }?.let {
-                val deviation = if (it.current < it.median) "at least 50% below" else "at least 50% above"
-                "Today's daily mean is $deviation the previous 30-day median (${"%.1f".format(it.median)} ms; ${result.baselineDays}/30 measured days, $currentReadings readings today). Informational only."
-            },
             atAGlanceText = result.current?.let {
                 "Today ${"%.1f".format(it)} $unit · ${result.baselineDays}/30 matching-source baseline days"
             } ?: "No single-source reading today · ${result.baselineDays}/30 baseline days",
@@ -2949,16 +2953,42 @@ class MainActivity : ComponentActivity() {
             overnightVitalRow("RMSSD", "ms", hrvPermission, hrvNights, currentNight, now, zone),
             overnightVitalRow("Breathing", "br/min", respiratoryPermission, respiratoryNights, currentNight, now, zone),
         )
+        val reviewChanges = if (overnightReviewWindowIsRecent(currentNight, now.atZone(zone).toLocalDate())) {
+            sustainedOvernightVitalChanges(
+                listOf(
+                    OvernightVitalReviewMetric("Sleeping HR", "bpm", heartRateNights),
+                    OvernightVitalReviewMetric("RMSSD", "ms", hrvNights),
+                    OvernightVitalReviewMetric("Respiratory rate", "breaths/min", respiratoryNights),
+                ),
+                currentNight,
+            )
+        } else {
+            emptyList()
+        }
+        val reviewNote = overnightVitalReviewNote(reviewChanges)
         val dataAvailable = metrics.any { it.detail != "Permission needed" }
         return HealthWidget(
             title = title,
             value = "Latest completed sleep: ${currentNight.format(DateTimeFormatter.ofPattern("M/d"))}",
-            supportingText = "Each nightly value is the mean of valid sensor samples strictly inside the recorded sleep intervals. The comparison is against the median of up to 30 prior sleep-night means from the same data source, device, recording method and measurement site; at least 7 comparable nights are required. Gaps are not filled. Multiple sources on one night suppress that comparison. Daily resting heart rate remains separate in the Resting heart rate card; it is not inferred from sleep HR. SpO₂ and body temperature remain descriptive history only, without thresholds or cross-vital substitution.",
+            supportingText = "Each nightly value is the mean of valid sensor samples strictly inside the recorded sleep intervals. The comparison is against the median of up to 30 prior sleep-night means from the same data source, device, recording method and measurement site; at least 7 comparable nights are required. The optional For review pattern uses 14 or more prior nights and a per-person 1.5×IQR fence; it is an exploratory data-quality gate, not a medical cutoff. Gaps are not filled. Multiple sources on one night suppress that comparison. Daily resting heart rate remains separate in the Resting heart rate card; it is not inferred from sleep HR. SpO₂ and body temperature remain descriptive history only, without thresholds or cross-vital substitution.",
             hasPermission = true,
             source = "Health Connect sleep intervals matched to heart-rate, RMSSD and respiratory-rate samples",
             barItems = metrics,
+            reviewNote = reviewNote,
             hasData = dataAvailable,
         )
+    }
+    private fun overnightVitalReviewNote(changes: List<SustainedOvernightVitalChange>): String? {
+        if (changes.isEmpty()) return null
+        val dateFormat = DateTimeFormatter.ofPattern("M/d")
+        val evidence = changes.joinToString("; ") { change ->
+            val direction = if (change.direction == OvernightVitalChangeDirection.Higher) "higher" else "lower"
+            val nights = change.evidence.joinToString { night ->
+                "${night.night.format(dateFormat)}: ${"%.1f".format(night.value)} vs ${"%.1f".format(night.baselineMedian)} ${change.unit} median, ${night.baselineNights}/30 prior nights"
+            }
+            "${change.metric} $direction than its prior personal range on ${change.evidence.size}/3 nights [$nights]"
+        }
+        return "Repeated variation in recorded sleep-time readings: $evidence. This exploratory pattern is not a sickness or stress prediction and cannot identify a cause. Device fit/sync, recent hard exercise, sleep, travel, alcohol, medication changes and illness can all affect readings; co-moving signals are not independent confirmation. Check the source and how you feel, or add an optional Journal check-in. If you feel unwell or concerned, seek qualified advice; normal or missing readings are not an all-clear."
     }
 
     private fun overnightVitalRow(

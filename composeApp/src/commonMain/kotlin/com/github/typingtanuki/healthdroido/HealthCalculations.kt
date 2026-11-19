@@ -138,11 +138,6 @@ fun sleepNeedsReview(recent: SleepWindowMean?, previous: SleepWindowMean?): Bool
     recent != null && previous != null && recent.recordedNights >= 5 && previous.recordedNights >= 5 &&
         recent.averageHours <= previous.averageHours - 2.0
 
-fun hrvNeedsReview(currentMean: Double?, baselineMedian: Double?, baselineDays: Int, currentReadings: Int): Boolean =
-    currentMean != null && baselineMedian != null && currentMean.isFinite() && baselineMedian.isFinite() &&
-        currentMean > 0.0 && baselineMedian > 0.0 && baselineDays >= 14 && currentReadings >= 3 &&
-        (currentMean <= baselineMedian * 0.5 || currentMean >= baselineMedian * 1.5)
-
 data class SleepBaselineResult(
     val recent: SleepWindowMean?,
     val previous: SleepWindowMean?,
