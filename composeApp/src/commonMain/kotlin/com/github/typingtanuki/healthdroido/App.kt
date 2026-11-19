@@ -1720,9 +1720,9 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
+                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -1777,12 +1777,12 @@ fun App(
                                                             widget.scaleHistoryToDataRange,
                                                             showBinAverageMarkers = widget.title == "Heart-rate variability",
                                                         )
-                                                    } else if (widget.title == "Personal trends") {
+                                                    } else if (widget.title == "Personal trends" || widget.title == "Overnight vital trends") {
                                                         Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                             widget.barItems.forEach { item ->
                                                                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                                                     Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
-                                                                    Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                    Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = if (widget.title == "Overnight vital trends") 2 else 1, overflow = TextOverflow.Ellipsis)
                                                                 }
                                                             }
                                                         }

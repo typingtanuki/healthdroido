@@ -34,6 +34,7 @@ import androidx.health.connect.client.records.BloodGlucoseRecord
 import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.BodyTemperatureMeasurementLocation
 import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
             ),
             HealthCategory.Sleep to setOf(HealthPermission.getReadPermission(SleepSessionRecord::class)),
             HealthCategory.Vitals to setOf(
+                HealthPermission.getReadPermission(SleepSessionRecord::class),
                 HealthPermission.getReadPermission(HeartRateRecord::class),
                 HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
                 HealthPermission.getReadPermission(RestingHeartRateRecord::class),
@@ -1150,7 +1152,15 @@ class MainActivity : ComponentActivity() {
             OxygenSaturationRecord::class,
             { it.time },
             history = { dailyOxygenHistory() },
-            historyLabel = "Daily min–max saturation",
+            measurementHistory = {
+                vitalHistory(
+                    OxygenSaturationRecord::class,
+                    { it.time },
+                    { "${"%.0f".format(it.percentage.value)}%" },
+                    zone,
+                )
+            },
+            historyLabel = "Daily min–max saturation · descriptive only",
             historySourcesAvailable = true,
             meter = { oxygenSaturationMeter(it.percentage.value) },
         ) { "${"%.0f".format(it.percentage.value)}%" }
@@ -1227,6 +1237,7 @@ class MainActivity : ComponentActivity() {
                     conversionNote = "milliseconds; rounded to a whole number",
                 ) { "${"%.0f".format(it.heartRateVariabilityMillis)} ms" },
                 lastNightHrvWidget(granted, zone),
+                overnightVitalTrendsWidget(granted, zone),
                 widget("Resting heart rate", HealthPermission.getReadPermission(RestingHeartRateRecord::class), RestingHeartRateRecord::class, { it.time }) {
                     "${it.beatsPerMinute} bpm"
                 },
@@ -1298,9 +1309,25 @@ class MainActivity : ComponentActivity() {
                 widget("Respiratory rate", HealthPermission.getReadPermission(RespiratoryRateRecord::class), RespiratoryRateRecord::class, { it.time }, history = { hourlyRespiratoryHistory() }, historyLabel = "Hourly min–max breaths/min", historySourcesAvailable = true) {
                     "${"%.1f".format(it.rate)} breaths/min"
                 },
-                widget("Body temperature", HealthPermission.getReadPermission(BodyTemperatureRecord::class), BodyTemperatureRecord::class, { it.time }, conversionNote = "converted to °C; rounded to one decimal") {
-                    "${"%.1f".format(it.temperature.inCelsius)} °C"
-                },
+                widget(
+                    "Body temperature",
+                    HealthPermission.getReadPermission(BodyTemperatureRecord::class),
+                    BodyTemperatureRecord::class,
+                    { it.time },
+                    noRecordRange = "the selected $historyDays-day range",
+                    measurementHistory = {
+                        vitalHistory(
+                            BodyTemperatureRecord::class,
+                            { it.time },
+                            {
+                                val location = bodyTemperatureLocation(it.measurementLocation)
+                                "${"%.1f".format(it.temperature.inCelsius)} °C · ${location ?: "measurement location not recorded"}"
+                            },
+                            zone,
+                        )
+                    },
+                    conversionNote = "converted to °C; rounded to one decimal",
+                ) { "${"%.1f".format(it.temperature.inCelsius)} °C" },
             ),
             HealthCategory.Body to listOf(
                 widget("Weight", HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
@@ -2803,6 +2830,192 @@ class MainActivity : ComponentActivity() {
             hasData = summary.currentMeanMillis != null,
         )
     }
+    private suspend fun overnightVitalTrendsWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
+        val title = "Overnight vital trends"
+        val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class) in granted
+        if (!sleepPermission) {
+            return HealthWidget(
+                title,
+                null,
+                "Requires Health Connect Sleep read access to restrict vital samples to recorded sleep intervals.",
+                false,
+                source = "Health Connect sleep sessions and overnight vital samples",
+                hasData = false,
+            )
+        }
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            source = "Health Connect",
+            hasData = false,
+        )
+        val now = Instant.now()
+        val today = now.atZone(zone).toLocalDate()
+        val firstNight = today.minusDays(if (historyAccessGranted) 31 else 30)
+        val range = TimeRangeFilter.between(firstNight.atStartOfDay(zone).toInstant(), now)
+        val returnedSleepIntervals = readAllRecords(client, SleepSessionRecord::class, range)
+            .asSequence()
+            .filter {
+                it.endTime.isAfter(it.startTime) &&
+                    !it.endTime.isAfter(now) &&
+                    isOvernightSleepStart(it.startTime.atZone(zone).toLocalTime())
+            }
+            .map {
+                val start = it.startTime.atZone(zone)
+                OvernightVitalSleepInterval(
+                    night = journalBucketDate(start.toLocalDate(), start.toLocalTime()),
+                    start = it.startTime,
+                    end = it.endTime,
+                )
+            }
+            .filter { !it.night.isBefore(firstNight) }
+            .distinctBy { Triple(it.night, it.start, it.end) }
+            .toList()
+        val currentNight = returnedSleepIntervals.maxOfOrNull { it.night }
+        if (currentNight == null) {
+            return HealthWidget(
+                title,
+                null,
+                "No completed overnight sleep interval was returned in the recent 30-night window. Nightly trends require measured sleep intervals; missing nights are not inferred.",
+                true,
+                source = "Health Connect sleep sessions",
+                hasData = false,
+            )
+        }
+        val firstComparableNight = currentNight.minusDays(30)
+        val sleepIntervals = returnedSleepIntervals.filter { !it.night.isBefore(firstComparableNight) }
+
+        val heartRatePermission = HealthPermission.getReadPermission(HeartRateRecord::class) in granted
+        val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) in granted
+        val respiratoryPermission = HealthPermission.getReadPermission(RespiratoryRateRecord::class) in granted
+        val heartRateObservations = if (heartRatePermission) {
+            readAllRecords(client, HeartRateRecord::class, range).flatMap { record ->
+                val source = HealthMeasurementSource(
+                    packageName = record.metadata.dataOrigin.packageName,
+                    deviceType = record.metadata.device?.type,
+                    deviceManufacturer = record.metadata.device?.manufacturer,
+                    deviceModel = record.metadata.device?.model,
+                    recordingMethod = record.metadata.recordingMethod,
+                )
+                record.samples.map { sample ->
+                    HealthInsightObservation(
+                        measuredAt = sample.time,
+                        value = sample.beatsPerMinute.toDouble(),
+                        source = source,
+                        recordModifiedAt = record.metadata.lastModifiedTime,
+                    )
+                }
+            }
+        } else emptyList()
+        val hrvObservations = if (hrvPermission) {
+            readAllRecords(client, HeartRateVariabilityRmssdRecord::class, range).map { record ->
+                HealthInsightObservation(
+                    measuredAt = record.time,
+                    value = record.heartRateVariabilityMillis,
+                    source = HealthMeasurementSource(
+                        packageName = record.metadata.dataOrigin.packageName,
+                        deviceType = record.metadata.device?.type,
+                        deviceManufacturer = record.metadata.device?.manufacturer,
+                        deviceModel = record.metadata.device?.model,
+                        recordingMethod = record.metadata.recordingMethod,
+                    ),
+                    recordModifiedAt = record.metadata.lastModifiedTime,
+                )
+            }
+        } else emptyList()
+        val respiratoryObservations = if (respiratoryPermission) {
+            readAllRecords(client, RespiratoryRateRecord::class, range).map { record ->
+                HealthInsightObservation(
+                    measuredAt = record.time,
+                    value = record.rate,
+                    source = HealthMeasurementSource(
+                        packageName = record.metadata.dataOrigin.packageName,
+                        deviceType = record.metadata.device?.type,
+                        deviceManufacturer = record.metadata.device?.manufacturer,
+                        deviceModel = record.metadata.device?.model,
+                        recordingMethod = record.metadata.recordingMethod,
+                    ),
+                    recordModifiedAt = record.metadata.lastModifiedTime,
+                )
+            }
+        } else emptyList()
+        val heartRateNights = overnightVitalNightMeans(sleepIntervals, heartRateObservations)
+        val hrvNights = overnightVitalNightMeans(sleepIntervals, hrvObservations)
+        val respiratoryNights = overnightVitalNightMeans(sleepIntervals, respiratoryObservations)
+        val metrics = listOf(
+            overnightVitalRow("Sleep HR", "bpm", heartRatePermission, heartRateNights, currentNight, now, zone),
+            overnightVitalRow("RMSSD", "ms", hrvPermission, hrvNights, currentNight, now, zone),
+            overnightVitalRow("Breathing", "br/min", respiratoryPermission, respiratoryNights, currentNight, now, zone),
+        )
+        val dataAvailable = metrics.any { it.detail != "Permission needed" }
+        return HealthWidget(
+            title = title,
+            value = "Latest completed sleep: ${currentNight.format(DateTimeFormatter.ofPattern("M/d"))}",
+            supportingText = "Each nightly value is the mean of valid sensor samples strictly inside the recorded sleep intervals. The comparison is against the median of up to 30 prior sleep-night means from the same data source, device, recording method and measurement site; at least 7 comparable nights are required. Gaps are not filled. Multiple sources on one night suppress that comparison. Daily resting heart rate remains separate in the Resting heart rate card; it is not inferred from sleep HR. SpO₂ and body temperature remain descriptive history only, without thresholds or cross-vital substitution.",
+            hasPermission = true,
+            source = "Health Connect sleep intervals matched to heart-rate, RMSSD and respiratory-rate samples",
+            barItems = metrics,
+            hasData = dataAvailable,
+        )
+    }
+
+    private fun overnightVitalRow(
+        label: String,
+        unit: String,
+        hasPermission: Boolean,
+        nights: List<OvernightVitalNightMean>,
+        currentNight: LocalDate,
+        now: Instant,
+        zone: ZoneId,
+    ): WellnessBarItem {
+        if (!hasPermission) return WellnessBarItem(label, "Permission needed", 0f)
+        val observations = nights.map { it.asInsightObservation() }
+        val coverage = healthInsightCoverage(
+            available = true,
+            hasPermission = true,
+            observations = observations,
+            now = now,
+            maxAge = Duration.ofHours(48),
+            zone = zone,
+        )
+        val baseline = compareHealthInsightBaseline(observations, currentNight, 30, 7, zone)
+        val freshness = coverage.lastMeasuredAt?.atZone(zone)?.format(DateTimeFormatter.ofPattern("M/d HH:mm"))
+            ?.let { timestamp ->
+                if (coverage.availability == HealthInsightAvailability.Stale) "stale · last $timestamp"
+                else "last $timestamp"
+            } ?: "no samples"
+        val coverageSummary = "${coverage.measuredDates}/31 night dates · ${(31 - coverage.measuredDates).coerceAtLeast(0)} gaps"
+        val currentSampleCount = nights.filter { it.night == currentNight }.sumOf { it.sampleCount }
+        val detail = when {
+            baseline.availability == HealthInsightAvailability.MixedSources ->
+                "Multiple sources · comparison withheld · $coverageSummary · $freshness"
+            baseline.current == null ->
+                "No sample in latest sleep · $coverageSummary · $freshness"
+            baseline.baselineMedian == null ->
+                "${"%.1f".format(baseline.current)} $unit · n=$currentSampleCount · ${baseline.baselineDays}/30 comparable baseline nights; need 7 · $coverageSummary · $freshness"
+            else ->
+                "${"%.1f".format(baseline.current)} vs ${"%.1f".format(baseline.baselineMedian)} $unit median · n=$currentSampleCount · ${baseline.baselineDays}/30 comparable baseline nights · $coverageSummary · $freshness"
+        }
+        return WellnessBarItem(label, detail, 0f)
+    }
+
+    private fun bodyTemperatureLocation(location: Int): String? = when (location) {
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_UNKNOWN -> null
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_ARMPIT -> "armpit"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_FINGER -> "finger"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_FOREHEAD -> "forehead"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_MOUTH -> "mouth"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_RECTUM -> "rectum"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_TEMPORAL_ARTERY -> "temporal artery"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_TOE -> "toe"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_EAR -> "ear"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_WRIST -> "wrist"
+        BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_VAGINA -> "vagina"
+        else -> "location code $location"
+    }
+
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
@@ -2818,20 +3031,47 @@ class MainActivity : ComponentActivity() {
         return (0 until days).map { offset ->
             val day = firstDay.plusDays(offset.toLong())
             val dayRecords = records[day].orEmpty()
+            val label = day.format(DateTimeFormatter.ofPattern("M/d"))
+            val provenance = dayRecords.map(::healthRecordSourceLabel).distinct()
             val measurements = dayRecords.map { it.percentage.value.toFloat() }
-            if (measurements.isEmpty()) {
-                HistoryBar(0f, 0f, false, label = day.format(DateTimeFormatter.ofPattern("M/d")))
-            } else {
-                HistoryBar(
+            when {
+                measurements.isEmpty() -> HistoryBar(0f, 0f, false, label = label)
+                provenance.size > 1 -> HistoryBar(
+                    0f,
+                    0f,
+                    false,
+                    label = label,
+                    sourceSummary = "Mixed source, device or method; inspect individual readings",
+                )
+                else -> HistoryBar(
                     measurements.min(),
                     measurements.max(),
                     average = measurements.average().toFloat(),
-                    label = day.format(DateTimeFormatter.ofPattern("M/d")),
-                    sourceSummary = summarizeHistorySources(dayRecords.map { sourceLabelOrNull(it.metadata.dataOrigin.packageName) }),
+                    label = label,
+                    sourceSummary = provenance.singleOrNull(),
                 )
             }
         }
     }
+
+    private fun healthRecordSourceLabel(record: Record): String = buildList {
+        add(sourceLabel(record.metadata.dataOrigin.packageName))
+        record.metadata.device?.let { device ->
+            listOfNotNull(device.manufacturer, device.model)
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(" ")
+                ?.let(::add)
+            add("device type ${device.type}")
+        }
+        add(
+            when (record.metadata.recordingMethod) {
+                androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> "actively recorded"
+                androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED -> "automatically recorded"
+                androidx.health.connect.client.records.metadata.Metadata.RECORDING_METHOD_MANUAL_ENTRY -> "manual entry"
+                else -> "recording method unknown"
+            },
+        )
+    }.joinToString(" · ")
 
     private suspend fun hourlyRespiratoryHistory(): List<HistoryBar> {
         val client = healthClient ?: return emptyList()
@@ -3014,7 +3254,7 @@ class MainActivity : ComponentActivity() {
             VitalMeasurement(
                 measuredAt = timestamp(record),
                 value = value(record),
-                source = sourceLabel(record.metadata.dataOrigin.packageName),
+                source = healthRecordSourceLabel(record),
             )
         }
         return vitalMeasurementHistory(measurements, today, days, zone)

@@ -211,3 +211,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 - Published a [health metrics and wellness insights investigation](investigations/health-metrics-and-insights.md) with recommendations for safer, source-aware health insights.
 - Personal HRV and resting-heart-rate comparisons now avoid averaging across known different source apps, devices, or recording methods.
+- Added source-matched overnight HR, RMSSD and respiratory-rate trends with recorded-sleep matching, equal five-minute bins, prior-night medians, coverage and freshness details; daily resting HR remains separate.
+- Kept SpO₂ and body-temperature history descriptive, added individual temperature history with known site/device/method, and suppresses mixed-provenance SpO₂ chart days rather than combining them.

@@ -20,7 +20,19 @@ data class HealthInsightObservation(
     val value: Double,
     val source: HealthMeasurementSource,
     val recordModifiedAt: Instant? = null,
+    /** Optional domain bucket for observations whose measured timestamp crosses a bucket boundary. */
+    val calendarDate: LocalDate? = null,
 )
+
+private data class HealthInsightObservationKey(
+    val calendarDate: LocalDate?,
+    val measuredAt: Instant,
+    val value: Double,
+    val source: HealthMeasurementSource,
+)
+
+private fun HealthInsightObservation.key() =
+    HealthInsightObservationKey(calendarDate, measuredAt, value, source)
 
 enum class HealthInsightAvailability {
     Unavailable,
@@ -62,11 +74,11 @@ fun healthInsightCoverage(
     require(!maxAge.isNegative && !maxAge.isZero)
     require(minimumMeasuredDates > 0)
     val finiteObservations = observations.filter { it.value.isFinite() }
-    val valid = finiteObservations.distinctBy { Triple(it.measuredAt, it.value, it.source) }
+    val valid = finiteObservations.distinctBy { it.key() }
     val lastMeasuredAt = valid.maxOfOrNull { it.measuredAt }
     val lastRecordModifiedAt = finiteObservations.mapNotNull { it.recordModifiedAt }.maxOrNull()
     val measuredDates = valid.asSequence()
-        .map { it.measuredAt.atZone(zone).toLocalDate() }
+        .map { it.calendarDate ?: it.measuredAt.atZone(zone).toLocalDate() }
         .distinct()
         .count()
     val availability = when {
@@ -96,10 +108,10 @@ fun compareHealthInsightBaseline(
     require(minimumMeasuredDays in 1..baselineDays)
     val valid = observations.asSequence()
         .filter { it.value.isFinite() }
-        .distinctBy { Triple(it.measuredAt, it.value, it.source) }
+        .distinctBy { it.key() }
         .toList()
     val lastMeasuredAt = valid.maxOfOrNull { it.measuredAt }
-    val currentDay = valid.filter { it.measuredAt.atZone(zone).toLocalDate() == currentDate }
+    val currentDay = valid.filter { (it.calendarDate ?: it.measuredAt.atZone(zone).toLocalDate()) == currentDate }
     val currentSources = currentDay.map { it.source }.distinct()
     if (currentSources.size > 1) {
         return HealthInsightBaseline(
@@ -133,7 +145,7 @@ fun compareHealthInsightBaseline(
     val dailyMeans = valid.asSequence()
         .filter { it.source == source }
         .mapNotNull { observation ->
-            val date = observation.measuredAt.atZone(zone).toLocalDate()
+            val date = observation.calendarDate ?: observation.measuredAt.atZone(zone).toLocalDate()
             if (date < currentDate.minusDays(baselineDays.toLong()) || date >= currentDate) return@mapNotNull null
             date to observation.value
         }
