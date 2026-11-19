@@ -1285,10 +1285,12 @@ class MainActivity : ComponentActivity() {
                     Vo2MaxRecord::class,
                     { it.time },
                     history = { vo2MaxHistory(zone) },
-                    historyLabel = "Daily VO₂ max range · mL/kg/min",
+                    historyLabel = "Daily VO₂ max range · latest recorded method only",
                     historySourcesAvailable = true,
                     compareSources = false,
-                ) { "${"%.1f".format(it.vo2MillilitersPerMinuteKilogram)} mL/kg/min" }.let { widget ->
+                ) {
+                    "${"%.1f".format(it.vo2MillilitersPerMinuteKilogram)} mL/kg/min · ${vo2MaxMeasurementMethod(it.measurementMethod) ?: "method not recorded"}"
+                }.let { widget ->
                     if (HealthPermission.getReadPermission(Vo2MaxRecord::class) in granted && !historyAccessGranted) {
                         widget.copy(supportingText = "${widget.supportingText.orEmpty()} · Older history access may be needed for the full 90-day chart.")
                     } else widget
@@ -1308,17 +1310,19 @@ class MainActivity : ComponentActivity() {
                         vitalHistory(
                             BloodPressureRecord::class,
                             { it.time },
-                            { "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg" },
+                            {
+                                "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg · ${bloodPressureContext(it)}"
+                            },
                             zone,
                         )
                     },
                     conversionNote = "systolic and diastolic converted to mmHg; truncated to integers",
                     noRecordRange = "the selected $historyDays-day range",
                 ) {
-                    "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg"
+                    "${it.systolic.inMillimetersOfMercury.toInt()}/${it.diastolic.inMillimetersOfMercury.toInt()} mmHg · ${bloodPressureContext(it)}"
                 },
                 widget("Pulse pressure", HealthPermission.getReadPermission(BloodPressureRecord::class), BloodPressureRecord::class, { it.time }, conversionNote = "derived as systolic minus diastolic in mmHg; truncated to an integer") {
-                    "${calculatePulsePressure(it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury).toInt()} mmHg"
+                    "${calculatePulsePressure(it.systolic.inMillimetersOfMercury, it.diastolic.inMillimetersOfMercury).toInt()} mmHg · ${bloodPressureContext(it)}"
                 },
                 widget(
                     "Blood glucose",
@@ -1329,14 +1333,14 @@ class MainActivity : ComponentActivity() {
                         vitalHistory(
                             BloodGlucoseRecord::class,
                             { it.time },
-                            { "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L" },
+                            { "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L · ${bloodGlucoseContext(it)}" },
                             zone,
                         )
                     },
                     conversionNote = "converted to mmol/L; rounded to one decimal",
                     noRecordRange = "the selected $historyDays-day range",
                 ) {
-                    "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L"
+                    "${"%.1f".format(it.level.inMillimolesPerLiter)} mmol/L · ${bloodGlucoseContext(it)}"
                 },
                 oxygenWidget.copy(meter = null),
                 oxygenWidget.copy(
@@ -1365,7 +1369,10 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     conversionNote = "converted to °C; rounded to one decimal",
-                ) { "${"%.1f".format(it.temperature.inCelsius)} °C" },
+                ) {
+                    val location = bodyTemperatureLocation(it.measurementLocation)
+                    "${"%.1f".format(it.temperature.inCelsius)} °C · ${location ?: "measurement location not recorded"}"
+                },
             ),
             HealthCategory.Body to listOf(
                 widget("Weight", HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
@@ -3142,14 +3149,17 @@ class MainActivity : ComponentActivity() {
             Vo2MaxRecord::class,
             TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
         )
+        val latestMethod = records.maxByOrNull { it.time }?.measurementMethod
         return vo2MaxHistoryBars(
             firstDay,
             days,
-            records.mapNotNull { record ->
-                record.vo2MillilitersPerMinuteKilogram.takeIf(Double::isFinite)?.let {
-                    Vo2MaxMeasurement(record.time.atZone(zone).toLocalDate(), it, sourceLabelOrNull(record.metadata.dataOrigin.packageName))
-                }
-            },
+            records.asSequence()
+                .filter { it.measurementMethod == latestMethod }
+                .mapNotNull { record ->
+                    record.vo2MillilitersPerMinuteKilogram.takeIf(Double::isFinite)?.let {
+                        Vo2MaxMeasurement(record.time.atZone(zone).toLocalDate(), it, sourceLabelOrNull(record.metadata.dataOrigin.packageName))
+                    }
+                }.toList(),
         )
     }
 
@@ -3475,6 +3485,51 @@ class MainActivity : ComponentActivity() {
         BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_VAGINA -> "vagina"
         else -> "location code $location"
     }
+    private fun bloodPressureContext(record: BloodPressureRecord): String = listOfNotNull(
+        when (record.bodyPosition) {
+            BloodPressureRecord.BODY_POSITION_STANDING_UP -> "standing"
+            BloodPressureRecord.BODY_POSITION_SITTING_DOWN -> "sitting"
+            BloodPressureRecord.BODY_POSITION_LYING_DOWN -> "lying down"
+            BloodPressureRecord.BODY_POSITION_RECLINING -> "reclining"
+            else -> null
+        },
+        when (record.measurementLocation) {
+            BloodPressureRecord.MEASUREMENT_LOCATION_LEFT_WRIST -> "left wrist"
+            BloodPressureRecord.MEASUREMENT_LOCATION_RIGHT_WRIST -> "right wrist"
+            BloodPressureRecord.MEASUREMENT_LOCATION_LEFT_UPPER_ARM -> "left upper arm"
+            BloodPressureRecord.MEASUREMENT_LOCATION_RIGHT_UPPER_ARM -> "right upper arm"
+            else -> null
+        },
+    ).joinToString(" · ").ifEmpty { "posture/site not recorded" }
+
+    private fun bloodGlucoseContext(record: BloodGlucoseRecord): String = listOfNotNull(
+        when (record.specimenSource) {
+            BloodGlucoseRecord.SPECIMEN_SOURCE_INTERSTITIAL_FLUID -> "interstitial fluid"
+            BloodGlucoseRecord.SPECIMEN_SOURCE_CAPILLARY_BLOOD -> "capillary blood"
+            BloodGlucoseRecord.SPECIMEN_SOURCE_PLASMA -> "plasma"
+            BloodGlucoseRecord.SPECIMEN_SOURCE_SERUM -> "serum"
+            BloodGlucoseRecord.SPECIMEN_SOURCE_TEARS -> "tears"
+            BloodGlucoseRecord.SPECIMEN_SOURCE_WHOLE_BLOOD -> "whole blood"
+            else -> null
+        },
+        when (record.relationToMeal) {
+            BloodGlucoseRecord.RELATION_TO_MEAL_GENERAL -> "general meal relation"
+            BloodGlucoseRecord.RELATION_TO_MEAL_FASTING -> "fasting"
+            BloodGlucoseRecord.RELATION_TO_MEAL_BEFORE_MEAL -> "before meal"
+            BloodGlucoseRecord.RELATION_TO_MEAL_AFTER_MEAL -> "after meal"
+            else -> null
+        },
+    ).joinToString(" · ").ifEmpty { "specimen/meal relation not recorded" }
+
+    private fun vo2MaxMeasurementMethod(method: Int): String? = when (method) {
+        Vo2MaxRecord.MEASUREMENT_METHOD_METABOLIC_CART -> "metabolic cart"
+        Vo2MaxRecord.MEASUREMENT_METHOD_HEART_RATE_RATIO -> "heart-rate ratio"
+        Vo2MaxRecord.MEASUREMENT_METHOD_COOPER_TEST -> "Cooper test"
+        Vo2MaxRecord.MEASUREMENT_METHOD_MULTISTAGE_FITNESS_TEST -> "multistage fitness test"
+        Vo2MaxRecord.MEASUREMENT_METHOD_ROCKPORT_FITNESS_TEST -> "Rockport fitness test"
+        Vo2MaxRecord.MEASUREMENT_METHOD_OTHER -> "other method"
+        else -> null
+    }
 
 
     private suspend fun dailyOxygenHistory(): List<HistoryBar> {
@@ -3568,28 +3623,22 @@ class MainActivity : ComponentActivity() {
         precision: Int,
         hasPermission: Boolean,
     ): HealthWidget {
-        val today = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         val startDay = today.minusDays(89)
         val observations = history.flatMap { it.bodyMetrics }.filter { it.title == metricTitle }
-            .filter { !Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate().isBefore(startDay) }
-        val byDate = observations.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate() }
-        val bars = (0..89).map { offset ->
-            val date = startDay.plusDays(offset.toLong())
-            val dayMeasurements = byDate[date].orEmpty()
-            val values = dayMeasurements.map { it.value }
-            if (values.isEmpty()) HistoryBar(0f, 0f, hasValue = false, label = date.format(DateTimeFormatter.ofPattern("M/d")))
-            else HistoryBar(
-                values.min().toFloat(), values.max().toFloat(),
-                average = values.average().toFloat(),
-                label = date.format(DateTimeFormatter.ofPattern("M/d")),
-                sourceSummary = summarizeHistorySources(dayMeasurements.map { sourceLabelOrNull(it.source) }),
-            )
-        }
+            .filter {
+                val date = Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate()
+                !date.isBefore(startDay) && !date.isAfter(today)
+            }
+        val bars = bodyMetricHistoryBars(observations, startDay, 90, zone) { sourceLabelOrNull(it) ?: it }
+            .mapIndexed { index, bar -> bar.copy(label = startDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d"))) }
         val latest = observations.maxByOrNull { it.timeMillis }
+        val measuredDates = bars.count { it.hasValue }
         return HealthWidget(
             title,
             latest?.let { "${"%.${precision}f".format(it.value)} $unit" },
-            "${byDate.size} measured dates · $startDay–$today; blank dates are not interpolated. Sources may differ between readings.",
+            "$measuredDates comparable measured dates · $startDay–$today; blank dates are not interpolated. Mixed-source dates are omitted.",
             hasPermission,
             history = bars,
             historyLabel = "$title · $unit",
@@ -3616,13 +3665,14 @@ class MainActivity : ComponentActivity() {
             HealthWidget(
                 "Adult BMI",
                 bmi?.let { "%.1f".format(it) },
-                bmi?.let(::adultBmiReferenceLabel) ?: if (hasBmiPermissions) "Requires weight and height records" else null,
+                bmi?.let { "${adultBmiReferenceLabel(it)} · adult population reference only; not a diagnosis" }
+                    ?: if (hasBmiPermissions) "Requires weight and height records" else null,
                 hasBmiPermissions,
             ),
             HealthWidget(
-                "Healthy weight range",
+                "Adult BMI reference weight range",
                 healthyRange?.let { "%.1f–%.1f kg".format(it.minimumKg, it.maximumKg) },
-                if (height != null) "BMI 18.5–24.9 adult reference" else if (heightPermission in granted) "Requires a height record" else null,
+                if (height != null) "BMI 18.5–24.9 population reference · not an individualized target" else if (heightPermission in granted) "Requires a height record" else null,
                 heightPermission in granted,
             ),
             weightChangeWidget(granted),
@@ -3642,30 +3692,41 @@ class MainActivity : ComponentActivity() {
             TimeRangeFilter.between(start, now),
         ).sortedBy { it.time }
         val points = records.map { record ->
+            val packageName = record.metadata.dataOrigin.packageName
             WeightTrendPoint(
                 record.time.toEpochMilli(),
                 record.weight.inKilograms,
-                sourceLabel(record.metadata.dataOrigin.packageName),
+                sourceLabelOrNull(packageName),
+                packageName.takeIf(String::isNotBlank),
             )
         }
+        val validPoints = points.filter { it.kilograms.isFinite() && it.kilograms > 0.0 }
         val change = weightTrendChange(points)
-        val sources = points.mapNotNull { it.source }.distinct()
-        val source = if (sources.isEmpty()) "Health Connect weight records; source unavailable"
-        else "Health Connect weight sources: ${sources.joinToString()}"
+        val latestSourceIdentity = validPoints.lastOrNull()?.sourceIdentity
+        val latestSourceCount = validPoints.count { it.sourceIdentity == latestSourceIdentity && latestSourceIdentity != null }
+        val source = change?.last?.source?.let { "Health Connect weight source: $it" }
+            ?: points.lastOrNull()?.source?.let { "Latest Health Connect weight source: $it" }
+            ?: "Health Connect weight source unavailable"
         val sign = change?.kilograms?.let { if (it > 0.0) "+" else "" }.orEmpty()
+        val supportingText = change?.let {
+            val days = Duration.ofMillis(it.last.timeMillis - it.first.timeMillis).toDays()
+            val interval = if (days == 0L) "under 1 day" else "$days days"
+            "$interval between readings · ${it.measurementCount} readings from the latest source · 7-day same-source medians need at least 3 readings"
+        } ?: when {
+            validPoints.isEmpty() && records.isEmpty() -> "No records in the last 90 days. ${noRecordHint("the last 90 days")}"
+            validPoints.isEmpty() -> "No valid weight readings in the last 90 days."
+            latestSourceCount < 2 -> "Need at least two valid readings from the latest source; found $latestSourceCount. Other sources are shown separately."
+            else -> "Latest-source readings do not have distinct timestamps; no change comparison shown."
+        }
         return HealthWidget(
             title,
             change?.let { "$sign${"%.1f".format(it.kilograms)} kg" },
-            change?.let {
-                val days = Duration.ofMillis(it.last.timeMillis - it.first.timeMillis).toDays()
-                val interval = if (days == 0L) "under 1 day" else "$days days"
-                "$interval between readings · ${it.measurementCount} readings in 90 days · actual timestamps shown; gaps are not filled"
-            } ?: "Need at least two readings at distinct timestamps in the last 90 days; found ${points.map { it.timeMillis }.distinct().size}. ${noRecordHint("the last 90 days")}",
+            supportingText,
             true,
             source = source,
             hasData = points.isNotEmpty(),
             weightTrend = points.takeIf { it.isNotEmpty() }?.let {
-                WeightTrend(start.toEpochMilli(), now.toEpochMilli(), it)
+                WeightTrend(start.toEpochMilli(), now.toEpochMilli(), it, rollingWeightMedians(it, ZoneId.systemDefault()))
             },
         )
     }

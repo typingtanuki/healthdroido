@@ -28,8 +28,7 @@ fun adultBmiReferenceLabel(bmi: Double): String = when {
     !bmi.isFinite() || bmi <= 0.0 -> "Unavailable"
     bmi < 18.5 -> "Below adult reference"
     bmi < 25.0 -> "Within adult reference"
-    bmi < 30.0 -> "Above adult reference"
-    else -> "Obesity range"
+    else -> "Above adult reference"
 }
 
 fun calculatePulsePressure(systolicMmHg: Double, diastolicMmHg: Double): Double = systolicMmHg - diastolicMmHg

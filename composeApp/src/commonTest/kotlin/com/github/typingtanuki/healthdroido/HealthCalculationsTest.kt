@@ -275,7 +275,7 @@ class HealthCalculationsTest {
         assertEquals("Below adult reference", adultBmiReferenceLabel(18.4))
         assertEquals("Within adult reference", adultBmiReferenceLabel(24.9))
         assertEquals("Above adult reference", adultBmiReferenceLabel(25.0))
-        assertEquals("Obesity range", adultBmiReferenceLabel(30.0))
+        assertEquals("Above adult reference", adultBmiReferenceLabel(30.0))
         assertEquals(40.0, calculatePulsePressure(120.0, 80.0))
     }
 }

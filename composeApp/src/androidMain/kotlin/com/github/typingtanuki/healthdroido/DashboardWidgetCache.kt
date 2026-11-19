@@ -174,15 +174,29 @@ object DashboardWidgetCache {
 
     private fun WeightTrend.toJson() = JSONObject().put("startMillis", startMillis).put("endMillis", endMillis)
         .put("points", JSONArray().apply { points.forEach { put(it.toJson()) } })
+        .put("rollingMedians", JSONArray().apply { rollingMedians.forEach { put(it.toJson()) } })
 
     private fun decodeWeightTrend(json: JSONObject) = WeightTrend(
-        json.getLong("startMillis"), json.getLong("endMillis"),
+        json.getLong("startMillis"),
+        json.getLong("endMillis"),
         json.optJSONArray("points").decode(::decodeWeightPoint),
+        json.optJSONArray("rollingMedians").decode(::decodeWeightMedian),
     )
 
-    private fun WeightTrendPoint.toJson() = JSONObject().put("timeMillis", timeMillis).put("kilograms", kilograms).putNullable("source", source)
-    private fun decodeWeightPoint(json: JSONObject) = WeightTrendPoint(
-        json.getLong("timeMillis"), json.getDouble("kilograms"), json.nullableString("source"),
+    private fun WeightTrendPoint.toJson() = JSONObject().put("timeMillis", timeMillis).put("kilograms", kilograms)
+        .putNullable("source", source).putNullable("sourceIdentity", sourceIdentity)
+    private fun decodeWeightPoint(json: JSONObject): WeightTrendPoint {
+        val source = json.nullableString("source")
+        return WeightTrendPoint(json.getLong("timeMillis"), json.getDouble("kilograms"), source, json.nullableString("sourceIdentity") ?: source)
+    }
+
+    private fun WeightTrendMedianPoint.toJson() = JSONObject().put("timeMillis", timeMillis).put("kilograms", kilograms)
+        .put("sourceIdentity", sourceIdentity).putNullable("source", source)
+    private fun decodeWeightMedian(json: JSONObject) = WeightTrendMedianPoint(
+        json.getLong("timeMillis"),
+        json.getDouble("kilograms"),
+        json.getString("sourceIdentity"),
+        json.nullableString("source"),
     )
 
     private fun VitalMeasurementDay.toJson() = JSONObject().put("date", date.toString())

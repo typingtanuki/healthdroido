@@ -6,4 +6,4 @@
 
 Each value uses the card's displayed unit. A conversion/rounding note appears where the card converts the Health Connect quantity. If Android cannot resolve an installed app label, the source package is shown; absent provenance is **Unknown source**. These are separate records, not deduplicated or merged. Their difference does not establish which source is correct or indicate a medical problem.
 
-Aggregated cards and histories are not included because they may combine sources or lack record-level attribution.
+This is a near-neighbor reading comparison, not an aggregated history. Weight history retains each dated reading and overlays a rolling seven-local-day median for one exact source at a time; its 90-day change uses only the latest source. Body-fat and lean-mass bars omit dates with mixed sources, and the VO₂ max chart uses only the latest record's method. BP, glucose, and temperature history rows include recorded posture/site, specimen/meal relation, and site respectively; context that Health Connect does not supply is shown as not recorded.

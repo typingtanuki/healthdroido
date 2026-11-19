@@ -2070,11 +2070,17 @@ fun App(
                                 }
                             }
                             widget.weightTrend?.let { trend ->
-                                Text("Recorded measurements only · no values are interpolated", color = SecondaryText)
+                                Text("Dots: recorded weights · line: 7-local-day median with ≥3 readings from one source · no values are interpolated", color = SecondaryText)
                                 WeightTrendChart(trend, Modifier.fillMaxWidth().height(180.dp))
                                 trend.points.forEach { point ->
                                     Text(
                                         "${weightTrendTimestamp(point.timeMillis)} · ${"%.1f".format(point.kilograms)} kg · ${point.source ?: "source unavailable"}",
+                                        color = SecondaryText,
+                                    )
+                                }
+                                trend.rollingMedians.forEach { point ->
+                                    Text(
+                                        "${weightTrendTimestamp(point.timeMillis)} · 7-day same-source median ${"%.1f".format(point.kilograms)} kg · ${point.source ?: point.sourceIdentity}",
                                         color = SecondaryText,
                                     )
                                 }
@@ -2555,17 +2561,37 @@ private fun weightTrendTimestamp(timeMillis: Long): String =
 @Composable
 private fun WeightTrendChart(trend: WeightTrend, modifier: Modifier) {
     val points = trend.points.filter { it.kilograms.isFinite() && it.kilograms > 0.0 }
-    if (points.isEmpty()) return
-    val minimum = points.minOf { it.kilograms }
-    val maximum = points.maxOf { it.kilograms }
+    val medianSeries = trend.rollingMedians.filter { it.kilograms.isFinite() && it.kilograms > 0.0 }.groupBy { it.sourceIdentity }
+    val values = points.map { it.kilograms } + trend.rollingMedians.map { it.kilograms }
+    if (values.isEmpty()) return
+    val minimum = values.min()
+    val maximum = values.max()
     val padding = if (maximum > minimum) (maximum - minimum) * 0.1 else maxOf(abs(minimum) * 0.02, 0.1)
     val bottom = minimum - padding
     val valueRange = maximum - minimum + padding * 2
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().weight(1f)) {
-            for (index in 1..3) {
-                val y = size.height * index / 4f
-                drawLine(MutedGold.copy(alpha = 0.2f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            medianSeries.values.forEach { series ->
+                val ordered = series.sortedBy { it.timeMillis }
+                ordered.zipWithNext().forEach { (previous, next) ->
+                    val previousDay = Instant.ofEpochMilli(previous.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+                    val nextDay = Instant.ofEpochMilli(next.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+                    if (!nextDay.isAfter(previousDay.plusDays(6))) {
+                        val previousX = ((previous.timeMillis - trend.startMillis).toDouble() / (trend.endMillis - trend.startMillis).coerceAtLeast(1L))
+                            .toFloat().coerceIn(0f, 1f) * size.width
+                        val nextX = ((next.timeMillis - trend.startMillis).toDouble() / (trend.endMillis - trend.startMillis).coerceAtLeast(1L))
+                            .toFloat().coerceIn(0f, 1f) * size.width
+                        val previousY = (1f - ((previous.kilograms - bottom) / valueRange).toFloat()) * size.height
+                        val nextY = (1f - ((next.kilograms - bottom) / valueRange).toFloat()) * size.height
+                        drawLine(MutedGold, Offset(previousX, previousY), Offset(nextX, nextY), 2.dp.toPx())
+                    }
+                }
+            }
+            trend.rollingMedians.filter { it.kilograms.isFinite() && it.kilograms > 0.0 }.forEach { point ->
+                val x = ((point.timeMillis - trend.startMillis).toDouble() / (trend.endMillis - trend.startMillis).coerceAtLeast(1L))
+                    .toFloat().coerceIn(0f, 1f) * size.width
+                val y = (1f - ((point.kilograms - bottom) / valueRange).toFloat()) * size.height
+                drawCircle(MutedGold, 3.dp.toPx(), Offset(x, y))
             }
             points.forEach { point ->
                 val x = ((point.timeMillis - trend.startMillis).toDouble() / (trend.endMillis - trend.startMillis).coerceAtLeast(1L))
