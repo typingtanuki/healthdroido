@@ -2223,41 +2223,54 @@ class MainActivity : ComponentActivity() {
             client, type,
             TimeRangeFilter.between(firstDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
         )
-        val measurementsByDay = records.mapNotNull { record ->
-            measurement(record).let { (time, value) ->
-                value.takeIf { it.isFinite() && it > 0.0 }?.let { time.atZone(zone).toLocalDate() to it }
+        val observations = records.mapNotNull { record ->
+            val (time, value) = measurement(record)
+            value.takeIf { it.isFinite() && it > 0.0 }?.let {
+                HealthInsightObservation(
+                    measuredAt = time,
+                    value = it,
+                    source = HealthMeasurementSource(
+                        packageName = record.metadata.dataOrigin.packageName,
+                        deviceType = record.metadata.device?.type,
+                        deviceManufacturer = record.metadata.device?.manufacturer,
+                        deviceModel = record.metadata.device?.model,
+                        recordingMethod = record.metadata.recordingMethod,
+                    ),
+                    recordModifiedAt = record.metadata.lastModifiedTime,
+                )
             }
-        }.groupBy({ it.first }, { it.second })
-        val daily = measurementsByDay.mapValues { (_, values) -> meanPositiveMeasurements(values) }
-        val currentReadings = measurementsByDay[today]?.size ?: 0
-        val result = compareWithPersonalBaseline(true, daily[today], (1L..30L).mapNotNull { offset ->
-            val day = today.minusDays(offset)
-            daily[day]?.let { day to it }
-        }.toMap())
-        val comparison = result.comparison
+        }
+        val result = compareHealthInsightBaseline(observations, today, 30, 7, zone)
+        val comparison = result.takeIf { it.availability == HealthInsightAvailability.Available }
+            ?.let { PersonalBaselineComparison(it.current!!, it.baselineMedian!!, it.baselineDays) }
+        val currentReadings = result.currentSampleCount
         val unit = if (title.startsWith("HRV")) "ms" else "bpm"
         return HealthWidget(
             title,
-            comparison?.let { "${"%.1f".format(it.current)} $unit" },
+            result.current?.let { "${"%.1f".format(it)} $unit" },
             when {
-                comparison != null -> "Today’s daily mean vs previous 30 complete local days: median ${"%.1f".format(comparison.median)} $unit · ${comparison.baselineDays}/30 measured days · Health Connect records (sources may combine)"
-                result.unavailableReason == BaselineUnavailableReason.InsufficientBaseline -> "Need 7 measured baseline days; found ${result.baselineDays}/30 · Health Connect records (sources may combine)"
-                else -> "No valid measurement today · previous 30 complete local days · Health Connect records (sources may combine)"
+                result.availability == HealthInsightAvailability.MixedSources ->
+                    "More than one source or device contributed today; their readings were not averaged. Choose a single source before comparing · previous 30 complete local days."
+                comparison != null ->
+                    "Today’s single-source daily mean vs previous 30 complete local days: median ${"%.1f".format(comparison.median)} $unit · ${comparison.baselineDays}/30 measured days · same source and matching device/method metadata"
+                result.current != null ->
+                    "Today’s single-source daily mean ${"%.1f".format(result.current)} $unit · need 7 baseline days; found ${result.baselineDays}/30 · source/device/method must match"
+                currentReadings > 0 ->
+                    "Today’s measurement has no comparable source metadata; it cannot be added to a personal baseline."
+                else -> "No valid measurement today · previous 30 complete local days · source/device/method must match"
             },
             true,
             source = "Health Connect",
-            hasData = daily[today] != null,
+            hasData = result.current != null || currentReadings > 0,
             reviewNote = comparison?.takeIf {
                 title == "HRV baseline" && hrvNeedsReview(it.current, it.median, result.baselineDays, currentReadings)
             }?.let {
                 val deviation = if (it.current < it.median) "at least 50% below" else "at least 50% above"
                 "Today's daily mean is $deviation the previous 30-day median (${"%.1f".format(it.median)} ms; ${result.baselineDays}/30 measured days, $currentReadings readings today). Informational only."
             },
-            atAGlanceText = comparison?.let {
-                "Today ${"%.1f".format(it.current)} $unit vs median ${"%.1f".format(it.median)} $unit · ${it.baselineDays}/30 days"
-            } ?: daily[today]?.let {
-                "Today ${"%.1f".format(it)} $unit · need 7 baseline days; ${result.baselineDays}/30 measured"
-            } ?: "No valid reading today · ${result.baselineDays}/30 baseline days",
+            atAGlanceText = result.current?.let {
+                "Today ${"%.1f".format(it)} $unit · ${result.baselineDays}/30 matching-source baseline days"
+            } ?: "No single-source reading today · ${result.baselineDays}/30 baseline days",
         )
     }
 

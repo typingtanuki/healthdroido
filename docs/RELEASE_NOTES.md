@@ -209,4 +209,5 @@ Changes are listed chronologically, oldest first. No release tags are present in
 
 ## 2026-11-19
 
-- Published a [health metrics and wellness insights investigation](investigations/health-metrics-and-insights.md) covering potential Android data sources, useful personal trends, and why wearable changes should not be labeled as illness or stress. No app behavior changed.
+- Published a [health metrics and wellness insights investigation](investigations/health-metrics-and-insights.md) with recommendations for safer, source-aware health insights.
+- Personal HRV and resting-heart-rate comparisons now avoid averaging across known different source apps, devices, or recording methods.
