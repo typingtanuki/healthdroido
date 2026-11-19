@@ -225,3 +225,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added optional per-source wheelchair-push counts for seven complete local dates with record coverage, a dedicated Health Connect permission, and explicit missing-data handling; no steps-equivalence or calorie estimate is inferred.
 - Recorded a no-go decision on cycle-history display until a compatible Health Connect writer, real records and a clear user need are verified; no new permissions or UI were added.
 - Recorded a no-go decision on workout-route display until a real Health Connect route exporter and foreground consent cases can be verified; no Health Connect route permission or route UI was added.
+- Recorded no-go decisions on Garmin's separate Health API and expanded Health Connect FHIR access; retained only the current opt-in, read-only medication summary import.
