@@ -139,6 +139,20 @@ internal suspend fun loadHealthJournalWeek(
         val exerciseSessions = if (sessionPermission in granted) {
             journalReadOrNull(strictReads) { reader.read(ExerciseSessionRecord::class, range) }.orEmpty()
         } else emptyList()
+        val heartRatePermission = HealthPermission.getReadPermission(HeartRateRecord::class)
+        val heartRateRecords = if (heartRatePermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(HeartRateRecord::class, range) }.orEmpty()
+        } else emptyList()
+        val distancePermission = HealthPermission.getReadPermission(DistanceRecord::class)
+        val distanceRecords = if (distancePermission in granted) {
+            journalReadOrNull(strictReads) { reader.read(DistanceRecord::class, range) }.orEmpty()
+        } else emptyList()
+        val workoutWindows = exerciseSessions.map {
+            WorkoutSessionWindow(it.startTime, it.endTime, it.metadata.dataOrigin.packageName)
+        }
+        val distanceMetrics = distanceRecords.map {
+            TimedWorkoutMetric(it.startTime, it.endTime, it.metadata.dataOrigin.packageName, it.distance.inMeters)
+        }
         exerciseSessions.forEach { session ->
             val start = session.startTime.atZone(zone)
             add(start.toLocalDate(), JournalLine("Workout · ${formatDurationSeconds(java.time.Duration.between(session.startTime, session.endTime).seconds)} · Health Connect"))
@@ -160,49 +174,132 @@ internal suspend fun loadHealthJournalWeek(
             journalReadOrNull(strictReads) { reader.read(StepsCadenceRecord::class, range) }.orEmpty()
         } else emptyList()
         fun belongsToSingleWorkout(recordStart: java.time.Instant, recordEnd: java.time.Instant, source: String, session: ExerciseSessionRecord) =
-            exerciseSessions.filter {
-                it.metadata.dataOrigin.packageName == source && recordStart >= it.startTime && recordEnd <= it.endTime
-            }.singleOrNull() == session
+            session.metadata.dataOrigin.packageName == source &&
+                recordStart >= session.startTime && recordEnd <= session.endTime &&
+                exerciseSessions.count {
+                    it.metadata.dataOrigin.packageName == source && recordStart >= it.startTime && recordEnd <= it.endTime
+                } == 1
         exerciseSessions.forEach { session ->
             val source = session.metadata.dataOrigin.packageName
             val activity = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[session.exerciseType]
                 ?.replace('_', ' ')?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Workout"
             val date = session.startTime.atZone(zone).toLocalDate()
-            powerRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
-                .flatMap { it.samples }.map { it.power.inWatts }.filter(Double::isFinite).average()
-                .takeIf(Double::isFinite)?.let {
-                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
-                        .add(WorkoutMetricObservation(activity, source, "Power (W)", date, session.startTime.toEpochMilli(), it))
+            val durationMinutes = java.time.Duration.between(session.startTime, session.endTime).toMinutes()
+            val sessionStartMillis = session.startTime.toEpochMilli()
+            val powerSamples = powerRecords
+                .filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                .flatMap { it.samples }.map { it.power.inWatts }.filter(Double::isFinite)
+            powerSamples.average().takeIf { it.isFinite() && powerSamples.isNotEmpty() }?.let {
+                workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                    .add(WorkoutMetricObservation(activity, source, "Power (W)", date, sessionStartMillis, it, durationMinutes, powerSamples.size))
+            }
+            val speedSamples = speedRecords
+                .filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                .flatMap { it.samples }.map { it.speed.inMetersPerSecond }.filter(Double::isFinite)
+            speedSamples.average().takeIf { it.isFinite() && speedSamples.isNotEmpty() }?.let {
+                workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                    .add(WorkoutMetricObservation(activity, source, "Speed (m/s)", date, sessionStartMillis, it, durationMinutes, speedSamples.size))
+            }
+            val heartRateSamples = heartRateRecords
+                .filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                .flatMap { it.samples }
+                .filter {
+                    it.time >= session.startTime && it.time < session.endTime && it.beatsPerMinute > 0
                 }
-            speedRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
-                .flatMap { it.samples }.map { it.speed.inMetersPerSecond }.filter(Double::isFinite).average()
-                .takeIf(Double::isFinite)?.let {
+                .distinctBy { it.time to it.beatsPerMinute }
+            if (heartRateSamples.size >= 2) {
+                val averageHeartRate = heartRateSamples.map { it.beatsPerMinute.toDouble() }.average()
+                if (averageHeartRate.isFinite()) {
                     workoutMetricsByDate.getOrPut(date) { mutableListOf() }
-                        .add(WorkoutMetricObservation(activity, source, "Speed (m/s)", date, session.startTime.toEpochMilli(), it))
+                        .add(
+                            WorkoutMetricObservation(
+                                activity,
+                                source,
+                                "Average heart rate (bpm)",
+                                date,
+                                sessionStartMillis,
+                                averageHeartRate,
+                                durationMinutes,
+                                heartRateSamples.size,
+                            ),
+                        )
                 }
-            if (session.exerciseType in setOf(
-                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
-                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
-                )
-            ) {
-                cadenceRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
-                    .flatMap { it.samples }.map { it.revolutionsPerMinute }.filter(Double::isFinite).average()
-                    .takeIf(Double::isFinite)?.let {
-                        workoutMetricsByDate.getOrPut(date) { mutableListOf() }
-                            .add(WorkoutMetricObservation(activity, source, "Cadence (rpm)", date, session.startTime.toEpochMilli(), it))
-                    }
             }
             if (session.exerciseType in setOf(
                     ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
                     ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
                 )
             ) {
-                runningCadenceRecords.filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
-                    .flatMap { it.samples }.map { it.rate }.filter(Double::isFinite).average()
-                    .takeIf(Double::isFinite)?.let {
-                        workoutMetricsByDate.getOrPut(date) { mutableListOf() }
-                            .add(WorkoutMetricObservation(activity, source, "Running cadence (steps/min)", date, session.startTime.toEpochMilli(), it))
-                    }
+                val distance = sumUnambiguousSessionMetric(
+                    WorkoutSessionWindow(session.startTime, session.endTime, source),
+                    workoutWindows,
+                    distanceMetrics,
+                )
+                val paceMinutesPerKilometer = distance?.takeIf { it.isFinite() && it > 0.0 }?.let {
+                    java.time.Duration.between(session.startTime, session.endTime).seconds / 60.0 * 1000.0 / it
+                }
+                paceMinutesPerKilometer?.takeIf { it.isFinite() && it > 0.0 }?.let {
+                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                        .add(
+                            WorkoutMetricObservation(
+                                activity,
+                                source,
+                                "Elapsed pace (min/km)",
+                                date,
+                                sessionStartMillis,
+                                it,
+                                durationMinutes,
+                            ),
+                        )
+                }
+            }
+            if (session.exerciseType in setOf(
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
+                )
+            ) {
+                val cadenceSamples = cadenceRecords
+                    .filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                    .flatMap { it.samples }.map { it.revolutionsPerMinute }.filter(Double::isFinite)
+                cadenceSamples.average().takeIf { it.isFinite() && cadenceSamples.isNotEmpty() }?.let {
+                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                        .add(
+                            WorkoutMetricObservation(
+                                activity,
+                                source,
+                                "Cadence (rpm)",
+                                date,
+                                sessionStartMillis,
+                                it,
+                                durationMinutes,
+                                cadenceSamples.size,
+                            ),
+                        )
+                }
+            }
+            if (session.exerciseType in setOf(
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                    ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+                )
+            ) {
+                val runningCadenceSamples = runningCadenceRecords
+                    .filter { it.metadata.dataOrigin.packageName == source && belongsToSingleWorkout(it.startTime, it.endTime, source, session) }
+                    .flatMap { it.samples }.map { it.rate }.filter(Double::isFinite)
+                runningCadenceSamples.average().takeIf { it.isFinite() && runningCadenceSamples.isNotEmpty() }?.let {
+                    workoutMetricsByDate.getOrPut(date) { mutableListOf() }
+                        .add(
+                            WorkoutMetricObservation(
+                                activity,
+                                source,
+                                "Running cadence (steps/min)",
+                                date,
+                                sessionStartMillis,
+                                it,
+                                durationMinutes,
+                                runningCadenceSamples.size,
+                            ),
+                        )
+                }
             }
         }
         val metrics = buildSet {
@@ -273,8 +370,8 @@ internal suspend fun loadHealthJournalWeek(
             RespiratoryRateRecord::class to HealthPermission.getReadPermission(RespiratoryRateRecord::class),
             OxygenSaturationRecord::class to HealthPermission.getReadPermission(OxygenSaturationRecord::class),
         )
-        if (vitalPermissions[0].second in granted) journalReadOrNull(strictReads) {
-            reader.read(HeartRateRecord::class, range).forEach { record ->
+        if (vitalPermissions[0].second in granted) {
+            heartRateRecords.forEach { record ->
                 val source = journalSource(
                     record.metadata.dataOrigin.packageName,
                     record.metadata.device?.type,

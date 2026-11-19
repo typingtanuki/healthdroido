@@ -50,8 +50,12 @@ class HealthHistoryCache(context: Context) : SQLiteOpenHelper(context, "health_h
         .put("sleepMinutes", day.sleepMinutes ?: JSONObject.NULL)
         .put("workoutMetrics", JSONArray().apply {
             day.workoutMetrics.forEach { metric ->
-                put(JSONObject().put("activity", metric.activity).put("source", metric.source).put("metric", metric.metric)
-                    .put("date", metric.date.toString()).put("sessionStartMillis", metric.sessionStartMillis).put("value", metric.value))
+                put(
+                    JSONObject().put("activity", metric.activity).put("source", metric.source).put("metric", metric.metric)
+                        .put("date", metric.date.toString()).put("sessionStartMillis", metric.sessionStartMillis).put("value", metric.value)
+                        .put("sessionDurationMinutes", metric.sessionDurationMinutes ?: JSONObject.NULL)
+                        .put("sampleCount", metric.sampleCount ?: JSONObject.NULL),
+                )
             }
         })
         .put("bodyMetrics", JSONArray().apply {
@@ -118,8 +122,14 @@ class HealthHistoryCache(context: Context) : SQLiteOpenHelper(context, "health_h
             (0 until array.length()).mapNotNull { index -> runCatching {
                 array.getJSONObject(index).let { metric ->
                     WorkoutMetricObservation(
-                        metric.getString("activity"), metric.getString("source"), metric.getString("metric"),
-                        LocalDate.parse(metric.getString("date")), metric.getLong("sessionStartMillis"), metric.getDouble("value"),
+                        metric.getString("activity"),
+                        metric.getString("source"),
+                        metric.getString("metric"),
+                        LocalDate.parse(metric.getString("date")),
+                        metric.getLong("sessionStartMillis"),
+                        metric.getDouble("value"),
+                        metric.optLong("sessionDurationMinutes").takeIf { !metric.isNull("sessionDurationMinutes") },
+                        metric.optInt("sampleCount").takeIf { !metric.isNull("sampleCount") && it > 0 },
                     )
                 }
             }.getOrNull() }

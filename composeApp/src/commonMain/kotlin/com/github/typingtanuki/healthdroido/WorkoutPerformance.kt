@@ -9,6 +9,8 @@ data class WorkoutMetricObservation(
     val date: LocalDate,
     val sessionStartMillis: Long,
     val value: Double,
+    val sessionDurationMinutes: Long? = null,
+    val sampleCount: Int? = null,
 )
 
 data class WorkoutMetricComparison(
@@ -19,10 +21,14 @@ data class WorkoutMetricComparison(
     val value: Double,
     val baseline: Double,
     val baselineSessions: Int,
+    val sessionDurationMinutes: Long?,
+    val baselineMeanDurationMinutes: Double?,
+    val currentSampleCount: Int?,
+    val baselineSampleCount: Int?,
 )
 
 fun compareWorkoutMetrics(observations: List<WorkoutMetricObservation>): List<WorkoutMetricComparison> =
-    observations.filter { it.value.isFinite() }
+    observations.filter { it.value.isFinite() && (it.sampleCount == null || it.sampleCount > 0) }
         .groupBy { Triple(it.activity, it.source, it.metric) }
         .mapNotNull { (key, entries) ->
             val sessions = entries.distinctBy { it.sessionStartMillis }.sortedBy { it.sessionStartMillis }
@@ -37,5 +43,9 @@ fun compareWorkoutMetrics(observations: List<WorkoutMetricObservation>): List<Wo
                 current.value,
                 baseline.map { it.value }.average(),
                 baseline.size,
+                current.sessionDurationMinutes,
+                baseline.mapNotNull { it.sessionDurationMinutes }.takeIf { it.size == baseline.size }?.average(),
+                current.sampleCount,
+                baseline.mapNotNull { it.sampleCount }.takeIf { it.size == baseline.size }?.sum(),
             )
         }

@@ -44,6 +44,8 @@ fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTit
         "Cadence (rpm)" -> "Cycling cadence"
         "Speed (m/s)" -> "Workout speed"
         "Running cadence (steps/min)" -> "Running cadence"
+        "Average heart rate (bpm)" -> "Workout heart rate"
+        "Elapsed pace (min/km)" -> "Workout elapsed pace"
         else -> null
     }
     return JournalDay(

@@ -85,6 +85,33 @@ class HealthCalculationsTest {
     }
 
     @Test
+    fun activityIntensityTotalsKeepMissingSeparateFromZeroAndCountWeekdayCoverage() {
+        val firstDay = java.time.LocalDate.of(2026, 1, 5)
+        val days = (0L until 14L).map { offset ->
+            ActivityIntensityDay(
+                firstDay.plusDays(offset),
+                moderateMinutes = when (offset) {
+                    0L -> 0.0
+                    1L, 7L -> null
+                    else -> 10.0
+                },
+                vigorousMinutes = if (offset == 3L || offset == 10L) null else 2.0,
+            )
+        }
+
+        val previous = summarizeActivityIntensityWeek(days, firstDay)
+        val recent = summarizeActivityIntensityWeek(days, firstDay.plusDays(7))
+        assertEquals(50.0, previous.moderateMinutes)
+        assertEquals(6, previous.moderateDays)
+        assertEquals(12.0, recent.vigorousMinutes)
+        assertEquals(6, recent.vigorousDays)
+        val monday = activityIntensityWeekdayCoverage(days).first()
+        assertEquals(2, monday.expectedDays)
+        assertEquals(1, monday.moderateDays)
+        assertEquals(2, monday.vigorousDays)
+    }
+
+    @Test
     fun sleepReviewCriteriaRequireSubstantialWellCoveredChanges() {
         assertEquals(true, sleepNeedsReview(SleepWindowMean(5.5, 6), SleepWindowMean(7.5, 7)))
         assertEquals(false, sleepNeedsReview(SleepWindowMean(6.0, 7), SleepWindowMean(7.5, 7)))

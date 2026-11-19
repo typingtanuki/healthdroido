@@ -1807,9 +1807,9 @@ fun App(
                         }
                     }
                     visibleWidgets.forEach { widget ->
-                        item(span = { if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
+                        item(span = { if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) {
                             val widgetId = "${category?.name}:${widget.title}"
-                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Exercise + next sleep", "Personal trends", "Workout power, speed + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
+                            val cardModifier = if (widget.title in setOf("Activity · 7 days", "Activity intensity", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)
                             Card(
@@ -2465,7 +2465,7 @@ private fun weatherBackgroundIcon(widget: HealthWidget): String = when (widget.t
 private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     HealthCategory.Activity -> listOf(
         "Steps today", "7-day steps average", "Distance", "Active calories", "Total calories",
-        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout power, speed + cadence", "Activity · 7 days",
+        "Floors climbed", "Elevation gained", "Exercise", "Recent workouts", "Workouts this week", "Activity intensity", "Workout HR, pace, power + cadence", "Activity · 7 days",
     )
     HealthCategory.Sleep -> listOf("Last sleep", "Sleep average", "Sleep timing consistency", "Exercise + next sleep", "Daily context + sleep + vitals · exploratory", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
     HealthCategory.Vitals -> listOf(

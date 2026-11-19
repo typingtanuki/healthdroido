@@ -1245,6 +1245,9 @@ class MainActivity : ComponentActivity() {
                     workoutPowerPermissionGranted,
                     workoutSpeedPermissionGranted,
                     runningCadencePermissionGranted,
+                    HealthPermission.getReadPermission(HeartRateRecord::class) in granted,
+                    HealthPermission.getReadPermission(DistanceRecord::class) in granted,
+                    HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted,
                 ),
             ),
             HealthCategory.Sleep to listOf(
@@ -1422,7 +1425,7 @@ class MainActivity : ComponentActivity() {
         val today = LocalDate.now(zone)
         val titlesByPermission = listOf(
             HealthPermission.getReadPermission(StepsRecord::class) to setOf("Steps today"),
-            HealthPermission.getReadPermission(DistanceRecord::class) to setOf("Distance"),
+            HealthPermission.getReadPermission(DistanceRecord::class) to setOf("Distance", "Workout elapsed pace"),
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) to setOf("Active calories"),
             HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) to setOf("Total calories"),
             HealthPermission.getReadPermission(ElevationGainedRecord::class) to setOf("Elevation gained"),
@@ -1433,7 +1436,7 @@ class MainActivity : ComponentActivity() {
             HealthPermission.getReadPermission(FloorsClimbedRecord::class) to setOf("Floors climbed"),
             HealthPermission.getReadPermission(ActivityIntensityRecord::class) to setOf("Activity intensity"),
             HealthPermission.getReadPermission(SleepSessionRecord::class) to setOf("Last sleep"),
-            HealthPermission.getReadPermission(HeartRateRecord::class) to setOf("Heart rate"),
+            HealthPermission.getReadPermission(HeartRateRecord::class) to setOf("Heart rate", "Workout heart rate"),
             HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class) to setOf("Heart-rate variability"),
             HealthPermission.getReadPermission(RestingHeartRateRecord::class) to setOf("Resting heart rate"),
             HealthPermission.getReadPermission(BloodPressureRecord::class) to setOf("Blood pressure", "Pulse pressure"),
@@ -1462,12 +1465,30 @@ class MainActivity : ComponentActivity() {
                 it in contextVitalTitles && !settings.getBoolean("daily_vital_summary_backfilled_$it", false)
             }
             .toSet()
-        val titles = regularTitles + pendingVitalBackfillTitles
-        val requestedDates = if (pendingVitalBackfillTitles.isNotEmpty()) {
-            (30L downTo 0L).map { today.minusDays(it) }
-        } else {
-            listOf(today.minusDays(1), today)
+        val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        val workoutMetricPermissions = mapOf(
+            "Workout heart rate" to HealthPermission.getReadPermission(HeartRateRecord::class),
+            "Workout elapsed pace" to HealthPermission.getReadPermission(DistanceRecord::class),
+            "Workout power" to HealthPermission.getReadPermission(PowerRecord::class),
+            "Workout speed" to HealthPermission.getReadPermission(SpeedRecord::class),
+            "Running cadence" to HealthPermission.getReadPermission(StepsCadenceRecord::class),
+            "Cycling cadence" to HealthPermission.getReadPermission(CyclingPedalingCadenceRecord::class),
+        )
+        val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+        val workoutBackfillKey = if (historyPermission in granted) "90d" else "30d"
+        val pendingWorkoutBackfillTitles = workoutMetricPermissions
+            .filter { (title, permission) ->
+                exercisePermission in granted && permission in granted &&
+                    !settings.getBoolean("workout_metric_backfilled_${workoutBackfillKey}_$title", false)
+            }
+            .keys
+        val titles = regularTitles + pendingVitalBackfillTitles + pendingWorkoutBackfillTitles
+        val backfillDays = when {
+            pendingWorkoutBackfillTitles.isNotEmpty() -> if (historyPermission in granted) 89L else 29L
+            pendingVitalBackfillTitles.isNotEmpty() -> 30L
+            else -> 1L
         }
+        val requestedDates = (backfillDays downTo 0L).map { today.minusDays(it) }
         try {
             withContext(Dispatchers.IO) { HealthHistoryCache(this@MainActivity).use { it.prune(today) } }
             if (titles.isEmpty()) return
@@ -1483,6 +1504,9 @@ class MainActivity : ComponentActivity() {
             settings.edit().apply {
                 titles.forEach { putString(it, today.toString()) }
                 pendingVitalBackfillTitles.forEach { putBoolean("daily_vital_summary_backfilled_$it", true) }
+                pendingWorkoutBackfillTitles.forEach {
+                    putBoolean("workout_metric_backfilled_${workoutBackfillKey}_$it", true)
+                }
             }.apply()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -1987,30 +2011,57 @@ class MainActivity : ComponentActivity() {
         powerEnabled: Boolean,
         speedEnabled: Boolean,
         runningCadenceEnabled: Boolean,
+        heartRateEnabled: Boolean,
+        distanceEnabled: Boolean,
+        exerciseEnabled: Boolean,
     ): HealthWidget {
-        val title = "Workout power, speed + cadence"
+        val title = "Workout HR, pace, power + cadence"
         val firstDate = LocalDate.now().minusDays(89)
-        val observations = history.flatMap { it.workoutMetrics }.filter { it.date >= firstDate }
+        val observations = history.flatMap { it.workoutMetrics }
+            .filter { it.date >= firstDate }
+            .filter { exerciseEnabled && when {
+                it.metric.startsWith("Average heart rate") -> heartRateEnabled
+                it.metric.startsWith("Elapsed pace") -> distanceEnabled
+                it.metric.startsWith("Power") -> powerEnabled
+                it.metric.startsWith("Speed") -> speedEnabled
+                it.metric.startsWith("Running cadence") -> runningCadenceEnabled
+                else -> true
+            } }
         val comparisons = compareWorkoutMetrics(observations)
         val items = comparisons.map { comparison ->
             val unit = when {
+                comparison.metric.startsWith("Average heart rate") -> "bpm"
+                comparison.metric.startsWith("Elapsed pace") -> "min/km"
                 comparison.metric.startsWith("Power") -> "W"
                 comparison.metric.startsWith("Speed") -> "m/s"
                 comparison.metric.startsWith("Running cadence") -> "steps/min"
                 else -> "rpm"
             }
-            val precision = if (comparison.metric.startsWith("Speed")) 1 else 0
+            val precision = when {
+                comparison.metric.startsWith("Elapsed pace") || comparison.metric.startsWith("Speed") -> 2
+                else -> 0
+            }
+            val duration = comparison.sessionDurationMinutes?.let { "current elapsed session ${formatDurationMinutes(it)}" }
+            val baselineDuration = comparison.baselineMeanDurationMinutes?.let { "prior mean elapsed session ${formatDurationMinutes(it.toLong())}" }
+            val sampleCoverage = when {
+                comparison.currentSampleCount != null && comparison.baselineSampleCount != null ->
+                    "${comparison.currentSampleCount} current / ${comparison.baselineSampleCount} baseline samples"
+                comparison.currentSampleCount != null -> "${comparison.currentSampleCount} current samples; prior count unavailable"
+                else -> "sample counts unavailable"
+            }
             WellnessBarItem(
                 "${comparison.activity} · ${comparison.metric.substringBefore(" (")}",
-                "${"%.${precision}f".format(comparison.value)} $unit vs ${"%.${precision}f".format(comparison.baseline)} $unit baseline · 3 prior same-type sessions · ${sourceLabel(comparison.source)} · ${comparison.date}",
+                "${"%.${precision}f".format(comparison.value)} $unit vs ${"%.${precision}f".format(comparison.baseline)} $unit baseline · ${comparison.baselineSessions} prior same-type sessions · $sampleCoverage" +
+                    listOfNotNull(duration, baselineDuration).joinToString(prefix = " · ", separator = " · ").takeIf { duration != null || baselineDuration != null }.orEmpty() +
+                    " · ${sourceLabel(comparison.source)} · ${comparison.date}",
                 0f,
             )
         }
         return HealthWidget(
             title,
             if (items.isEmpty()) "No comparable sessions" else "${items.size} comparisons",
-            "Last 90 days. Each result compares the latest session with the previous 3 same-type sessions from the same source. Permissions · power: ${if (powerEnabled) "allowed" else "not allowed"}; speed: ${if (speedEnabled) "allowed" else "not allowed"}; running cadence: ${if (runningCadenceEnabled) "allowed" else "not allowed"}; cycling cadence uses workout access. Speed and cadence samples must fit one same-source session. Descriptive, not a performance or medical target.",
-            true,
+            "Last 90 days. Each result compares the latest session with the previous 3 same-type sessions from the same source. Permissions · exercise: ${if (exerciseEnabled) "allowed" else "not allowed"}; heart rate: ${if (heartRateEnabled) "allowed" else "not allowed"}; distance: ${if (distanceEnabled) "allowed" else "not allowed"}; power: ${if (powerEnabled) "allowed" else "not allowed"}; speed: ${if (speedEnabled) "allowed" else "not allowed"}; running cadence: ${if (runningCadenceEnabled) "allowed" else "not allowed"}; cycling cadence uses workout access. Samples fit one same-source session; pace is elapsed time divided by matched distance and may include pauses. Descriptive, not a performance or medical target.",
+            exerciseEnabled,
             source = "Health Connect workout sessions and series",
             barItems = items,
             hasData = items.isNotEmpty(),
@@ -2210,46 +2261,87 @@ class MainActivity : ComponentActivity() {
             return HealthWidget(title, null, "Optional Health Connect access is required.", false)
         }
         val client = healthClient ?: return HealthWidget(title, null, null, false)
-        val metric = ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL
+        val weightedMetric = ActivityIntensityRecord.INTENSITY_MINUTES_TOTAL
         val today = LocalDate.now()
+        val zone = ZoneId.systemDefault()
         val now = Instant.now()
         val current = client.aggregate(
             androidx.health.connect.client.request.AggregateRequest(
-                setOf(metric),
-                TimeRangeFilter.between(today.atStartOfDay(ZoneId.systemDefault()).toInstant(), now),
+                setOf(weightedMetric),
+                TimeRangeFilter.between(today.atStartOfDay(zone).toInstant(), now),
             ),
-        )[metric]
-        val firstDay = today.minusDays((historyDays - 1).toLong())
-        val groups = client.aggregateGroupByPeriod(
+        )[weightedMetric]
+        val firstHistoryDay = today.minusDays((historyDays - 1).toLong())
+        val historyGroups = client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(
-                setOf(metric),
-                TimeRangeFilter.between(firstDay.atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                setOf(weightedMetric),
+                TimeRangeFilter.between(firstHistoryDay.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant()),
                 Period.ofDays(1),
             ),
         )
-        val valuesByDay = groups.mapNotNull { group ->
-            group.result[metric]?.let { group.startTime.toLocalDate() to it }
+        val weightedByDay = historyGroups.mapNotNull { group ->
+            group.result[weightedMetric]?.let { group.startTime.toLocalDate() to it }
         }.toMap()
-        val history = activityIntensityHistory(firstDay, historyDays, valuesByDay).mapIndexed { index, bar ->
-            bar.copy(label = firstDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d")))
+        val history = activityIntensityHistory(firstHistoryDay, historyDays, weightedByDay).mapIndexed { index, bar ->
+            bar.copy(label = firstHistoryDay.plusDays(index.toLong()).format(DateTimeFormatter.ofPattern("M/d")))
         }
         val recordedWeek = history.takeLast(7).filter { it.hasValue }
         val weeklySummary = recordedWeek.takeIf { it.isNotEmpty() }?.let { bars ->
             "Recorded 7-day total: ${bars.sumOf { it.max.toLong() }} intensity min across ${bars.size} days with data"
         } ?: "No intensity records in the last 7 days"
+
+        val moderateMetric = ActivityIntensityRecord.MODERATE_DURATION_TOTAL
+        val vigorousMetric = ActivityIntensityRecord.VIGOROUS_DURATION_TOTAL
+        val completeFirstDay = today.minusDays(14)
+        val intensityGroups = client.aggregateGroupByPeriod(
+            AggregateGroupByPeriodRequest(
+                setOf(moderateMetric, vigorousMetric),
+                TimeRangeFilter.between(
+                    completeFirstDay.atStartOfDay(zone).toInstant(),
+                    today.atStartOfDay(zone).toInstant(),
+                ),
+                Period.ofDays(1),
+            ),
+        )
+        val minutesByDate = intensityGroups.associate { group ->
+            group.startTime.toLocalDate() to (
+                (group.result[moderateMetric]?.toMillis()?.toDouble()?.div(60_000.0)) to
+                    (group.result[vigorousMetric]?.toMillis()?.toDouble()?.div(60_000.0))
+                )
+        }
+        val intensityDays = (0L until 14L).map { offset ->
+            val date = completeFirstDay.plusDays(offset)
+            val minutes = minutesByDate[date]
+            ActivityIntensityDay(date, minutes?.first, minutes?.second)
+        }
+        fun totalText(minutes: Double?, days: Int) =
+            minutes?.let { "${"%.0f".format(it)} min across $days/7 recorded days" } ?: "unavailable (0/7 days)"
+        val previousWeek = summarizeActivityIntensityWeek(intensityDays, completeFirstDay)
+        val recentWeek = summarizeActivityIntensityWeek(intensityDays, completeFirstDay.plusDays(7))
+        val weekComparison =
+            "Complete weeks · moderate ${totalText(recentWeek.moderateMinutes, recentWeek.moderateDays)} vs ${totalText(previousWeek.moderateMinutes, previousWeek.moderateDays)} prior; " +
+                "vigorous ${totalText(recentWeek.vigorousMinutes, recentWeek.vigorousDays)} vs ${totalText(previousWeek.vigorousMinutes, previousWeek.vigorousDays)} prior"
+        val weekdayCoverage = activityIntensityWeekdayCoverage(intensityDays).joinToString(" · ") { coverage ->
+            "${coverage.dayOfWeek.name.take(3)} M ${coverage.moderateDays}/${coverage.expectedDays} · V ${coverage.vigorousDays}/${coverage.expectedDays}"
+        }
         return HealthWidget(
             title = title,
             value = current?.let { "$it intensity min" },
             supportingText = listOfNotNull(
                 current?.let { "Today · Health Connect aggregate" } ?: "No intensity record returned today",
                 weeklySummary,
+                weekComparison,
+                "Weekday coverage (14 complete days): $weekdayCoverage",
+                "Moderate/vigorous totals are recorded only; missing data is not inactivity.",
             ).joinToString(" · "),
             hasPermission = true,
             history = history,
             historyLabel = "Intensity minutes per day",
             source = "Health Connect aggregate",
-            goalText = "Vigorous activity counts twice toward intensity minutes; not a fitness prescription.",
-            hasData = current != null || history.any { it.hasValue },
+            goalText = "Vigorous activity counts twice toward weighted intensity minutes; no target or sedentary time is inferred.",
+            hasData = current != null || history.any { it.hasValue } || intensityDays.any {
+                it.moderateMinutes != null || it.vigorousMinutes != null
+            },
             historySourceAttributionRelevant = true,
         )
     }

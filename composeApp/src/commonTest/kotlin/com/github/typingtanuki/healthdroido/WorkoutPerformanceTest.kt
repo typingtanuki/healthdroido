@@ -22,7 +22,8 @@ class WorkoutPerformanceTest {
         assertEquals("watch", comparison.source)
         assertEquals(103.0, comparison.value)
         assertEquals(101.0, comparison.baseline)
-        assertEquals(3, comparison.baselineSessions)
+        assertNull(comparison.currentSampleCount)
+        assertNull(comparison.baselineSampleCount)
     }
 
     @Test
@@ -34,5 +35,31 @@ class WorkoutPerformanceTest {
 
         assertNull(compareWorkoutMetrics(entries + entries.last().copy(sessionStartMillis = 2000)).singleOrNull())
         assertNull(compareWorkoutMetrics(entries + entries.last().copy(date = date.plusDays(3), sessionStartMillis = 3000, value = Double.NaN)).singleOrNull())
+    }
+
+    @Test
+    fun retainsSessionDurationsAndSampleCoverageForComparableSessions() {
+        val start = LocalDate.parse("2026-01-01")
+        val observations = (0..3).map { index ->
+            WorkoutMetricObservation(
+                "Running",
+                "watch",
+                "Average heart rate (bpm)",
+                start.plusDays(index.toLong()),
+                index.toLong() * 1000L,
+                140.0 + index,
+                30L + index,
+                10 + index,
+            )
+        }
+
+        val comparison = compareWorkoutMetrics(observations).single()
+
+        assertEquals(143.0, comparison.value)
+        assertEquals(141.0, comparison.baseline)
+        assertEquals(31.0, comparison.baselineMeanDurationMinutes)
+        assertEquals(33L, comparison.sessionDurationMinutes)
+        assertEquals(13, comparison.currentSampleCount)
+        assertEquals(33, comparison.baselineSampleCount)
     }
 }

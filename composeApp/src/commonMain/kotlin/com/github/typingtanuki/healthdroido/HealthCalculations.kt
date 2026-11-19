@@ -1,5 +1,6 @@
 package com.github.typingtanuki.healthdroido
 
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -124,6 +125,54 @@ fun weeklyActivityDays(
 ): List<WeeklyActivityDay> = (0 until 7).map { offset ->
     val day = firstDay.plusDays(offset.toLong())
     WeeklyActivityDay(day, stepsByDay[day], intensityByDay[day])
+}
+
+internal data class ActivityIntensityDay(
+    val date: LocalDate,
+    val moderateMinutes: Double?,
+    val vigorousMinutes: Double?,
+)
+
+internal data class ActivityIntensityWeekSummary(
+    val moderateMinutes: Double?,
+    val moderateDays: Int,
+    val vigorousMinutes: Double?,
+    val vigorousDays: Int,
+)
+
+internal data class ActivityIntensityWeekdayCoverage(
+    val dayOfWeek: DayOfWeek,
+    val moderateDays: Int,
+    val vigorousDays: Int,
+    val expectedDays: Int,
+)
+
+internal fun summarizeActivityIntensityWeek(
+    days: List<ActivityIntensityDay>,
+    firstDay: LocalDate,
+): ActivityIntensityWeekSummary {
+    val week = (0L..6L).mapNotNull { offset -> days.firstOrNull { it.date == firstDay.plusDays(offset) } }
+    val moderate = week.mapNotNull { it.moderateMinutes?.takeIf { value -> value.isFinite() && value >= 0.0 } }
+    val vigorous = week.mapNotNull { it.vigorousMinutes?.takeIf { value -> value.isFinite() && value >= 0.0 } }
+    return ActivityIntensityWeekSummary(
+        moderate.sum().takeIf { moderate.isNotEmpty() },
+        moderate.size,
+        vigorous.sum().takeIf { vigorous.isNotEmpty() },
+        vigorous.size,
+    )
+}
+
+internal fun activityIntensityWeekdayCoverage(days: List<ActivityIntensityDay>): List<ActivityIntensityWeekdayCoverage> {
+    val uniqueDays = days.distinctBy { it.date }
+    return DayOfWeek.entries.map { weekday ->
+        val matching = uniqueDays.filter { it.date.dayOfWeek == weekday }
+        ActivityIntensityWeekdayCoverage(
+            weekday,
+            matching.count { it.moderateMinutes?.let { value -> value.isFinite() && value >= 0.0 } == true },
+            matching.count { it.vigorousMinutes?.let { value -> value.isFinite() && value >= 0.0 } == true },
+            matching.size,
+        )
+    }
 }
 
 enum class BaselineUnavailableReason { PermissionDenied, CurrentMissing, InsufficientBaseline, MissingSleepWindow }
