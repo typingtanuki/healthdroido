@@ -55,7 +55,6 @@ import androidx.health.connect.client.records.PowerRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
-import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.PlannedExerciseSessionRecord
 import androidx.health.connect.client.records.SpeedRecord
@@ -205,8 +204,6 @@ class MainActivity : ComponentActivity() {
     private var nutritionPermissionGranted = false
     private var mindfulnessPermissionGranted = false
     private var mindfulnessFeatureAvailable = false
-    private var skinTemperatureFeatureAvailable: Boolean? = null
-    private var skinTemperaturePermissionGranted = false
     private var plannedExerciseFeatureAvailable: Boolean? = null
     private var plannedExercisePermissionGranted = false
     private var plannedExerciseReadFailed = false
@@ -224,7 +221,6 @@ class MainActivity : ComponentActivity() {
     private val activityIntensityReadPermission by lazy {
         HealthPermission.getReadPermission(ActivityIntensityRecord::class)
     }
-    private val skinTemperatureReadPermission by lazy { HealthPermission.getReadPermission(SkinTemperatureRecord::class) }
     private val plannedExerciseReadPermission by lazy {
         HealthPermission.getReadPermission(PlannedExerciseSessionRecord::class)
     }
@@ -816,9 +812,6 @@ class MainActivity : ComponentActivity() {
                 nutritionPermissionGranted = nutritionPermissionGranted,
                 mindfulnessPermissionGranted = mindfulnessPermissionGranted,
                 mindfulnessFeatureAvailable = mindfulnessFeatureAvailable,
-                skinTemperatureFeatureAvailable = skinTemperatureFeatureAvailable,
-                skinTemperaturePermissionGranted = skinTemperaturePermissionGranted,
-                onRequestSkinTemperaturePermission = { permissionRequest.launch(setOf(skinTemperatureReadPermission)) },
                 plannedExerciseFeatureAvailable = plannedExerciseFeatureAvailable,
                 plannedExercisePermissionGranted = plannedExercisePermissionGranted,
                 plannedExerciseReadFailed = plannedExerciseReadFailed,
@@ -1142,9 +1135,6 @@ class MainActivity : ComponentActivity() {
         workoutPowerPermissionGranted = workoutPowerReadPermission in granted
         workoutSpeedPermissionGranted = workoutSpeedReadPermission in granted
         runningCadencePermissionGranted = runningCadenceReadPermission in granted
-        skinTemperatureFeatureAvailable = client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE) ==
-            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
-        skinTemperaturePermissionGranted = skinTemperatureReadPermission in granted
         plannedExerciseFeatureAvailable =
             client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_PLANNED_EXERCISE) ==
                 HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
@@ -1242,9 +1232,6 @@ class MainActivity : ComponentActivity() {
             meter = { oxygenSaturationMeter(it.percentage.value) },
         ) { "${"%.0f".format(it.percentage.value)}%" }
         val sleepWidgetEntries = sleepWidgets(granted, zone, timeFormat, historyDays)
-        val skinTemperatureWidgets = if (skinTemperatureFeatureAvailable == true) {
-            listOf(skinTemperatureWidget(granted, zone))
-        } else emptyList()
 
 
         val recentWorkouts = recentWorkoutsWidget(granted, zone, timeFormat)
@@ -1422,7 +1409,7 @@ class MainActivity : ComponentActivity() {
                     val location = bodyTemperatureLocation(it.measurementLocation)
                     "${"%.1f".format(it.temperature.inCelsius)} °C · ${location ?: "measurement location not recorded"}"
                 },
-            ) + skinTemperatureWidgets),
+            )),
             HealthCategory.Body to listOf(
                 widget("Weight", HealthPermission.getReadPermission(WeightRecord::class), WeightRecord::class, { it.time }, conversionNote = "converted to kg; rounded to one decimal") {
                     "${"%.1f".format(it.weight.inKilograms)} kg"
@@ -3701,120 +3688,6 @@ class MainActivity : ComponentActivity() {
         return WellnessBarItem(label, detail, 0f)
     }
 
-    private suspend fun skinTemperatureWidget(granted: Set<String>, zone: ZoneId): HealthWidget {
-        val title = "Skin temperature · exploratory"
-        if (skinTemperatureReadPermission !in granted) {
-            return HealthWidget(
-                title,
-                null,
-                "Optional Health Connect read permission required. Skin-temperature deviations are not core temperature or a fever measurement.",
-                false,
-            )
-        }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true)
-        val today = LocalDate.now(zone)
-        val days = if (historyAccessGranted) 90 else 30
-        val firstDate = today.minusDays((days - 1).toLong())
-        val rangeStart = firstDate.atStartOfDay(zone).toInstant()
-        val rangeEnd = today.plusDays(1).atStartOfDay(zone).toInstant()
-        val records = readOptionalHealthRecords(
-            client,
-            SkinTemperatureRecord::class,
-            TimeRangeFilter.between(rangeStart, rangeEnd),
-            "skin temperature",
-        ) ?: return HealthWidget(title, null, "Couldn't read skin-temperature records. Check permission and source sync.", true, hasData = false)
-        val observations = records.flatMap { record ->
-            val packageName = record.metadata.dataOrigin.packageName
-            val device = record.metadata.device
-            val deviceParts = listOfNotNull(
-                device?.manufacturer?.trim()?.takeIf(String::isNotEmpty),
-                device?.model?.trim()?.takeIf(String::isNotEmpty),
-                device?.type?.takeIf { it != androidx.health.connect.client.records.metadata.Device.TYPE_UNKNOWN }?.let { "type:$it" },
-            )
-            val deviceIdentity = deviceParts.joinToString("|").takeIf(String::isNotEmpty)
-            val source = sourceLabelOrNull(packageName)
-            val reference = record.baseline?.inCelsius?.takeIf(Double::isFinite)
-            record.deltas.mapNotNull { delta ->
-                if (delta.time.isBefore(rangeStart) || !delta.time.isBefore(rangeEnd)) return@mapNotNull null
-                delta.delta.inCelsius.takeIf(Double::isFinite)?.let { value ->
-                    SkinTemperatureObservation(
-                        delta.time.toEpochMilli(),
-                        value,
-                        packageName,
-                        source,
-                        deviceIdentity,
-                        record.measurementLocation,
-                        reference,
-                    )
-                }
-            }
-        }.sortedBy { it.timeMillis }
-        if (observations.isEmpty()) {
-            return HealthWidget(
-                title,
-                null,
-                "No timestamped skin-temperature deltas were returned. The exporter may not provide skin-temperature data.",
-                true,
-                hasData = false,
-            )
-        }
-        val latest = observations.last()
-        val location = skinTemperatureLocation(latest.measurementLocation) ?: "measurement location not recorded"
-        val context = SkinTemperatureContext(
-            latest.sourceIdentity,
-            latest.deviceIdentity,
-            latest.measurementLocation,
-            latest.referenceCelsius,
-        )
-        val canShowComparableChart = latest.measurementLocation != SkinTemperatureRecord.MEASUREMENT_LOCATION_UNKNOWN &&
-            latest.deviceIdentity != null && latest.referenceCelsius != null
-        val history = if (canShowComparableChart) {
-            skinTemperatureHistoryBars(observations, context, firstDate, days, zone)
-        } else emptyList()
-        val historyRows = observations.map { observation ->
-            val observedLocation = skinTemperatureLocation(observation.measurementLocation) ?: "measurement location not recorded"
-            val value = buildString {
-                append("%+.2f °C delta · %s".format(observation.deltaCelsius, observedLocation))
-                observation.referenceCelsius?.let { append(" · source-reported reference %.2f °C".format(it)) }
-            }
-            val source = buildList {
-                add(observation.sourceLabel ?: "source unavailable")
-                observation.deviceIdentity?.let(::add) ?: add("device not recorded")
-            }.joinToString(" · ")
-            VitalMeasurement(Instant.ofEpochMilli(observation.timeMillis), value, source)
-        }
-        val referenceText = latest.referenceCelsius?.let {
-            "Source-reported reference: ${"%.2f".format(it)} °C; not core temperature."
-        } ?: "No source-reported reference was returned."
-        val chartText = when {
-            latest.measurementLocation == SkinTemperatureRecord.MEASUREMENT_LOCATION_UNKNOWN ->
-                "Daily chart withheld because measurement site was not recorded."
-            latest.deviceIdentity == null -> "Daily chart withheld because device identity is unavailable."
-            latest.referenceCelsius == null -> "Daily chart withheld because the source-reported reference is unavailable."
-            else -> "Chart includes only matching source, device metadata, measurement site, and source-reported reference."
-        }
-        return HealthWidget(
-            title = title,
-            value = "%+.2f °C delta · %s".format(latest.deltaCelsius, location),
-            supportingText = "${latest.timeMillis.let { Instant.ofEpochMilli(it).atZone(zone).format(DateTimeFormatter.ofPattern("M/d HH:mm")) }} · $referenceText $chartText",
-            hasPermission = true,
-            history = history,
-            historyLabel = "Daily skin-temperature delta min–max · matched context only",
-            source = latest.sourceLabel ?: "Health Connect source unavailable",
-            updatedAt = Instant.ofEpochMilli(latest.timeMillis).atZone(zone).format(DateTimeFormatter.ofPattern("M/d HH:mm")),
-            hasData = true,
-            historySourcesAvailable = true,
-            vitalHistory = vitalMeasurementHistory(historyRows, today, days, zone),
-        )
-    }
-
-    private fun skinTemperatureLocation(location: Int): String? = when (location) {
-        SkinTemperatureRecord.MEASUREMENT_LOCATION_UNKNOWN -> null
-        SkinTemperatureRecord.MEASUREMENT_LOCATION_FINGER -> "finger"
-        SkinTemperatureRecord.MEASUREMENT_LOCATION_TOE -> "toe"
-        SkinTemperatureRecord.MEASUREMENT_LOCATION_WRIST -> "wrist"
-        else -> "location code $location"
-    }
     private fun bodyTemperatureLocation(location: Int): String? = when (location) {
         BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_UNKNOWN -> null
         BodyTemperatureMeasurementLocation.MEASUREMENT_LOCATION_ARMPIT -> "armpit"

@@ -409,9 +409,6 @@ fun App(
     nutritionPermissionGranted: Boolean = false,
     mindfulnessPermissionGranted: Boolean = false,
     mindfulnessFeatureAvailable: Boolean = false,
-    skinTemperatureFeatureAvailable: Boolean? = null,
-    skinTemperaturePermissionGranted: Boolean = false,
-    onRequestSkinTemperaturePermission: () -> Unit = {},
     onRequestHydrationPermission: () -> Unit = {},
     onRequestNutritionPermission: () -> Unit = {},
     onRequestMindfulnessPermission: () -> Unit = {},
@@ -1529,19 +1526,6 @@ fun App(
                                     Text("Optional Health Connect reads are processed on-device, not copied into the app cache or uploaded by this app. Missing logs are unknown, not zero.", color = SecondaryText)
                                     PermissionSetting("Hydration", hydrationPermissionGranted, onRequestHydrationPermission)
                                     PermissionSetting("Nutrition", nutritionPermissionGranted, onRequestNutritionPermission)
-                                    when (skinTemperatureFeatureAvailable) {
-                                        true -> PermissionSetting(
-                                            "Skin-temperature deviations",
-                                            skinTemperaturePermissionGranted,
-                                            onRequestSkinTemperaturePermission,
-                                        )
-                                        false -> Text("Skin temperature: not supported by this Health Connect version", color = SecondaryText)
-                                        null -> Text("Checking skin-temperature support…", color = SecondaryText)
-                                    }
-                                    Text(
-                                        "Skin-temperature records are exporter-provided deltas with a separately labeled source reference, not core temperature or a fever signal.",
-                                        color = SecondaryText,
-                                    )
                                     if (!mindfulnessFeatureAvailable) {
                                         Text("Mindfulness: not supported", color = SecondaryText)
                                     } else {
@@ -1928,12 +1912,12 @@ fun App(
                     visibleWidgets.forEach { widget ->
                         item(span = {
                             if (widget.title.startsWith("Wheelchair pushes · ") ||
-                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
                             ) GridItemSpan(maxLineSpan) else GridItemSpan(1)
                         }) {
                             val widgetId = "${category?.name}:${widget.title}"
                             val cardModifier = if (widget.title.startsWith("Wheelchair pushes · ") ||
-                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory", "Skin temperature · exploratory")
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
                             ) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)

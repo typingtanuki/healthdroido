@@ -226,3 +226,7 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Recorded a no-go decision on cycle-history display until a compatible Health Connect writer, real records and a clear user need are verified; no new permissions or UI were added.
 - Recorded a no-go decision on workout-route display until a real Health Connect route exporter and foreground consent cases can be verified; no Health Connect route permission or route UI was added.
 - Recorded no-go decisions on Garmin's separate Health API and expanded Health Connect FHIR access; retained only the current opt-in, read-only medication summary import.
+
+## 2026-11-21
+
+- Removed the optional skin-temperature Health Connect permission, reader, card, chart, and shared trend tests because no compatible exporter could be validated.

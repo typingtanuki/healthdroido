@@ -36,8 +36,7 @@ object DashboardWidgetCache {
         val storedWidgets = JSONObject()
         categories.forEach { category ->
             widgets[category]?.let { entries ->
-                val cacheableEntries = entries.filterNot { it.title == "Skin temperature · exploratory" }
-                storedWidgets.put(category.name, JSONArray().apply { cacheableEntries.forEach { put(it.toJson()) } })
+                storedWidgets.put(category.name, JSONArray().apply { entries.forEach { put(it.toJson()) } })
             }
         }
         JSONObject()
