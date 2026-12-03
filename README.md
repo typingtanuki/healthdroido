@@ -55,3 +55,7 @@ Documentation follows [Diátaxis](https://diataxis.fr/):
 - [Release notes](docs/RELEASE_NOTES.md)
 
 Contributor instructions: [AGENTS.md](AGENTS.md).
+
+## License
+
+Copyright (c) 2026 Clerc Mathias. Licensed under the [MIT License](LICENSE).
