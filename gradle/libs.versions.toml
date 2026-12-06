@@ -1,14 +1,14 @@
 [versions]
-kotlin = "2.4.21"
-compose = "1.12.2"
-agp = "9.4.1"
+kotlin = "2.5.0"
+compose = "1.13.0"
+agp = "9.5.3"
 ktlintPlugin = "14.2.0"
 healthConnect = "1.2.0-alpha06"
 work = "2.12.0"
 orgJson = "20260814"
 activityCompose = "1.13.0"
-cameraX = "1.6.2"
-playServicesLocation = "21.3.0"
+cameraX = "1.7.0"
+playServicesLocation = "21.4.0"
 zxing = "3.5.4"
 
 [libraries]

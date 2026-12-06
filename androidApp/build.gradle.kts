@@ -10,7 +10,7 @@ description = "Health and wellness dashboard for user-authorized Health Connect 
 extensions.configure<ApplicationExtension> {
     namespace = "com.github.typingtanuki.healthdroido.androidApp"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
