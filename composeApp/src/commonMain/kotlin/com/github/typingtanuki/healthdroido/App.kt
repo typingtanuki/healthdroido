@@ -433,6 +433,8 @@ fun App(
     widgetVisibilitySettingsAvailable: Boolean = false,
     healthInsightsSettingsAvailable: Boolean = false,
     healthInsightsEnabled: Boolean = false,
+    healthInsightNotificationsEnabled: Boolean = false,
+    onHealthInsightNotificationsEnabledChanged: (Boolean) -> Unit = {},
     onHealthInsightsEnabledChanged: (Boolean) -> Unit = {},
     permissionSettingsAvailable: Boolean = false,
     trackingSettingsAvailable: Boolean = false,
@@ -670,6 +672,22 @@ fun App(
                 WhiteTextButton(onClick = { clearMusicListeningDataRequested.value = true }) { Text("Clear listening history") }
                 if (!wellnessUsageAccessGranted || !wellnessNotificationAccessGranted) {
                     Text("Manage optional Wellness access in Settings → Permissions.", color = SecondaryText)
+                }
+            }
+            if (reviewWidgets.isNotEmpty() && selectedTab.intValue != 0) {
+                Card(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clickable { selectedTab.intValue = 0 },
+                    colors = CardDefaults.cardColors(containerColor = CardGold),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Unusual changes in your health trends", color = Gold, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${reviewWidgets.size} ${if (reviewWidgets.size == 1) "personal-pattern finding" else "personal-pattern findings"} in recent recorded health data; not a diagnosis.",
+                            color = SecondaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text("Open For review", color = PrimaryText, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
             if (selectedDestination == DashboardDestination.More && selectedTab.intValue != moreLandingTab) {
@@ -1420,8 +1438,14 @@ fun App(
                                         healthInsightsEnabled,
                                         onCheckedChange = onHealthInsightsEnabledChanged,
                                     )
+                                    SettingsSwitchRow(
+                                        "Send Android notifications for new findings",
+                                        healthInsightNotificationsEnabled,
+                                        enabled = healthInsightsEnabled,
+                                        onCheckedChange = onHealthInsightNotificationsEnabledChanged,
+                                    )
                                     Text(
-                                        "No notifications, health score, diagnosis, illness or stress prediction, or treatment advice. The personal range uses a 1.5×IQR exploratory fence and has not been clinically validated. Review frequency has not been evaluated with real exporter data; this remains an opt-in preview. Readings can vary with device fit, exercise, sleep, travel, alcohol, medication and illness; co-moving signals are not independent confirmation. You can turn this off here at any time.",
+                                        "The personal range uses a 1.5×IQR exploratory fence and has not been clinically validated. Review frequency has not been evaluated with real exporter data; this remains an opt-in preview. Notifications are sent only after health data refreshes in the app; background monitoring is not provided. Readings can vary with device fit, exercise, sleep, travel, alcohol, medication and illness; co-moving signals are not independent confirmation. This does not diagnose or rule out illness or replace urgent care.",
                                         color = SecondaryText,
                                         modifier = Modifier.padding(vertical = 8.dp),
                                         style = MaterialTheme.typography.bodySmall,

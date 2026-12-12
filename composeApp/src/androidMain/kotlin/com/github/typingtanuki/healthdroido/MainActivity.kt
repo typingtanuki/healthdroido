@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         TRACKING,
         STEP_TARGET,
         SETTINGS,
+        HEALTH_INSIGHTS,
     }
 
     private val permissionsByCategory by lazy {
@@ -234,6 +235,7 @@ class MainActivity : ComponentActivity() {
     private var preSleepAppUseEnabled by mutableStateOf(false)
     private var hiddenWidgetIds by mutableStateOf(emptySet<String>())
     private var healthInsightsEnabled by mutableStateOf(false)
+    private var healthInsightNotificationsEnabled by mutableStateOf(false)
     private var metricsLoading = false
     private var metricsLoadError: String? = null
     private var refreshJob: Job? = null
@@ -271,6 +273,12 @@ class MainActivity : ComponentActivity() {
             }
             PostNotificationPermissionFlow.SETTINGS.name -> {
                 medicationNotificationPermissionDenied = !granted
+                showApp()
+            }
+            PostNotificationPermissionFlow.HEALTH_INSIGHTS.name -> {
+                healthInsightNotificationsEnabled = granted
+                preferences.edit().putBoolean("health_insight_notifications_enabled", granted).apply()
+                if (granted) requestRefreshData(force = true) else HealthInsightNotifier.clearLastFinding(this)
                 showApp()
             }
             else -> showApp()
@@ -476,6 +484,7 @@ class MainActivity : ComponentActivity() {
         stepTargetNotificationsEnabled = settings.getBoolean(StepTargetNotificationWorker.KEY_ENABLED, false)
         hiddenWidgetIds = settings.getStringSet("hidden_widgets", emptySet()).orEmpty().toSet()
         healthInsightsEnabled = settings.getBoolean("health_insights_enabled", false)
+        healthInsightNotificationsEnabled = settings.getBoolean("health_insight_notifications_enabled", false)
         healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
             HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
             HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
@@ -602,6 +611,12 @@ class MainActivity : ComponentActivity() {
             } finally {
                 if (!isFinishing && !isDestroyed) {
                     metricsLoading = false
+                    if (metricsLoadError == null) {
+                        HealthInsightNotifier.notifyFindings(
+                            this@MainActivity,
+                            collectReviewWidgets(widgets, hiddenWidgetIds, dataReady = true, optedIn = healthInsightsEnabled),
+                        )
+                    }
                     showApp()
                 }
             }
@@ -829,6 +844,25 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
                         .putBoolean("health_insights_enabled", enabled)
                         .apply()
+                    if (enabled) requestRefreshData(force = true) else HealthInsightNotifier.clearLastFinding(this)
+                },
+                healthInsightNotificationsEnabled = healthInsightNotificationsEnabled,
+                onHealthInsightNotificationsEnabledChanged = { enabled ->
+                    if (!enabled) {
+                        healthInsightNotificationsEnabled = false
+                        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                            .putBoolean("health_insight_notifications_enabled", false)
+                            .apply()
+                        HealthInsightNotifier.clearLastFinding(this)
+                    } else if (hasPostNotificationPermission()) {
+                        healthInsightNotificationsEnabled = true
+                        getSharedPreferences("healthdroido_settings", MODE_PRIVATE).edit()
+                            .putBoolean("health_insight_notifications_enabled", true)
+                            .apply()
+                        requestRefreshData(force = true)
+                    } else {
+                        requestPostNotificationPermission(PostNotificationPermissionFlow.HEALTH_INSIGHTS)
+                    }
                 },
                 widgetVisibilitySettingsAvailable = true,
                 permissionSettingsAvailable = true,
