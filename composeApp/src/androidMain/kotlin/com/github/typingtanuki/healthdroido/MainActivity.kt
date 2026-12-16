@@ -507,6 +507,20 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun refreshHealthConnectAvailability() {
+        healthConnectStatus = when (HealthConnectClient.getSdkStatus(this, "com.google.android.apps.healthdata")) {
+            HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.Available
+            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.UpdateRequired
+            else -> HealthConnectStatus.Unavailable
+        }
+        healthClient = if (healthConnectStatus == HealthConnectStatus.Available) {
+            HealthConnectClient.getOrCreate(this)
+        } else {
+            null
+        }
+        if (healthClient == null) StepTargetNotificationScheduler.sync(this, shouldRun = false)
+    }
+
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
@@ -530,6 +544,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshNextAlarmClock()
+        refreshHealthConnectAvailability()
         if (LocationTrackingStore.enabled(this)) {
             val settings = getSharedPreferences("healthdroido_settings", MODE_PRIVATE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -983,6 +998,27 @@ class MainActivity : ComponentActivity() {
                         requestTrackingPermission(workout = false)
                     }
                 },
+                onOpenHealthConnectSettings = { updateRequired ->
+                    if (updateRequired) {
+                        startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"),
+                            ),
+                        )
+                    } else {
+                        try {
+                            startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                        } catch (_: android.content.ActivityNotFoundException) {
+                            startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata"),
+                                ),
+                            )
+                        }
+                    }
+                },
                 onOpenBatterySettings = {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 },
@@ -1000,6 +1036,50 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch {
                         val missing = permissionsByCategory.getValue(category) -
                             healthClient?.permissionController?.getGrantedPermissions().orEmpty()
+                        if (missing.isNotEmpty()) permissionRequest.launch(missing)
+                    }
+                },
+                onRequestHealthWidgetPermissions = { category, widget ->
+                    lifecycleScope.launch {
+                        val required = when {
+                            category == HealthCategory.Activity && widget.title == "Workout HR, pace, power + cadence" ->
+                                permissionsByCategory.getValue(HealthCategory.Activity) + setOf(
+                                    HealthPermission.getReadPermission(HeartRateRecord::class),
+                                    workoutSpeedReadPermission,
+                                    runningCadenceReadPermission,
+                                    workoutPowerReadPermission,
+                                )
+                            category == HealthCategory.Activity && widget.title.startsWith("Wheelchair pushes") ->
+                                setOf(wheelchairPushesReadPermission)
+                            category == HealthCategory.Activity && widget.title == "Activity intensity" ->
+                                setOf(activityIntensityReadPermission)
+                            category == HealthCategory.Activity && widget.title == "Planned exercise sessions" ->
+                                setOf(plannedExerciseReadPermission)
+                            category == HealthCategory.Activity && widget.title == "Workout power" ->
+                                setOf(workoutPowerReadPermission)
+                            category == HealthCategory.Activity &&
+                                (widget.title.startsWith("Workout speed") || widget.title.contains("cadence", ignoreCase = true)) ->
+                                setOf(workoutSpeedReadPermission, runningCadenceReadPermission)
+                            category == HealthCategory.Sleep &&
+                                widget.title in setOf("Exercise + next sleep", "Workout days + next-night sleep · exploratory") ->
+                                permissionsByCategory.getValue(HealthCategory.Sleep) +
+                                    permissionsByCategory.getValue(HealthCategory.Activity)
+                            category == HealthCategory.Sleep &&
+                                widget.title in setOf("Sleep + next-morning vitals · exploratory", "Daily context + sleep + vitals · exploratory") ->
+                                permissionsByCategory.getValue(HealthCategory.Sleep) +
+                                    permissionsByCategory.getValue(HealthCategory.Vitals)
+                            category == HealthCategory.Wellness && widget.title.startsWith("Caffeine timing + sleep") ->
+                                permissionsByCategory.getValue(HealthCategory.Sleep) + setOf(nutritionReadPermission)
+                            category == HealthCategory.Wellness && widget.title.startsWith("Hydration logged") ->
+                                setOf(hydrationReadPermission)
+                            category == HealthCategory.Wellness && widget.title.startsWith("Nutrition logged") ->
+                                setOf(nutritionReadPermission)
+                            category == HealthCategory.Wellness && widget.title.startsWith("Mindfulness sessions") ->
+                                setOf(mindfulnessReadPermission)
+                            else -> permissionsByCategory.getValue(category)
+                        }
+                        val client = healthClient ?: return@launch
+                        val missing = required - client.permissionController.getGrantedPermissions()
                         if (missing.isNotEmpty()) permissionRequest.launch(missing)
                     }
                 },
@@ -1805,7 +1885,14 @@ class MainActivity : ComponentActivity() {
         } else {
             val records = readOptionalHealthRecords(client, HydrationRecord::class, range, "hydration")
             if (records == null) {
-                HealthWidget(hydrationTitle, null, "Couldn't read hydration records. Try again later; provider support may vary.", true, hasData = false)
+                HealthWidget(
+                    hydrationTitle,
+                    null,
+                    "Couldn't read hydration records. Try again later; provider support may vary.",
+                    true,
+                    hasData = false,
+                    unavailableReason = HealthWidgetUnavailableReason.ReadFailed,
+                )
             } else {
                 val uniqueRecords = records.distinctBy { it.metadata.id }
                 val loggedRecords = uniqueRecords.filter {
@@ -1852,7 +1939,14 @@ class MainActivity : ComponentActivity() {
         } else {
             val nutritionRecords = readOptionalHealthRecords(client, NutritionRecord::class, range, "nutrition")
             if (nutritionRecords == null) {
-                HealthWidget(nutritionTitle, null, "Couldn't read nutrition records. Try again later; provider support may vary.", true, hasData = false)
+                HealthWidget(
+                    nutritionTitle,
+                    null,
+                    "Couldn't read nutrition records. Try again later; provider support may vary.",
+                    true,
+                    hasData = false,
+                    unavailableReason = HealthWidgetUnavailableReason.ReadFailed,
+                )
             } else {
                 val records = nutritionRecords.distinctBy { it.metadata.id }
                 val groups = records.groupBy { it.metadata.dataOrigin.packageName }
@@ -1956,12 +2050,26 @@ class MainActivity : ComponentActivity() {
 
         val mindfulnessTitle = "Mindfulness sessions · 7d"
         val mindfulness = when {
-            !mindfulnessFeatureAvailable -> HealthWidget(mindfulnessTitle, null, "Mindfulness sessions are not supported by this Health Connect provider.", true, hasData = false)
+            !mindfulnessFeatureAvailable -> HealthWidget(
+                mindfulnessTitle,
+                null,
+                "Mindfulness sessions are not supported by this Health Connect provider.",
+                true,
+                hasData = false,
+                unavailableReason = HealthWidgetUnavailableReason.Unsupported,
+            )
             mindfulnessPermission !in granted -> HealthWidget(mindfulnessTitle, null, "Optional read access is not allowed. Enable it in Settings → Permissions.", false)
             else -> {
                 val records = readOptionalHealthRecords(client, MindfulnessSessionRecord::class, range, "mindfulness")
                 if (records == null) {
-                    HealthWidget(mindfulnessTitle, null, "Couldn't read mindfulness sessions. Try again later.", true, hasData = false)
+                    HealthWidget(
+                        mindfulnessTitle,
+                        null,
+                        "Couldn't read mindfulness sessions. Try again later.",
+                        true,
+                        hasData = false,
+                        unavailableReason = HealthWidgetUnavailableReason.ReadFailed,
+                    )
                 } else {
                     val totals = records.distinctBy { it.metadata.id }
                         .filter { it.startTime.atZone(zone).toLocalDate() >= firstDate && it.startTime.atZone(zone).toLocalDate() < today }
@@ -2025,6 +2133,7 @@ class MainActivity : ComponentActivity() {
                 true,
                 hasData = false,
                 comparisonCoverage = "Nutrition records unavailable",
+                unavailableReason = HealthWidgetUnavailableReason.ReadFailed,
             )
         }
         val sleepRecords = readOptionalHealthRecords(client, SleepSessionRecord::class, range, "caffeine timing sleep")
@@ -2036,6 +2145,7 @@ class MainActivity : ComponentActivity() {
                 true,
                 hasData = false,
                 comparisonCoverage = "Sleep records unavailable",
+                unavailableReason = HealthWidgetUnavailableReason.ReadFailed,
             )
         }
         val caffeine = nutritionRecords.distinctBy { it.metadata.id }.mapNotNull { record ->

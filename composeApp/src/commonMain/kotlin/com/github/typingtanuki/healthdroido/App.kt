@@ -115,6 +115,7 @@ data class HistoryBar(
     val sourceSummary: String? = null,
 )
 data class WellnessBarItem(val label: String, val detail: String, val fraction: Float)
+enum class HealthWidgetUnavailableReason { Unsupported, ReadFailed }
 data class HealthWidget(
     val title: String,
     val value: String?,
@@ -140,6 +141,7 @@ data class HealthWidget(
     val meter: HealthWidgetMeter? = null,
     val comparisonSummary: String? = null,
     val comparisonCoverage: String? = null,
+    val unavailableReason: HealthWidgetUnavailableReason? = null,
 )
 data class ReviewWidget(val category: HealthCategory, val widget: HealthWidget, val reason: String)
 
@@ -162,6 +164,9 @@ fun widgetVisibilityKey(category: HealthCategory, widget: HealthWidget): String 
 private fun HealthWidget.hasDisplayableContent(): Boolean =
     value != null || supportingText != null || history.isNotEmpty() || barItems.isNotEmpty() ||
         weightTrend != null || !vitalHistory.isNullOrEmpty() || meter != null
+private fun HealthWidget.hasRecordedMetricHistory(): Boolean =
+    history.any { it.hasValue } || barItems.isNotEmpty() || weightTrend != null || !vitalHistory.isNullOrEmpty()
+
 @Composable
 private fun WidgetCardHeader(title: String, onInformationClick: () -> Unit) {
     Row(
@@ -415,6 +420,8 @@ fun App(
     onRequestNutritionPermission: () -> Unit = {},
     onRequestMindfulnessPermission: () -> Unit = {},
     onRequestHistoryAccess: () -> Unit = {},
+    onOpenHealthConnectSettings: (Boolean) -> Unit = {},
+    onRequestHealthWidgetPermissions: (HealthCategory, HealthWidget) -> Unit = { _, _ -> },
     historyDays: Int = 14,
     onHistoryDaysChanged: (Int) -> Unit = {},
     journalDays: List<JournalDay> = emptyList(),
@@ -482,9 +489,15 @@ fun App(
             Text("healthdroido", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
             when (healthConnectStatus) {
                 HealthConnectStatus.Available -> Unit
-                HealthConnectStatus.Unavailable -> Text("Health Connect is unavailable. Install or enable Health Connect to read health records.", color = PrimaryText)
-                HealthConnectStatus.UpdateRequired -> Text("Update Health Connect to enable health data access.", color = PrimaryText)
-                HealthConnectStatus.AndroidOnly -> Text("Health Connect access is currently available only on Android.", color = PrimaryText)
+                HealthConnectStatus.Unavailable -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Health Connect is unavailable. Install or enable it to read health records.", color = PrimaryText, modifier = Modifier.weight(1f))
+                    WhiteTextButton(onClick = { onOpenHealthConnectSettings(false) }) { Text("Install or enable") }
+                }
+                HealthConnectStatus.UpdateRequired -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Update Health Connect to read health records.", color = PrimaryText, modifier = Modifier.weight(1f))
+                    WhiteTextButton(onClick = { onOpenHealthConnectSettings(true) }) { Text("Update") }
+                }
+                HealthConnectStatus.AndroidOnly -> Text("Health Connect is available only on Android.", color = PrimaryText)
             }
             if (metricsLoading && widgets.values.any { entries -> entries.any { it.hasDisplayableContent() } }) {
                 Text("Showing saved dashboard data while refreshing.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
@@ -584,6 +597,13 @@ fun App(
             val activeSettingsPage = settingsPage.value.takeIf { it in settingsPages } ?: settingsPages.firstOrNull().orEmpty()
             val settingsAvailable = settingsPages.isNotEmpty()
             val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
+            fun openPermissionsPage() {
+                if ("Permissions" in settingsPages) {
+                    expandedWidgetId.value = null
+                    settingsPage.value = "Permissions"
+                    selectedTab.intValue = settingsTab
+                }
+            }
             val moreLandingTab = settingsTab + 1
             val exploratoryComparisonsTab = moreLandingTab + 1
             val categoryTab = { value: HealthCategory ->
@@ -966,6 +986,19 @@ fun App(
                                                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                     if (metricsLoading && widgetCategory !in setOf(HealthCategory.Weather, HealthCategory.Wellness) && !widget.hasDisplayableContent()) {
                                                         CircularProgressIndicator(Modifier.size(20.dp), color = Gold, strokeWidth = 2.dp)
+                                                    } else if (!widget.hasData) {
+                                                        MetricEmptyState(
+                                                            category = widgetCategory,
+                                                            widget = widget,
+                                                            healthConnectStatus = healthConnectStatus,
+                                                            historyAccessAvailable = historyAccessAvailable,
+                                                            historyAccessGranted = historyAccessGranted,
+                                                            permissionSettingsAvailable = permissionSettingsAvailable,
+                                                            onRequestHistoryAccess = onRequestHistoryAccess,
+                                                            onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                                            onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                                            onOpenPermissions = ::openPermissionsPage,
+                                                        )
                                                     } else if (widget.meter != null) {
                                                         WidgetMeterDisplay(
                                                             widget.meter,
@@ -975,7 +1008,7 @@ fun App(
                                                         )
                                                     } else {
                                                         Text(
-                                                            widget.value ?: if (widget.hasPermission) "No recorded value" else "Permission needed",
+                                                            widget.value ?: "No recorded value",
                                                             color = Gold,
                                                             style = MaterialTheme.typography.titleLarge,
                                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1626,98 +1659,121 @@ fun App(
                                 }
                             }
                             "Permissions" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp)) {
-                                Text("Health Connect", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                                if (healthConnectStatus == HealthConnectStatus.Available) {
-                                    HealthCategory.entries.filter { it != HealthCategory.Wellness && it != HealthCategory.Weather }.forEach { healthCategory ->
-                                        HealthCategoryPermissionControl(
-                                            category = healthCategory,
-                                            allowed = permissionsGranted[healthCategory] == true,
-                                            onRequest = { onRequestPermissions(healthCategory) },
-                                            presentation = HealthCategoryPermissionPresentation.SettingsRow,
-                                        )
-                                    }
-                                    when (healthConnectMedicationFeatureAvailable) {
-                                        true -> PermissionSetting(
-                                            "Medication records",
-                                            healthConnectMedicationPermissionGranted,
-                                            onRequestHealthConnectMedicationPermission,
-                                        )
-                                        false -> Text("Medication records: not supported", color = SecondaryText)
-                                        null -> Text("Checking medication record support…", color = SecondaryText)
-                                    }
-                                    Text(
-                                        "Workout data permissions",
-                                        color = PrimaryText,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.padding(top = 8.dp),
-                                    )
-                                    if (!activityIntensityFeatureAvailable) {
-                                        Text("Exercise intensity: not supported", color = SecondaryText)
-                                    } else {
-                                        PermissionSetting(
-                                            "Exercise intensity",
-                                            activityIntensityPermissionGranted,
-                                            onRequestActivityIntensityPermission,
-                                        )
-                                    }
-                                    PermissionSetting(
-                                        "Wheelchair push counts",
-                                        wheelchairPushesPermissionGranted,
-                                        onRequestWheelchairPushesPermission,
-                                    )
-                                    Text(
-                                        "Optional, source-provided daily counts; missing records are unknown and are not converted to steps or calories.",
-                                        color = SecondaryText,
-                                    )
-                                    when (plannedExerciseFeatureAvailable) {
-                                        true -> {
-                                            PermissionSetting(
-                                                "Planned exercise sessions",
-                                                plannedExercisePermissionGranted,
-                                                onRequestPlannedExercisePermission,
-                                            )
-                                            Text(
-                                                "Plans are optional Health Connect records; missing completion links do not establish non-completion.",
-                                                color = SecondaryText,
-                                            )
+                                Text("Health Connect categories", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                when (healthConnectStatus) {
+                                    HealthConnectStatus.Available -> {
+                                        Card(
+                                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("Older history access (>30 days)", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
+                                                Text(
+                                                    when {
+                                                        historyAccessGranted -> "Status: enabled. Older records may be returned when Health Connect has them."
+                                                        historyAccessAvailable -> "Status: off. Health Connect may limit reads to the last 30 days."
+                                                        else -> "Status: not supported by this Health Connect version."
+                                                    },
+                                                    color = SecondaryText,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                                if (historyAccessAvailable && !historyAccessGranted) {
+                                                    GoldButton(
+                                                        onClick = onRequestHistoryAccess,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                                    ) { Text("Allow older history") }
+                                                }
+                                            }
                                         }
-                                        false -> Text("Planned exercise sessions: not supported by this Health Connect version", color = SecondaryText)
-                                        null -> Text("Checking planned-exercise support…", color = SecondaryText)
+                                        Text("Activity", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        HealthCategoryPermissionControl(
+                                            HealthCategory.Activity,
+                                            permissionsGranted[HealthCategory.Activity] == true,
+                                            { onRequestPermissions(HealthCategory.Activity) },
+                                            HealthCategoryPermissionPresentation.SettingsRow,
+                                        )
+                                        Text("Additional activity records", color = PrimaryText, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                                        if (!activityIntensityFeatureAvailable) {
+                                            Text("Exercise intensity: not supported", color = SecondaryText)
+                                        } else {
+                                            PermissionSetting("Exercise intensity", activityIntensityPermissionGranted, onRequestActivityIntensityPermission)
+                                        }
+                                        PermissionSetting("Wheelchair push counts", wheelchairPushesPermissionGranted, onRequestWheelchairPushesPermission)
+                                        Text(
+                                            "Optional, source-provided daily counts; missing records are unknown and are not converted to steps or calories.",
+                                            color = SecondaryText,
+                                        )
+                                        when (plannedExerciseFeatureAvailable) {
+                                            true -> {
+                                                PermissionSetting("Planned exercise sessions", plannedExercisePermissionGranted, onRequestPlannedExercisePermission)
+                                                Text(
+                                                    "Plans are optional Health Connect records; missing completion links do not establish non-completion.",
+                                                    color = SecondaryText,
+                                                )
+                                            }
+                                            false -> Text("Planned exercise sessions: not supported by this Health Connect version", color = SecondaryText)
+                                            null -> Text("Checking planned-exercise support…", color = SecondaryText)
+                                        }
+                                        PermissionSetting("Workout power", workoutPowerPermissionGranted, onRequestWorkoutPowerPermission)
+                                        PermissionSetting(
+                                            "Workout speed and running cadence",
+                                            workoutSpeedPermissionGranted && runningCadencePermissionGranted,
+                                            onRequestWorkoutSeriesPermissions,
+                                        )
+                                        Text("Sleep", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        HealthCategoryPermissionControl(
+                                            HealthCategory.Sleep,
+                                            permissionsGranted[HealthCategory.Sleep] == true,
+                                            { onRequestPermissions(HealthCategory.Sleep) },
+                                            HealthCategoryPermissionPresentation.SettingsRow,
+                                        )
+                                        Text("Vitals", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        HealthCategoryPermissionControl(
+                                            HealthCategory.Vitals,
+                                            permissionsGranted[HealthCategory.Vitals] == true,
+                                            { onRequestPermissions(HealthCategory.Vitals) },
+                                            HealthCategoryPermissionPresentation.SettingsRow,
+                                        )
+                                        Text("Body", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        HealthCategoryPermissionControl(
+                                            HealthCategory.Body,
+                                            permissionsGranted[HealthCategory.Body] == true,
+                                            { onRequestPermissions(HealthCategory.Body) },
+                                            HealthCategoryPermissionPresentation.SettingsRow,
+                                        )
+                                        Text("Nutrition & mindfulness", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        PermissionSetting("Hydration", hydrationPermissionGranted, onRequestHydrationPermission)
+                                        PermissionSetting("Nutrition", nutritionPermissionGranted, onRequestNutritionPermission)
+                                        if (!mindfulnessFeatureAvailable) {
+                                            Text("Mindfulness: not supported", color = SecondaryText)
+                                        } else {
+                                            PermissionSetting("Mindfulness", mindfulnessPermissionGranted, onRequestMindfulnessPermission)
+                                        }
+                                        Text("Medications", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                        when (healthConnectMedicationFeatureAvailable) {
+                                            true -> PermissionSetting("Medication records", healthConnectMedicationPermissionGranted, onRequestHealthConnectMedicationPermission)
+                                            false -> Text("Medication records: not supported", color = SecondaryText)
+                                            null -> Text("Checking medication record support…", color = SecondaryText)
+                                        }
+                                        Text(
+                                            "Optional Health Connect reads are processed on-device, not copied into the app cache or uploaded by this app. Missing logs are unknown, not zero.",
+                                            color = SecondaryText,
+                                            modifier = Modifier.padding(top = 8.dp),
+                                        )
                                     }
-                                    PermissionSetting(
-                                        "Workout power",
-                                        workoutPowerPermissionGranted,
-                                        onRequestWorkoutPowerPermission,
-                                    )
-                                    PermissionSetting(
-                                        "Workout speed and running cadence",
-                                        workoutSpeedPermissionGranted && runningCadencePermissionGranted,
-                                        onRequestWorkoutSeriesPermissions,
-                                    )
-                                    Text("Optional Health Connect reads are processed on-device, not copied into the app cache or uploaded by this app. Missing logs are unknown, not zero.", color = SecondaryText)
-                                    PermissionSetting("Hydration", hydrationPermissionGranted, onRequestHydrationPermission)
-                                    PermissionSetting("Nutrition", nutritionPermissionGranted, onRequestNutritionPermission)
-                                    if (!mindfulnessFeatureAvailable) {
-                                        Text("Mindfulness: not supported", color = SecondaryText)
-                                    } else {
-                                        PermissionSetting("Mindfulness", mindfulnessPermissionGranted, onRequestMindfulnessPermission)
+                                    HealthConnectStatus.Unavailable -> {
+                                        Text("Health Connect is unavailable. Install or enable it to manage health-data permissions.", color = SecondaryText)
+                                        WhiteTextButton(onClick = { onOpenHealthConnectSettings(false) }) { Text("Install or enable Health Connect") }
                                     }
-                                    Text(
-                                        when {
-                                            historyAccessGranted -> "Older Health Connect history access is enabled. Empty states mean no records were returned for the dates shown."
-                                            historyAccessAvailable -> "Health Connect may limit access to older records; empty states can reflect that limit."
-                                            else -> "This Health Connect version cannot grant older-history access; older records may be unavailable."
-                                        },
-                                        color = SecondaryText,
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                    )
-                                    if (historyAccessAvailable) {
-                                        PermissionSetting("Older Health Connect history access", historyAccessGranted, onRequestHistoryAccess)
+                                    HealthConnectStatus.UpdateRequired -> {
+                                        Text("Health Connect needs an update before permissions can be managed.", color = SecondaryText)
+                                        WhiteTextButton(onClick = { onOpenHealthConnectSettings(true) }) { Text("Update Health Connect") }
                                     }
-                                } else {
-                                    Text("Health Connect is not available. Install or update it to manage health-data permissions.", color = SecondaryText)
+                                    HealthConnectStatus.AndroidOnly -> Text("Health Connect permissions are available only on Android; no permission prompt is available on this platform.", color = SecondaryText)
                                 }
-                                Text("Android access", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                Text("Device & app context (optional)", color = PrimaryText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                                Text("Automatic activity tracking", color = PrimaryText, style = MaterialTheme.typography.titleSmall)
                                 PermissionSetting(
                                     "Physical activity recognition",
                                     activityRecognitionPermissionGranted,
@@ -1748,6 +1804,7 @@ fun App(
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
+                                Text("Hourly weather context", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                                 SettingsSwitchRow(
                                     label = "Collect hourly weather context",
                                     checked = weatherContextEnabled,
@@ -1770,8 +1827,9 @@ fun App(
                                     color = SecondaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
+                                Text("Screen time & app usage", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                                 PermissionSetting("Usage access", wellnessUsageAccessGranted, onRequestUsageAccess)
-                                Text("Media session tracking", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                                Text("Notification counts & media sessions", color = PrimaryText, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                                 PermissionSetting(
                                     "Notification access (counts and optional media tracking)",
                                     wellnessNotificationAccessGranted,
@@ -2018,20 +2076,53 @@ fun App(
                                                     )
                                                 }
                                             }
-                                            val coverage = when {
-                                                !widget.hasPermission -> "Permission needed"
-                                                widget.comparisonCoverage != null -> widget.comparisonCoverage
-                                                widget.hasData -> "Coverage details in info"
-                                                else -> "Collecting baseline"
-                                            }
-                                            Text(
-                                                coverage,
-                                                color = SecondaryText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 4.dp),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                            if (!widget.hasPermission || (!widget.hasData && isHealthConnectMetric(widgetCategory, widget.title) && healthConnectStatus != HealthConnectStatus.Available)) {
+                                MetricEmptyState(
+                                    category = widgetCategory,
+                                    widget = widget,
+                                    healthConnectStatus = healthConnectStatus,
+                                    historyAccessAvailable = historyAccessAvailable,
+                                    historyAccessGranted = historyAccessGranted,
+                                    permissionSettingsAvailable = permissionSettingsAvailable,
+                                    onRequestHistoryAccess = onRequestHistoryAccess,
+                                    onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                    onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                    onOpenPermissions = ::openPermissionsPage,
+                                )
+                            } else {
+                                val coverage = when {
+                                    widget.comparisonCoverage != null -> widget.comparisonCoverage
+                                    widget.hasData -> "Coverage details in info"
+                                    else -> "Collecting baseline"
+                                }
+                                Text(
+                                    coverage,
+                                    color = SecondaryText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 4.dp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                                if (
+                                    !widget.hasData && widget.hasPermission &&
+                                        isHealthConnectMetric(widgetCategory, widget.title) &&
+                                        historyAccessAvailable && !historyAccessGranted
+                                ) {
+                                    MetricEmptyState(
+                                        category = widgetCategory,
+                                        widget = widget,
+                                        healthConnectStatus = healthConnectStatus,
+                                        historyAccessAvailable = historyAccessAvailable,
+                                        historyAccessGranted = historyAccessGranted,
+                                        permissionSettingsAvailable = permissionSettingsAvailable,
+                                        onRequestHistoryAccess = onRequestHistoryAccess,
+                                        onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                        onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                        onOpenPermissions = ::openPermissionsPage,
+                                        showMessage = false,
+                                    )
+                                }
                                         }
                                     }
                                 }
@@ -2214,13 +2305,14 @@ fun App(
                                 )
                             }
                         }
-                        groupWidgets.forEach { widget ->
+                        groupWidgets.forEach widgetLoop@ { widget ->
+                        val widgetCategory = category ?: return@widgetLoop
                         item(span = {
                             if (widget.title.startsWith("Wheelchair pushes · ") ||
                                 widget.title in setOf("Activity · 7 days", "Activity intensity", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends")
                             ) GridItemSpan(maxLineSpan) else GridItemSpan(1)
                         }) {
-                            val widgetId = "${category?.name}:${widget.title}"
+                            val widgetId = "${widgetCategory.name}:${widget.title}"
                             val cardModifier = if (widget.title.startsWith("Wheelchair pushes · ") ||
                                 widget.title in setOf("Activity · 7 days", "Activity intensity", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends")
                             ) {
@@ -2241,8 +2333,27 @@ fun App(
                                     }
                                     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                                         WidgetCardHeader(widget.title) { expandedWidgetId.value = widgetId }
-                                        if (widget.meter != null) {
-                                            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                        val isLoading = isWidgetLoading(widget)
+                                        val hasVisualization = widget.weightTrend != null || widget.history.isNotEmpty() || widget.barItems.isNotEmpty()
+                                        when {
+                                            isLoading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                            }
+                                            !widget.hasData && !widget.hasRecordedMetricHistory() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                MetricEmptyState(
+                                                    category = widgetCategory,
+                                                    widget = widget,
+                                                    healthConnectStatus = healthConnectStatus,
+                                                    historyAccessAvailable = historyAccessAvailable,
+                                                    historyAccessGranted = historyAccessGranted,
+                                                    permissionSettingsAvailable = permissionSettingsAvailable,
+                                                    onRequestHistoryAccess = onRequestHistoryAccess,
+                                                    onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                                    onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                                    onOpenPermissions = ::openPermissionsPage,
+                                                )
+                                            }
+                                            widget.meter != null && widget.hasData -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                                                 WidgetMeterDisplay(
                                                     widget.meter,
                                                     "${widget.title}: ${widget.value ?: "No data"}",
@@ -2250,81 +2361,67 @@ fun App(
                                                     Modifier.fillMaxSize(),
                                                 )
                                             }
-                                        } else {
-                                            val isLoading = isWidgetLoading(widget)
-                                            val hasVisualization = widget.weightTrend != null || widget.history.isNotEmpty() || widget.barItems.isNotEmpty()
-                                            if (hasVisualization) {
-                                                if (isLoading) {
-                                                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                                            hasVisualization -> {
+                                                Text(
+                                                    widget.value ?: "No data",
+                                                    color = Gold,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(top = 4.dp),
+                                                )
+                                                if (widget.weightTrend != null) {
+                                                    WeightTrendChart(widget.weightTrend, Modifier.fillMaxWidth().weight(1f))
+                                                } else if (widget.history.isNotEmpty()) {
+                                                    Histogram(
+                                                        widget.history,
+                                                        Modifier.fillMaxWidth().weight(1f),
+                                                        widget.historyTarget,
+                                                        widget.scaleHistoryToDataRange,
+                                                        showBinAverageMarkers = widget.title == "Heart-rate variability",
+                                                    )
+                                                } else if (widget.title == "Personal trends" || widget.title == "Overnight vital trends") {
+                                                    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        widget.barItems.forEach { item ->
+                                                            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                                                Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
+                                                                Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = if (widget.title == "Overnight vital trends") 2 else 1, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                        }
                                                     }
                                                 } else {
-                                                    Text(
-                                                        widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
-                                                        color = Gold,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.padding(top = 4.dp),
-                                                    )
-                                                    if (widget.weightTrend != null) {
-                                                        WeightTrendChart(widget.weightTrend, Modifier.fillMaxWidth().weight(1f))
-                                                    } else if (widget.history.isNotEmpty()) {
-                                                        Histogram(
-                                                            widget.history,
-                                                            Modifier.fillMaxWidth().weight(1f),
-                                                            widget.historyTarget,
-                                                            widget.scaleHistoryToDataRange,
-                                                            showBinAverageMarkers = widget.title == "Heart-rate variability",
-                                                        )
-                                                    } else if (widget.title == "Personal trends" || widget.title == "Overnight vital trends") {
-                                                        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            widget.barItems.forEach { item ->
-                                                                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
-                                                                    Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.72f), maxLines = if (widget.title == "Overnight vital trends") 2 else 1, overflow = TextOverflow.Ellipsis)
-                                                                }
-                                                            }
-                                                        }
-                                                    } else {
-                                                        Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                            val displayedItems =
-                                                                if (widget.title.startsWith("Wheelchair pushes · ")) widget.barItems
-                                                                else widget.barItems.take(3)
-                                                            displayedItems.forEach { item ->
-                                                                Row(
-                                                                    Modifier.fillMaxWidth().weight(1f).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
-                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        val displayedItems =
+                                                            if (widget.title.startsWith("Wheelchair pushes · ")) widget.barItems
+                                                            else widget.barItems.take(3)
+                                                        displayedItems.forEach { item ->
+                                                            Row(
+                                                                Modifier.fillMaxWidth().weight(1f).background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 4.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                            ) {
+                                                                Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
+                                                                Box(
+                                                                    Modifier.weight(0.72f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small),
+                                                                    contentAlignment = Alignment.CenterStart,
                                                                 ) {
-                                                                    Text(item.label, color = SecondaryText, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.28f), maxLines = 1)
                                                                     Box(
-                                                                        Modifier.weight(0.72f).fillMaxHeight().background(MutedGold.copy(alpha = 0.16f), MaterialTheme.shapes.small),
-                                                                        contentAlignment = Alignment.CenterStart,
-                                                                    ) {
-                                                                        Box(
-                                                                            Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
-                                                                                .background(MutedGold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
-                                                                        )
-                                                                        Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                                                                    }
+                                                                        Modifier.fillMaxWidth(item.fraction.coerceIn(0f, 1f)).fillMaxHeight()
+                                                                            .background(MutedGold.copy(alpha = 0.35f), MaterialTheme.shapes.small),
+                                                                    )
+                                                                    Text(item.detail, color = PrimaryText, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
                                                                 }
                                                             }
                                                         }
                                                     }
                                                 }
-                                            } else {
-                                                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                                                    if (isLoading) {
-                                                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                                                    } else {
-                                                        Text(
-                                                            widget.value ?: if (widget.hasPermission) "No data" else "Permission needed",
-                                                            color = Gold,
-                                                            style = MaterialTheme.typography.headlineSmall,
-                                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                                        )
-                                                    }
-                                                }
+                                            }
+                                            else -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    widget.value ?: "No data",
+                                                    color = Gold,
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                )
                                             }
                                         }
                                     }
@@ -2351,16 +2448,53 @@ fun App(
                                         color = SecondaryText,
                                         style = MaterialTheme.typography.labelSmall,
                                     )
+                                    val emptyBodyMetric = bodySnapshotWidgets.firstOrNull { row ->
+                                        if (row.hasData || isWidgetLoading(row)) {
+                                            false
+                                        } else {
+                                            when (
+                                                metricEmptyStateKind(
+                                                    HealthCategory.Body,
+                                                    healthConnectStatus,
+                                                    row.hasPermission,
+                                                    historyAccessAvailable,
+                                                    historyAccessGranted,
+                                                    row.title,
+                                                    row.unavailableReason,
+                                                )
+                                            ) {
+                                                MetricEmptyStateKind.ProviderUnavailable,
+                                                MetricEmptyStateKind.ProviderUpdateRequired,
+                                                MetricEmptyStateKind.PermissionNeeded,
+                                                MetricEmptyStateKind.OlderHistoryRestricted -> true
+                                                MetricEmptyStateKind.AndroidOnly,
+                                                MetricEmptyStateKind.NoRecords,
+                                                MetricEmptyStateKind.DataUnavailable -> false
+                                            }
+                                        }
+                                    }
                                     bodySnapshotWidgets.sortedBy { bodySnapshotMetricOrder(it.title) }.forEach { row ->
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             WidgetCardHeader(row.title) {
                                                 expandedWidgetId.value = widgetVisibilityKey(HealthCategory.Body, row)
                                             }
                                             Text(
-                                                row.value ?: when {
-                                                    isWidgetLoading(row) -> "Loading…"
-                                                    !row.hasPermission -> "Permission needed"
-                                                    else -> "No data"
+                                                row.value ?: if (isWidgetLoading(row)) {
+                                                    "Loading…"
+                                                } else {
+                                                    metricEmptyStateMessage(
+                                                        metricEmptyStateKind(
+                                                            HealthCategory.Body,
+                                                            healthConnectStatus,
+                                                            row.hasPermission,
+                                                            historyAccessAvailable,
+                                                            historyAccessGranted,
+                                                            row.title,
+                                                            row.unavailableReason,
+                                                        ),
+                                                        HealthCategory.Body,
+                                                    row.supportingText,
+                                                )
                                                 },
                                                 color = if (row.value == null) SecondaryText else Gold,
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -2368,6 +2502,21 @@ fun App(
                                             row.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                                             row.updatedAt?.let { Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                                         }
+                                    }
+                                    emptyBodyMetric?.let { row ->
+                                        MetricEmptyState(
+                                            category = HealthCategory.Body,
+                                            widget = row,
+                                            healthConnectStatus = healthConnectStatus,
+                                            historyAccessAvailable = historyAccessAvailable,
+                                            historyAccessGranted = historyAccessGranted,
+                                            permissionSettingsAvailable = permissionSettingsAvailable,
+                                            onRequestHistoryAccess = onRequestHistoryAccess,
+                                            onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                            onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                            onOpenPermissions = ::openPermissionsPage,
+                                            showMessage = false,
+                                        )
                                     }
                                 }
                             }
@@ -2414,10 +2563,10 @@ fun App(
                     label = { Text("More") },
                 )
             }
-            val expandedWidget = allWidgets.firstOrNull { (widgetCategory, widget) ->
+            val expandedWidgetEntry = allWidgets.firstOrNull { (widgetCategory, widget) ->
                 widgetVisibilityKey(widgetCategory, widget) == expandedWidgetId.value
-            }?.second
-            expandedWidget?.let { widget ->
+            }
+            expandedWidgetEntry?.let { (widgetCategory, widget) ->
                 AlertDialog(
                     onDismissRequest = { expandedWidgetId.value = null },
                     containerColor = HealthPalette.navy,
@@ -2427,9 +2576,26 @@ fun App(
                             Modifier.verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(widget.value ?: if (widget.hasPermission) "No data" else "Permission needed", color = Gold, style = MaterialTheme.typography.headlineSmall)
+                            if (isWidgetLoading(widget)) {
+                                Text("Loading…", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                            } else if (!widget.hasData) {
+                                MetricEmptyState(
+                                    category = widgetCategory,
+                                    widget = widget,
+                                    healthConnectStatus = healthConnectStatus,
+                                    historyAccessAvailable = historyAccessAvailable,
+                                    historyAccessGranted = historyAccessGranted,
+                                    permissionSettingsAvailable = permissionSettingsAvailable,
+                                    onRequestHistoryAccess = onRequestHistoryAccess,
+                                    onOpenHealthConnectSettings = onOpenHealthConnectSettings,
+                                    onRequestWidgetPermission = onRequestHealthWidgetPermissions,
+                                    onOpenPermissions = ::openPermissionsPage,
+                                )
+                            } else {
+                                Text(widget.value ?: "No data", color = Gold, style = MaterialTheme.typography.headlineSmall)
+                            }
                             widget.supportingText?.let { Text(it, color = SecondaryText) }
-                            widget.meter?.let { meter ->
+                            widget.meter?.takeIf { widget.hasData }?.let { meter ->
                                 WidgetMeterDisplay(
                                     meter,
                                     "${widget.title}: ${widget.value ?: "No data"}",
@@ -2440,12 +2606,6 @@ fun App(
                             widget.reviewNote?.let { Text(it, color = SecondaryText) }
                             widget.source?.let { Text("Source: $it", color = SecondaryText) }
                             widget.updatedAt?.let { Text("Updated: $it", color = SecondaryText) }
-                            if (widget.title in setOf("Blood pressure", "Blood glucose") && !widget.hasPermission) {
-                                Text(
-                                    "Grant this record's read permission under Settings → Permissions → Vitals to see its history.",
-                                    color = SecondaryText,
-                                )
-                            }
                             widget.vitalHistory?.let { days ->
                                 Text(
                                     "Recent ${days.size}-day history · local dates, oldest first",
@@ -3004,6 +3164,63 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Mindfulness sessions · 7d",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
+}
+
+@Composable
+private fun MetricEmptyState(
+    category: HealthCategory,
+    widget: HealthWidget,
+    healthConnectStatus: HealthConnectStatus,
+    historyAccessAvailable: Boolean,
+    historyAccessGranted: Boolean,
+    permissionSettingsAvailable: Boolean,
+    onRequestHistoryAccess: () -> Unit,
+    onOpenHealthConnectSettings: (Boolean) -> Unit,
+    onRequestWidgetPermission: (HealthCategory, HealthWidget) -> Unit,
+    onOpenPermissions: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    showMessage: Boolean = true,
+) {
+    val kind = metricEmptyStateKind(
+        category,
+        healthConnectStatus,
+        widget.hasPermission,
+        historyAccessAvailable,
+        historyAccessGranted,
+        widget.title,
+        widget.unavailableReason,
+    )
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (showMessage) {
+            Text(
+                metricEmptyStateMessage(kind, category, widget.supportingText),
+                color = SecondaryText,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when (kind) {
+            MetricEmptyStateKind.ProviderUnavailable ->
+                WhiteTextButton(onClick = { onOpenHealthConnectSettings(false) }) { Text("Install or enable") }
+            MetricEmptyStateKind.ProviderUpdateRequired ->
+                WhiteTextButton(onClick = { onOpenHealthConnectSettings(true) }) { Text("Update Health Connect") }
+            MetricEmptyStateKind.PermissionNeeded -> when {
+                isHealthConnectMetric(category, widget.title) ->
+                    WhiteTextButton(onClick = { onRequestWidgetPermission(category, widget) }) { Text("Grant") }
+                permissionSettingsAvailable ->
+                    WhiteTextButton(onClick = onOpenPermissions) { Text("Open permissions") }
+            }
+            MetricEmptyStateKind.OlderHistoryRestricted ->
+                WhiteTextButton(onClick = onRequestHistoryAccess) { Text("Allow older history") }
+            MetricEmptyStateKind.AndroidOnly, MetricEmptyStateKind.NoRecords, MetricEmptyStateKind.DataUnavailable -> Unit
+        }
+    }
 }
 
 @Composable
