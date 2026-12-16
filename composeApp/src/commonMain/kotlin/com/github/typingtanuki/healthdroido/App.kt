@@ -495,13 +495,13 @@ fun App(
             }
             val tabCategories = HealthCategory.entries.filter { wellnessAvailable || it != HealthCategory.Wellness }
             val reviewWidgets = collectReviewWidgets(widgets, hiddenWidgetIds, !metricsLoading && metricsLoadError == null, healthInsightsEnabled)
-            val reviewTabVisible = reviewWidgets.isNotEmpty()
-            val reviewOffset = if (reviewTabVisible) 1 else 0
+            val reviewTabVisible = healthInsightsEnabled
+            val reviewOffset = 1
             val overviewTabCount = if (dailyOverviewsAvailable) 2 else 0
             val categoryOffset = reviewOffset + overviewTabCount
             val morningOverviewTab = reviewOffset
             val nightOverviewTab = morningOverviewTab + 1
-            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, reviewTabVisible, overviewTabCount) {
+            val selectedTab = rememberSaveable(detectedTabRequest, medicationTabRequest, wellnessAvailable, overviewTabCount) {
                 mutableIntStateOf(
                     when {
                         medicationTabRequest > 0 -> tabCategories.size + categoryOffset + 2
@@ -594,29 +594,50 @@ fun App(
                 activityCategoryTab,
                 sleepCategoryTab,
                 vitalsCategoryTab,
+                activityAliasTab = activityTab,
             )
-            val moreDestinations = buildList {
+            val moreSections: List<Pair<String, List<Pair<String, Int>>>> = buildList {
+                add("Log & Records" to buildList {
+                    add("Journal" to journalTab)
+                    if (medicationNotebookAvailable) add("お薬手帳 · Medication" to medicationTab)
+                })
+                add("Body & Context" to buildList {
+                    categoryTab(HealthCategory.Body)?.let { add("Body" to it) }
+                    categoryTab(HealthCategory.Wellness)?.let { add("Wellness" to it) }
+                    categoryTab(HealthCategory.Weather)?.let { add("Weather" to it) }
+                })
+                add("Insights & System" to buildList {
+                    if (reviewTabVisible) add("For review" to 0)
+                    if (settingsAvailable) add("Settings" to settingsTab)
+                })
+            }
+            val moreDestinations = moreSections.flatMap { it.second }
+            val dashboardDestinations = buildList {
                 if (dailyOverviewsAvailable) add("Overview" to morningOverviewTab)
                 add("Activity" to activityCategoryTab)
                 add("Sleep" to sleepCategoryTab)
                 add("Vitals" to vitalsCategoryTab)
-                if (reviewTabVisible) add("For review" to 0)
-                tabCategories.forEachIndexed { index, value ->
-                    if (value != HealthCategory.Activity && value != HealthCategory.Sleep && value != HealthCategory.Vitals) {
-                        add(value.title to (categoryOffset + index))
-                    }
-                }
-                add("Journal" to journalTab)
-                add("Movement" to activityTab)
-                if (medicationNotebookAvailable) add("お薬手帳 · Medication" to medicationTab)
-                if (settingsAvailable) add("Settings" to settingsTab)
             }
-            val allDestinations = moreDestinations
+            val allDestinations = dashboardDestinations + moreDestinations
             val footerSelection = rememberSaveable { mutableStateOf("") }
             val defaultFooterIds = listOf("Overview", "Activity", "Sleep", "Vitals")
             val selectedFooterNames = (footerSelection.value.takeIf { it.isNotEmpty() }?.split("|") ?: defaultFooterIds)
                 .filter { name -> allDestinations.any { it.first == name } }.distinct()
+            val selectedDestinationIsPinned = when (selectedDestination) {
+                DashboardDestination.Overview -> "Overview" in selectedFooterNames
+                DashboardDestination.Activity -> "Activity" in selectedFooterNames
+                DashboardDestination.Sleep -> "Sleep" in selectedFooterNames
+                DashboardDestination.Vitals -> "Vitals" in selectedFooterNames
+                DashboardDestination.More -> true
+            }
+            val moreNavigationSelected = moreNavigationShouldBeSelected(
+                selectedDestination,
+                selectedDestinationIsPinned,
+            )
             val footerDestinations = selectedFooterNames.mapNotNull { name -> allDestinations.firstOrNull { it.first == name } }
+            val unpinnedDashboardDestinations = dashboardDestinations.filterNot { it.first in selectedFooterNames }
+            val displayedMoreSections = if (unpinnedDashboardDestinations.isEmpty()) moreSections
+                else moreSections + ("Dashboard pages" to unpinnedDashboardDestinations)
             val category = tabCategories.getOrNull(selectedTab.intValue - categoryOffset)
             val currentWidgets = category?.let { widgets[it] }.orEmpty()
             val categoryWidgets = when {
@@ -692,6 +713,8 @@ fun App(
             }
             if (selectedDestination == DashboardDestination.More && selectedTab.intValue != moreLandingTab) {
                 WhiteTextButton(onClick = { selectedTab.intValue = moreLandingTab }) { Text("← More") }
+            } else if (selectedTab.intValue == activityTab) {
+                WhiteTextButton(onClick = { selectedTab.intValue = activityCategoryTab }) { Text("← Activity metrics") }
             }
             SwipeableTabPage(
                 selectedTabIndex = selectedTab.intValue,
@@ -712,6 +735,15 @@ fun App(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         LazyColumn(Modifier.weight(1f)) {
+                            if (reviewWidgets.isEmpty()) {
+                                item(key = "review-empty") {
+                                    Text(
+                                        "No eligible personal-pattern findings are available right now.",
+                                        color = SecondaryText,
+                                        modifier = Modifier.padding(12.dp),
+                                    )
+                                }
+                            }
                             items(reviewWidgets, key = { widgetVisibilityKey(it.category, it.widget) }) { finding ->
                                 val widgetId = widgetVisibilityKey(finding.category, finding.widget)
                                 Card(
@@ -792,8 +824,40 @@ fun App(
                             color = SecondaryText,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (isMorning) {
+                            WhiteTextButton(onClick = {
+                                val today = LocalDate.now()
+                                onJournalWeekChanged(journalWeekStart(today))
+                                selectedTab.intValue = journalTab
+                                onJournalTabOpened()
+                                editingDailyContextDate.value = today
+                            }) { Text("Journal check-in") }
+                        }
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (period == DailyOverviewPeriod.Tonight) {
+                                if (workoutActive) {
+                                    item(key = "tonight-active-workout") {
+                                        Card(
+                                            Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = CardGold),
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    "Workout recording is active",
+                                                    color = PrimaryText,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 2,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                WhiteTextButton(onClick = onEndWorkout) { Text("End") }
+                                            }
+                                        }
+                                    }
+                                }
                                 item(key = "tonight-next-alarm") {
                                     Card(
                                         Modifier.fillMaxWidth(),
@@ -1065,13 +1129,29 @@ fun App(
                     }
                 } else if (selectedTab.intValue == activityTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
-                        Text("Activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                        GoldButton(
-                            onClick = { openActivityEditor(null) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
-                        ) {
-                            Text("Add activity manually")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { selectedTab.intValue = activityCategoryTab },
+                                label = { Text("Metrics") },
+                                colors = selectedChipColors,
+                            )
+                            FilterChip(
+                                selected = true,
+                                onClick = { selectedTab.intValue = activityTab },
+                                label = { Text("Workouts & activities") },
+                                colors = selectedChipColors,
+                            )
+                        }
+                        Text("Workouts & activities", color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                        if (trackingSettingsAvailable) {
+                            GoldButton(
+                                onClick = { openActivityEditor(null) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                            ) {
+                                Text("Log activity manually")
+                            }
                         }
                         if (autoActivities.isEmpty() && healthConnectWorkouts.isEmpty()) {
                             Text(
@@ -1834,23 +1914,28 @@ fun App(
                 } else if (selectedTab.intValue == moreLandingTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("More", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
-                        Text("Body metrics, weather, logs, medication, and settings.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
+                        Text("Logs, body and context, insights, and system settings.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
                         LazyColumn(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(moreDestinations, key = { it.first }) { (title, tabIndex) ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().clickable {
-                                        selectedTab.intValue = tabIndex
-                                        if (tabIndex == journalTab) onJournalTabOpened()
-                                    },
-                                    colors = CardDefaults.cardColors(containerColor = CardGold),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                            displayedMoreSections.forEach { (sectionTitle, destinations) ->
+                                item(key = "more-heading-$sectionTitle") {
+                                    Text(sectionTitle, color = Gold, style = MaterialTheme.typography.titleMedium)
+                                }
+                                items(destinations, key = { it.first }) { (title, tabIndex) ->
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedTab.intValue = tabIndex
+                                            if (tabIndex == journalTab) onJournalTabOpened()
+                                        },
+                                        colors = CardDefaults.cardColors(containerColor = CardGold),
                                     ) {
-                                        Text(title, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
-                                        Text("›", color = SecondaryText, style = MaterialTheme.typography.titleLarge)
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(title, color = PrimaryText, style = MaterialTheme.typography.titleMedium)
+                                            Text("›", color = SecondaryText, style = MaterialTheme.typography.titleLarge)
+                                        }
                                     }
                                 }
                             }
@@ -1862,6 +1947,40 @@ fun App(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                    if (category == HealthCategory.Activity) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { selectedTab.intValue = activityCategoryTab },
+                                    label = { Text("Metrics") },
+                                    colors = selectedChipColors,
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { selectedTab.intValue = activityTab },
+                                    label = { Text("Workouts & activities") },
+                                    colors = selectedChipColors,
+                                )
+                            }
+                        }
+                        if (trackingSettingsAvailable) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                GoldButton(
+                                    onClick = if (workoutActive) onEndWorkout else onStartWorkout,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ButtonGold, contentColor = BlackGold),
+                                ) {
+                                    Text(if (workoutActive) "End workout recording" else "Start workout recording")
+                                }
+                            }
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                WhiteTextButton(onClick = { openActivityEditor(null) }) {
+                                    Text("Log activity manually")
+                                }
+                            }
+                        }
+                    }
                     if (category == HealthCategory.Vitals && unrecordedVitals.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             FilterChip(
@@ -2061,7 +2180,8 @@ fun App(
             ) {
                 footerDestinations.forEach { (name, tabIndex) ->
                     NavigationBarItem(
-                        selected = selectedTab.intValue == tabIndex,
+                        selected = selectedTab.intValue == tabIndex ||
+                            (name == "Activity" && selectedTab.intValue == activityTab),
                         onClick = { selectedTab.intValue = tabIndex },
                         icon = {
                             Text(
@@ -2086,7 +2206,7 @@ fun App(
                     )
                 }
                 NavigationBarItem(
-                    selected = selectedDestination == DashboardDestination.More,
+                    selected = moreNavigationSelected,
                     onClick = { selectedTab.intValue = moreLandingTab },
                     icon = { Text("⋯", modifier = Modifier.clearAndSetSemantics {}) },
                     label = { Text("More") },

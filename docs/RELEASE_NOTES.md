@@ -230,3 +230,9 @@ Changes are listed chronologically, oldest first. No release tags are present in
 ## 2026-11-21
 
 - Removed the optional skin-temperature Health Connect permission, reader, card, chart, and shared trend tests because no compatible exporter could be validated.
+
+## 2026-12-17
+
+- Reorganized More into Log & Records, Body & Context, and Insights & System; unpinned primary destinations remain reachable there.
+- Added Activity Metrics and Workouts & activities views with distinct local/manual and Health Connect sections, direct workout-recording/manual-log actions, and updated activity notification routing.
+- Added a Morning shortcut to today's Journal check-in, a Tonight active-recording indicator, and a For review page when Health insights is enabled.

@@ -20,4 +20,19 @@ class DashboardNavigationTest {
     fun overviewIsAbsentWhenDailyOverviewPagesAreUnavailable() {
         assertEquals(DashboardDestination.More, dashboardDestinationForTab(0, 1..0, 2, 3, 4))
     }
+
+    @Test
+    fun activitySecondaryPageRemainsWithinActivityNavigation() {
+        assertEquals(
+            DashboardDestination.Activity,
+            dashboardDestinationForTab(6, 1..2, 3, 4, 5, activityAliasTab = 6),
+        )
+    }
+
+    @Test
+    fun moreRemainsSelectedForUnpinnedDashboardPages() {
+        assertEquals(true, moreNavigationShouldBeSelected(DashboardDestination.Activity, destinationIsPinned = false))
+        assertEquals(false, moreNavigationShouldBeSelected(DashboardDestination.Activity, destinationIsPinned = true))
+        assertEquals(true, moreNavigationShouldBeSelected(DashboardDestination.More, destinationIsPinned = true))
+    }
 }
