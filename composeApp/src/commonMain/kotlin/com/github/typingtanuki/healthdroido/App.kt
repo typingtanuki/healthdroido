@@ -1116,49 +1116,18 @@ fun App(
                         androidx.compose.runtime.key(journalWeekStart) {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(journalDays, key = { it.date.toString() }) { day ->
+                                    val futureJournalDate = isFutureJournalDate(day.date, LocalDate.now())
                                     Card(
                                         colors = CardDefaults.cardColors(containerColor = CardGold),
-                                        modifier = Modifier.fillMaxWidth().alpha(if (isFutureJournalDate(day.date, LocalDate.now())) 0.45f else 1f),
+                                        modifier = Modifier.fillMaxWidth().alpha(if (futureJournalDate) 0.45f else 1f),
                                     ) {
                                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(day.date.format(DateTimeFormatter.ofPattern("EEEE - d MMMM yyyy")), color = Gold, style = MaterialTheme.typography.titleMedium)
-                                            day.lines.forEach { line ->
-                                                val target = journalDetailWidget(allWidgets, line)
-                                                Column {
-                                                    Text(
-                                                        line.text,
-                                                        color = if (target != null) PrimaryText else SecondaryText,
-                                                        modifier = if (target != null) Modifier.fillMaxWidth().clickable {
-                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
-                                                        }.padding(vertical = 3.dp) else Modifier.padding(vertical = 3.dp),
-                                                    )
-                                                    if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
-                                                    line.medicationDose?.takeUnless { isFutureJournalDate(day.date, LocalDate.now()) }?.let { occurrence ->
-                                                        Row(
-                                                            Modifier.horizontalScroll(rememberScrollState()),
-                                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                        ) {
-                                                            MedicationDoseStatus.entries.forEach { status ->
-                                                                FilterChip(
-                                                                    selected = occurrence.recorded && status == occurrence.status,
-                                                                    onClick = {
-                                                                        medicationDoseError.value = if (
-                                                                            onRecordMedicationDoseStatus(occurrence, status)
-                                                                        ) null else "Dose status could not be saved."
-                                                                    },
-                                                                    label = { Text(status.label) },
-                                                                    colors = selectedChipColors,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
                                             val contextEntry = dailyContextEntries[day.date]
-                                            Text("Daily context", color = Gold, style = MaterialTheme.typography.titleSmall)
+                                            Text("Daily check-in", color = Gold, style = MaterialTheme.typography.titleSmall)
                                             if (contextEntry == null) {
                                                 Text("No context recorded; this is unknown, not a No response.", color = SecondaryText, style = MaterialTheme.typography.bodySmall)
-                                                if (!isFutureJournalDate(day.date, LocalDate.now())) {
+                                                if (!futureJournalDate) {
                                                     WhiteTextButton(onClick = { editingDailyContextDate.value = day.date }) { Text("Add context") }
                                                 }
                                             } else {
@@ -1171,6 +1140,52 @@ fun App(
                                                         dailyContextDeleteError.value = null
                                                         deletingDailyContextDate.value = day.date
                                                     }) { Text("Delete") }
+                                                }
+                                            }
+                                            if (day.lines.any { it.medicationDose != null }) {
+                                                Text("Medication schedule", color = Gold, style = MaterialTheme.typography.titleSmall)
+                                                day.lines.forEach { line ->
+                                                    val occurrence = line.medicationDose ?: return@forEach
+                                                    Column {
+                                                        JournalLineSummary(
+                                                            line,
+                                                            journalDetailWidget(allWidgets, line),
+                                                        ) { target ->
+                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                        }
+                                                        if (!futureJournalDate) {
+                                                            Row(
+                                                                Modifier.horizontalScroll(rememberScrollState()),
+                                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                            ) {
+                                                                MedicationDoseStatus.entries.forEach { status ->
+                                                                    FilterChip(
+                                                                        selected = occurrence.recorded && status == occurrence.status,
+                                                                        onClick = {
+                                                                            medicationDoseError.value = if (
+                                                                                onRecordMedicationDoseStatus(occurrence, status)
+                                                                            ) null else "Dose status could not be saved."
+                                                                        },
+                                                                        label = { Text(status.label) },
+                                                                        colors = selectedChipColors,
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (day.lines.any { it.medicationDose == null }) {
+                                                Text("Recorded day summary", color = Gold, style = MaterialTheme.typography.titleSmall)
+                                                day.lines.forEach { line ->
+                                                    if (line.medicationDose == null) {
+                                                        JournalLineSummary(
+                                                            line,
+                                                            journalDetailWidget(allWidgets, line),
+                                                        ) { target ->
+                                                            expandedWidgetId.value = widgetVisibilityKey(target.first, target.second)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -2989,6 +3004,24 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
         "Mindfulness sessions · 7d",
     )
     HealthCategory.Weather -> listOf("Current conditions", "Temperature · 24h", "Pressure · 24h", "Weather + sleep · exploratory")
+}
+
+@Composable
+private fun JournalLineSummary(
+    line: JournalLine,
+    target: Pair<HealthCategory, HealthWidget>?,
+    onOpenWidget: (Pair<HealthCategory, HealthWidget>) -> Unit,
+) {
+    Column {
+        Text(
+            line.text,
+            color = if (target != null) PrimaryText else SecondaryText,
+            modifier = if (target != null) {
+                Modifier.fillMaxWidth().clickable { onOpenWidget(target) }.padding(vertical = 3.dp)
+            } else Modifier.padding(vertical = 3.dp),
+        )
+        if (line.sparkline.count { it != null } >= 2) JournalSparkline(line.text, line.sparkline)
+    }
 }
 
 @Composable
