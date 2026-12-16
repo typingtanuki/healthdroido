@@ -44,6 +44,18 @@ internal data class CaffeineTimingSleepComparison(
     val laterMeanSleepMinutes: Double,
 )
 
+internal data class CaffeineTimingSleepCoverage(
+    val caffeineSource: String,
+    val sleepSource: String,
+    val earlierNights: Int,
+    val laterNights: Int,
+)
+
+internal data class CaffeineTimingSleepSummary(
+    val comparisons: List<CaffeineTimingSleepComparison>,
+    val sourcePairCoverage: List<CaffeineTimingSleepCoverage>,
+)
+
 internal fun compareLoggedCaffeineTimingWithSleep(
     caffeine: List<LoggedCaffeineInterval>,
     sleep: List<LoggedSleepInterval>,
@@ -51,8 +63,24 @@ internal fun compareLoggedCaffeineTimingWithSleep(
     days: Int,
     zone: ZoneId,
     minimumNightsPerGroup: Int = 5,
-): List<CaffeineTimingSleepComparison> {
-    if (days <= 0 || minimumNightsPerGroup <= 0) return emptyList()
+): List<CaffeineTimingSleepComparison> = summarizeLoggedCaffeineTimingWithSleep(
+    caffeine,
+    sleep,
+    firstSleepDate,
+    days,
+    zone,
+    minimumNightsPerGroup,
+).comparisons
+
+internal fun summarizeLoggedCaffeineTimingWithSleep(
+    caffeine: List<LoggedCaffeineInterval>,
+    sleep: List<LoggedSleepInterval>,
+    firstSleepDate: LocalDate,
+    days: Int,
+    zone: ZoneId,
+    minimumNightsPerGroup: Int = 5,
+): CaffeineTimingSleepSummary {
+    if (days <= 0 || minimumNightsPerGroup <= 0) return CaffeineTimingSleepSummary(emptyList(), emptyList())
     val endSleepDate = firstSleepDate.plusDays(days.toLong())
     val mainSessions = sleep.asSequence()
         .filter {
@@ -88,17 +116,25 @@ internal fun compareLoggedCaffeineTimingWithSleep(
         val target = if (timing == 0) earlierBySource else laterBySource
         target.getOrPut(key) { mutableMapOf() }[date] = durationMinutes
     }
-    return (earlierBySource.keys + laterBySource.keys).distinct().mapNotNull { key ->
-        val earlier = earlierBySource[key].orEmpty().values
-        val later = laterBySource[key].orEmpty().values
-        if (earlier.size < minimumNightsPerGroup || later.size < minimumNightsPerGroup) return@mapNotNull null
-        CaffeineTimingSleepComparison(
+    val sourcePairCoverage = (earlierBySource.keys + laterBySource.keys).distinct().map { key ->
+        CaffeineTimingSleepCoverage(
             key.first,
             key.second,
-            earlier.size,
-            earlier.average(),
-            later.size,
-            later.average(),
+            earlierBySource[key].orEmpty().size,
+            laterBySource[key].orEmpty().size,
         )
     }
+    val comparisons = sourcePairCoverage.mapNotNull { coverage ->
+        if (coverage.earlierNights < minimumNightsPerGroup || coverage.laterNights < minimumNightsPerGroup) return@mapNotNull null
+        val key = coverage.caffeineSource to coverage.sleepSource
+        CaffeineTimingSleepComparison(
+            coverage.caffeineSource,
+            coverage.sleepSource,
+            coverage.earlierNights,
+            earlierBySource.getValue(key).values.average(),
+            coverage.laterNights,
+            laterBySource.getValue(key).values.average(),
+        )
+    }
+    return CaffeineTimingSleepSummary(comparisons, sourcePairCoverage)
 }

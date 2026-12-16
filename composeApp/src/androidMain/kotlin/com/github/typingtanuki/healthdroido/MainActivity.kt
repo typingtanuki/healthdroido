@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         "Enable hourly weather context to compare local temperature samples with recorded sleep.",
         true,
         hasData = false,
+        comparisonCoverage = "Checking weather collection status",
     )
     private var sleepDays = emptyList<SleepDay>()
     private var permissionsGranted = emptyMap<HealthCategory, Boolean>()
@@ -418,6 +419,7 @@ class MainActivity : ComponentActivity() {
                 "Collect matched temperature samples before sleep; at least 14 paired nights are required.",
                 true,
                 hasData = false,
+                comparisonCoverage = "Collecting baseline · need 14 paired nights",
             )
         } else {
             HealthWidget(
@@ -426,6 +428,7 @@ class MainActivity : ComponentActivity() {
                 "Enable hourly weather context to compare local temperature samples with recorded sleep.",
                 true,
                 hasData = false,
+                comparisonCoverage = "Enable hourly weather context",
             )
         }
         if (healthClient == null) showApp() else requestRefreshData(force = true)
@@ -750,6 +753,7 @@ class MainActivity : ComponentActivity() {
                         "Enable hourly weather context to compare local temperature samples with recorded sleep.",
                         true,
                         hasData = false,
+                        comparisonCoverage = "Enable hourly weather context",
                     )
                     showApp()
                 },
@@ -1606,8 +1610,10 @@ class MainActivity : ComponentActivity() {
             "Unusual routine" to { entry: DailyContextEntry -> entry.unusualRoutine },
         )
         val comparedVitalTitles = listOf("Heart rate", "Heart-rate variability", "Respiratory rate")
+        val sleepSummaries = mutableListOf<String>()
         val sleepComparisons = factors.mapNotNull { (name, answer) ->
             compareContextAndSleep(contexts, sleep, answer)?.let { result ->
+                sleepSummaries += "$name sleep: Yes ${formatDurationHours(result.yes.meanSleepHours)} (n=${result.yes.nights}) vs No ${formatDurationHours(result.no.meanSleepHours)} (n=${result.no.nights})"
                 fun dates(group: ContextSleepGroup) = group.dates.take(5)
                     .joinToString(", ") { it.format(DateTimeFormatter.ofPattern("MMM d")) } +
                     if (group.nights > 5) ", …" else ""
@@ -1618,7 +1624,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        val vitalComparisons = buildList {
+        val vitalResults = buildList {
             for (metric in comparedVitalTitles) {
                 factors.forEach { (name, answer) ->
                     addAll(compareContextAndVital(contexts, vitalsByDate, metric, name, "Yes", "No", answer))
@@ -1635,7 +1641,11 @@ class MainActivity : ComponentActivity() {
                 )
                 )
             }
-        }.map { comparison ->
+        }
+        val vitalSummaries = vitalResults.take(2).map { comparison ->
+            "${comparison.contextLabel} · ${comparison.metricTitle}: ${comparison.yesLabel} ${"%.1f".format(comparison.yes.mean)} ${comparison.unit} (n=${comparison.yes.days}) vs ${comparison.noLabel} ${"%.1f".format(comparison.no.mean)} ${comparison.unit} (n=${comparison.no.days})"
+        }
+        val vitalComparisons = vitalResults.map { comparison ->
             fun dates(group: ContextVitalGroup) = group.dates.take(5)
                 .joinToString(", ") { it.format(DateTimeFormatter.ofPattern("MMM d")) } +
                 if (group.days > 5) ", …" else ""
@@ -1656,11 +1666,19 @@ class MainActivity : ComponentActivity() {
             )
         }
         val comparisons = sleepComparisons + vitalComparisons
-        val pairedDates = contexts.keys.count { it in sleep }
+        fun hasAnsweredContext(entry: DailyContextEntry) =
+            factors.any { (_, answer) -> answer(entry) != null } || contextEnergyComparisonAnswer(entry) != null
+        val pairedDates = contexts.count { (date, entry) ->
+            sleep[date]?.let { it.isFinite() && it > 0.0 } == true && hasAnsweredContext(entry)
+        }
         val pairedVitalDates = vitalsByDate.count { (date, summaries) ->
-            date in contexts && summaries.any {
+            val context = contexts[date] ?: return@count false
+            hasAnsweredContext(context) && summaries.any {
                 it.title in comparedVitalTitles &&
-                    it.source.packageName?.isNotBlank() == true
+                    it.source.packageName?.isNotBlank() == true &&
+                    it.sampleCount > 0 &&
+                    it.summary.average.isFinite() &&
+                    it.summary.average > 0.0
             }
         }
         val dateRange = history.map { it.date }.let { dates ->
@@ -1674,6 +1692,15 @@ class MainActivity : ComponentActivity() {
             source = "On-device Health Connect cache + journal context",
             barItems = comparisons,
             hasData = comparisons.isNotEmpty(),
+            comparisonSummary = (sleepSummaries + vitalSummaries).take(2).let { summaries ->
+                if (comparisons.size > summaries.size) summaries + "${comparisons.size - summaries.size} more group comparisons"
+                else summaries
+            }.joinToString(" · ").ifEmpty { null },
+            comparisonCoverage = if (comparisons.isEmpty()) {
+                "Collecting baseline · $pairedDates answered context/sleep dates; 5 dates per answer group"
+            } else {
+                "$pairedDates context/sleep dates · $pairedVitalDates context/vital dates"
+            },
         )
     }
 
@@ -1973,7 +2000,14 @@ class MainActivity : ComponentActivity() {
         if (sleepPermission !in granted) {
             return HealthWidget(title, null, "Health Connect sleep access is required for this descriptive comparison.", false)
         }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
         val days = if (historyPermission in granted) 30 else 29
@@ -1984,11 +2018,25 @@ class MainActivity : ComponentActivity() {
         )
         val nutritionRecords = readOptionalHealthRecords(client, NutritionRecord::class, range, "caffeine timing")
         if (nutritionRecords == null) {
-            return HealthWidget(title, null, "Couldn't read nutrition records. Try again later; provider history support may vary.", true, hasData = false)
+            return HealthWidget(
+                title,
+                null,
+                "Couldn't read nutrition records. Try again later; provider history support may vary.",
+                true,
+                hasData = false,
+                comparisonCoverage = "Nutrition records unavailable",
+            )
         }
         val sleepRecords = readOptionalHealthRecords(client, SleepSessionRecord::class, range, "caffeine timing sleep")
         if (sleepRecords == null) {
-            return HealthWidget(title, null, "Couldn't read sleep records. Try again later; provider history support may vary.", true, hasData = false)
+            return HealthWidget(
+                title,
+                null,
+                "Couldn't read sleep records. Try again later; provider history support may vary.",
+                true,
+                hasData = false,
+                comparisonCoverage = "Sleep records unavailable",
+            )
         }
         val caffeine = nutritionRecords.distinctBy { it.metadata.id }.mapNotNull { record ->
             val milligrams = record.caffeine?.inGrams?.times(1000.0) ?: return@mapNotNull null
@@ -2002,7 +2050,8 @@ class MainActivity : ComponentActivity() {
         val sleep = sleepRecords.distinctBy { it.metadata.id }.map {
             LoggedSleepInterval(it.metadata.dataOrigin.packageName, it.startTime, it.endTime)
         }
-        val comparisons = compareLoggedCaffeineTimingWithSleep(caffeine, sleep, firstDate, days, zone)
+        val caffeineSummary = summarizeLoggedCaffeineTimingWithSleep(caffeine, sleep, firstDate, days, zone)
+        val comparisons = caffeineSummary.comparisons
         val rows = comparisons.flatMap { comparison ->
             val sourcePair = "${sourceLabel(comparison.caffeineSource)} → ${sourceLabel(comparison.sleepSource)}"
             listOf(
@@ -2027,6 +2076,19 @@ class MainActivity : ComponentActivity() {
             source = "Health Connect nutrition and sleep records; sources kept separate",
             barItems = rows,
             hasData = rows.isNotEmpty(),
+            comparisonSummary = comparisons.firstOrNull()?.let { comparison ->
+                "4–8h before sleep: ${formatDurationMinutes(comparison.earlierMeanSleepMinutes.roundToInt().toLong())} mean sleep (n=${comparison.earlierNights}) vs <4h: ${formatDurationMinutes(comparison.laterMeanSleepMinutes.roundToInt().toLong())} (n=${comparison.laterNights})"
+            },
+            comparisonCoverage = if (comparisons.isEmpty()) {
+                val bestCoverage = caffeineSummary.sourcePairCoverage.maxByOrNull {
+                    minOf(it.earlierNights, it.laterNights)
+                }
+                bestCoverage?.let {
+                    "Collecting baseline · ${it.earlierNights}/5 earlier, ${it.laterNights}/5 later nights"
+                } ?: "Collecting baseline · need 5 nights in both timing groups"
+            } else {
+                "${comparisons.size} source pairs meet 5+ nights per timing group"
+            },
         )
     }
 
@@ -2042,7 +2104,14 @@ class MainActivity : ComponentActivity() {
         if (sleepPermission !in granted) {
             return HealthWidget(title, null, "Allow Health Connect sleep access to compare screen time with sleep.", false)
         }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val firstDate = today.minusDays(30)
         val screenTimeByDate = withContext(Dispatchers.IO) {
@@ -2076,6 +2145,16 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Android Usage Stats + Health Connect sleep",
             hasData = lower != null && higher != null,
+            comparisonSummary = if (lower != null && higher != null) {
+                "Lower screen time: ${formatDurationHours(lower.meanSleepHours)} sleep (n=${lower.days}) vs higher: ${formatDurationHours(higher.meanSleepHours)} (n=${higher.days})"
+            } else null,
+            comparisonCoverage = pairedCoverageLabel(
+                comparison.pairedDays,
+                windowCount = 30,
+                minimumPairedCount = 14,
+                period = "days",
+                eligible = lower != null && higher != null,
+            ),
         )
     }
 
@@ -2146,13 +2225,27 @@ class MainActivity : ComponentActivity() {
     ): HealthWidget {
         val title = "Weather + sleep · exploratory"
         if (!WeatherContextStore.enabled(this)) {
-            return HealthWidget(title, null, "Enable hourly weather context to compare local temperature samples with recorded sleep.", true, hasData = false)
+            return HealthWidget(
+                title,
+                null,
+                "Enable hourly weather context to compare local temperature samples with recorded sleep.",
+                true,
+                hasData = false,
+                comparisonCoverage = "Enable hourly weather context",
+            )
         }
         val sleepPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
         if (sleepPermission !in granted) {
             return HealthWidget(title, null, "Requires Health Connect Sleep read access.", false)
         }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val firstDay = today.minusDays(30)
         val records = readAllRecords(
@@ -2192,6 +2285,16 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Open-Meteo modeled temperature + Health Connect sleep",
             hasData = association != null,
+            comparisonSummary = association?.let {
+                "Cooler nights: ${formatDurationHours(it.cooler.meanSleepHours)} sleep (n=${it.cooler.nights}) vs warmer: ${formatDurationHours(it.warmer.meanSleepHours)} (n=${it.warmer.nights})"
+            },
+            comparisonCoverage = pairedCoverageLabel(
+                association?.pairedNights ?: observations.size,
+                windowCount = 30,
+                minimumPairedCount = 14,
+                period = "nights",
+                eligible = association != null,
+            ),
         )
     }
 
@@ -2709,7 +2812,32 @@ class MainActivity : ComponentActivity() {
         fun totalText(minutes: Double?, days: Int) =
             minutes?.let { "${"%.0f".format(it)} min across $days/7 recorded days" } ?: "unavailable (0/7 days)"
         val previousWeek = summarizeActivityIntensityWeek(intensityDays, completeFirstDay)
-        val recentWeek = summarizeActivityIntensityWeek(intensityDays, completeFirstDay.plusDays(7))
+        val recentWeekStart = completeFirstDay.plusDays(7)
+        val recentWeek = summarizeActivityIntensityWeek(intensityDays, recentWeekStart)
+        val whoProgress = whoAdultAerobicProgress(intensityDays, recentWeekStart)
+        val whoProgressText = when (whoProgress.pairedDays) {
+            7 -> {
+                val outcome = if (whoProgress.minimumMet == true) "met" else "did not meet"
+                "WHO adult aerobic reference: ${"%.0f".format(whoProgress.equivalentMinutes)} moderate-equivalent minutes (moderate + 2×vigorous), $outcome the 150-minute minimum; 300 minutes is the upper range for additional benefits."
+            }
+            else -> "WHO adult aerobic reference: ${"%.0f".format(whoProgress.equivalentMinutes)} recorded moderate-equivalent minutes from paired intensity values on ${whoProgress.pairedDays}/7 days; weekly status unavailable because missing days are unknown."
+        }
+        val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        val strengthTrainingText = if (exercisePermission !in granted) {
+            "Strength-training days unavailable; Exercise sessions permission not granted."
+        } else {
+            val strengthSessions = readAllRecords(
+                client,
+                ExerciseSessionRecord::class,
+                TimeRangeFilter.between(recentWeekStart.atStartOfDay(zone).toInstant(), today.atStartOfDay(zone).toInstant()),
+            ).filter { it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING }
+            val strengthDays = strengthSessions.map { it.startTime.atZone(zone).toLocalDate() }.distinct().size
+            if (strengthDays == 0) {
+                "No sessions explicitly labeled strength training were returned; this does not prove no strengthening activity occurred."
+            } else {
+                "Health Connect sessions explicitly labeled strength training on $strengthDays/7 days; WHO adult guidance recommends 2+ days. Session records do not verify muscle-group coverage."
+            }
+        }
         val weekComparison =
             "Complete weeks · moderate ${totalText(recentWeek.moderateMinutes, recentWeek.moderateDays)} vs ${totalText(previousWeek.moderateMinutes, previousWeek.moderateDays)} prior; " +
                 "vigorous ${totalText(recentWeek.vigorousMinutes, recentWeek.vigorousDays)} vs ${totalText(previousWeek.vigorousMinutes, previousWeek.vigorousDays)} prior"
@@ -2723,6 +2851,8 @@ class MainActivity : ComponentActivity() {
                 current?.let { "Today · Health Connect aggregate" } ?: "No intensity record returned today",
                 weeklySummary,
                 weekComparison,
+                whoProgressText,
+                strengthTrainingText,
                 "Weekday coverage (14 complete days): $weekdayCoverage",
                 "Moderate/vigorous totals are recorded only; missing data is not inactivity.",
             ).joinToString(" · "),
@@ -2730,7 +2860,7 @@ class MainActivity : ComponentActivity() {
             history = history,
             historyLabel = "Intensity minutes per day",
             source = "Health Connect aggregate",
-            goalText = "Vigorous activity counts twice toward weighted intensity minutes; no target or sedentary time is inferred.",
+            goalText = "WHO does not define Google Fit Heart Points. This adult guideline comparison uses recorded moderate minutes + 2×vigorous minutes; 150–300 equivalent minutes/week is a reference, not a personal medical target.",
             hasData = current != null || history.any { it.hasValue } || intensityDays.any {
                 it.moderateMinutes != null || it.vigorousMinutes != null
             },
@@ -2884,7 +3014,14 @@ class MainActivity : ComponentActivity() {
         if (sleepPermission !in granted || exercisePermission !in granted) {
             return HealthWidget(title, null, "Requires Health Connect sleep and exercise access.", false)
         }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val days = if (historyAccessGranted) 30 else 29
         val firstDate = today.minusDays(days.toLong())
@@ -2921,6 +3058,16 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect exercise sessions and sleep",
             hasData = comparison != null,
+            comparisonSummary = comparison?.let {
+                "Workout before sleep: ${formatDurationHours(it.workoutDays.meanSleepHours)} (n=${it.workoutDays.nights}) vs no session returned: ${formatDurationHours(it.noSessionDays.meanSleepHours)} (n=${it.noSessionDays.nights})"
+            },
+            comparisonCoverage = pairedCoverageLabel(
+                comparison?.pairedNights ?: observations.size,
+                windowCount = days,
+                minimumPairedCount = 14,
+                period = "nights",
+                eligible = comparison != null,
+            ),
         )
     }
 
@@ -2931,9 +3078,23 @@ class MainActivity : ComponentActivity() {
         val hrvPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
         val restingPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
         if (hrvPermission !in granted && restingPermission !in granted) {
-            return HealthWidget(title, null, "Allow HRV or resting-heart-rate access in Vitals to compare with sleep.", true, hasData = false)
+            return HealthWidget(
+                title,
+                null,
+                "Allow HRV or resting-heart-rate access in Vitals to compare with sleep.",
+                true,
+                hasData = false,
+                comparisonCoverage = "HRV or resting-heart-rate permission needed",
+            )
         }
-        val client = healthClient ?: return HealthWidget(title, null, "Health Connect is unavailable.", true, hasData = false)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val firstDate = today.minusDays(30)
         val queryStart = firstDate.minusDays(1).atStartOfDay(zone).toInstant()
@@ -2960,14 +3121,10 @@ class MainActivity : ComponentActivity() {
                 .minByOrNull { it.first } ?: return@mapNotNull null
             SleepVitalObservation(nightDate, minutes, reading.second.first, reading.second.second)
         }
-        val hrv = compareSleepAndMorningVital(
-            observations(hrvRecords.map { it.time to (it.heartRateVariabilityMillis to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) }),
-            sleepByNight.size,
-        )
-        val resting = compareSleepAndMorningVital(
-            observations(restingRecords.map { it.time to (it.beatsPerMinute.toDouble() to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) }),
-            sleepByNight.size,
-        )
+        val hrvObservations = observations(hrvRecords.map { it.time to (it.heartRateVariabilityMillis to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) })
+        val restingObservations = observations(restingRecords.map { it.time to (it.beatsPerMinute.toDouble() to sourceLabelOrNull(it.metadata.dataOrigin.packageName)) })
+        val hrv = compareSleepAndMorningVital(hrvObservations, sleepByNight.size)
+        val resting = compareSleepAndMorningVital(restingObservations, sleepByNight.size)
         fun line(label: String, unit: String, comparison: SleepVitalComparison?, hasPermission: Boolean): String {
             if (!hasPermission) return "$label: permission not granted"
             if (comparison == null) return "$label: insufficient paired data (recorded sleep nights: ${sleepByNight.size}; need 14 paired nights, 50% coverage, and 5 per group)."
@@ -2979,6 +3136,20 @@ class MainActivity : ComponentActivity() {
             line("Resting heart rate", "bpm", resting, restingPermission in granted),
         )
         val compared = hrv != null || resting != null
+        val hrvPairedCount = hrv?.pairedNights ?: hrvObservations.count {
+            it.sleepMinutes > 0 && it.vitalValue.isFinite() && it.vitalValue > 0
+        }
+        val restingPairedCount = resting?.pairedNights ?: restingObservations.count {
+            it.sleepMinutes > 0 && it.vitalValue.isFinite() && it.vitalValue > 0
+        }
+        val vitalCoverage = buildList {
+            if (hrvPermission in granted) {
+                add("HRV · " + pairedCoverageLabel(hrvPairedCount, 30, 14, "nights", hrv != null))
+            }
+            if (restingPermission in granted) {
+                add("Resting heart rate · " + pairedCoverageLabel(restingPairedCount, 30, 14, "nights", resting != null))
+            }
+        }.joinToString(" · ")
         return HealthWidget(
             title,
             if (compared) "Exploratory comparison" else "Insufficient paired data",
@@ -2986,6 +3157,15 @@ class MainActivity : ComponentActivity() {
             true,
             source = "Health Connect sleep, HRV, and resting heart rate",
             hasData = compared,
+            comparisonSummary = listOfNotNull(
+                hrv?.let {
+                    "HRV: shorter sleep ${"%.1f".format(it.shorterSleep.meanVitalValue)} ms (n=${it.shorterSleep.nights}) vs longer ${"%.1f".format(it.longerSleep.meanVitalValue)} ms (n=${it.longerSleep.nights})"
+                },
+                resting?.let {
+                    "Resting heart rate: shorter sleep ${"%.1f".format(it.shorterSleep.meanVitalValue)} bpm (n=${it.shorterSleep.nights}) vs longer ${"%.1f".format(it.longerSleep.meanVitalValue)} bpm (n=${it.longerSleep.nights})"
+                },
+            ).joinToString(" · ").ifEmpty { null },
+            comparisonCoverage = vitalCoverage,
         )
     }
 
@@ -2996,7 +3176,14 @@ class MainActivity : ComponentActivity() {
         if (sleepPermission !in granted || exercisePermission !in granted) {
             return HealthWidget(title, null, "Requires Sleep and Exercise session access.", false)
         }
-        val client = healthClient ?: return HealthWidget(title, null, null, true)
+        val client = healthClient ?: return HealthWidget(
+            title,
+            null,
+            "Health Connect is unavailable.",
+            true,
+            hasData = false,
+            comparisonCoverage = "Health Connect unavailable",
+        )
         val today = LocalDate.now(zone)
         val firstNight = today.minusDays(7)
         val workoutStart = firstNight.minusDays(1).atStartOfDay(zone).toInstant()
@@ -3025,6 +3212,8 @@ class MainActivity : ComponentActivity() {
             source = "Health Connect records (sources may combine)",
             barItems = rows,
             hasData = days.any { it.sleepMinutes != null || it.priorWorkoutMinutes != null },
+            comparisonSummary = "${days.count { it.priorWorkoutMinutes != null }} nights with prior-day exercise · ${days.count { it.sleepMinutes != null }} with recorded sleep",
+            comparisonCoverage = "${days.count { it.sleepMinutes != null && it.priorWorkoutMinutes != null }}/7 paired nights",
         )
     }
 

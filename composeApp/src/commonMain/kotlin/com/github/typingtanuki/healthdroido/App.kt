@@ -138,6 +138,8 @@ data class HealthWidget(
     val reviewNote: String? = null,
     val vitalHistory: List<VitalMeasurementDay>? = null,
     val meter: HealthWidgetMeter? = null,
+    val comparisonSummary: String? = null,
+    val comparisonCoverage: String? = null,
 )
 data class ReviewWidget(val category: HealthCategory, val widget: HealthWidget, val reason: String)
 
@@ -581,6 +583,7 @@ fun App(
             val settingsAvailable = settingsPages.isNotEmpty()
             val settingsTab = medicationTab + if (medicationNotebookAvailable) 1 else 0
             val moreLandingTab = settingsTab + 1
+            val exploratoryComparisonsTab = moreLandingTab + 1
             val categoryTab = { value: HealthCategory ->
                 tabCategories.indexOf(value).takeIf { it >= 0 }?.let { categoryOffset + it }
             }
@@ -596,6 +599,10 @@ fun App(
                 vitalsCategoryTab,
                 activityAliasTab = activityTab,
             )
+            val allWidgets = widgets.flatMap { (widgetCategory, entries) -> entries.map { widgetCategory to it } }
+            val exploratoryComparisonWidgets = allWidgets.filter { (_, widget) ->
+                isExploratoryComparisonWidget(widget.title)
+            }
             val moreSections: List<Pair<String, List<Pair<String, Int>>>> = buildList {
                 add("Log & Records" to buildList {
                     add("Journal" to journalTab)
@@ -607,6 +614,7 @@ fun App(
                     categoryTab(HealthCategory.Weather)?.let { add("Weather" to it) }
                 })
                 add("Insights & System" to buildList {
+                    if (exploratoryComparisonWidgets.isNotEmpty()) add("Exploratory Comparisons" to exploratoryComparisonsTab)
                     if (reviewTabVisible) add("For review" to 0)
                     if (settingsAvailable) add("Settings" to settingsTab)
                 })
@@ -655,7 +663,11 @@ fun App(
             val visibleWidgets = if (category == HealthCategory.Vitals && !showUnrecordedVitals.value) {
                 displayedWidgets.filterNot { it.hasPermission && !it.hasData && !it.isLoading }
             } else displayedWidgets
-            val allWidgets = widgets.flatMap { (widgetCategory, entries) -> entries.map { widgetCategory to it } }
+            val primaryWidgets = visibleWidgets.filterNot { isExploratoryComparisonWidget(it.title) }
+            val hasDisplayedPrimaryWidgets = displayedWidgets.any { !isExploratoryComparisonWidget(it.title) }
+            val visibleExploratoryComparisons = exploratoryComparisonWidgets.filterNot { (widgetCategory, widget) ->
+                widgetVisibilityKey(widgetCategory, widget) in hiddenWidgetIds
+            }
             if (healthConnectStatus == HealthConnectStatus.Available && category != null &&
                 category != HealthCategory.Body && category != HealthCategory.Wellness && category != HealthCategory.Weather
             ) {
@@ -1911,6 +1923,66 @@ fun App(
                             }
                         }
                     }
+                } else if (selectedTab.intValue == exploratoryComparisonsTab) {
+                    Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
+                        Text("Exploratory Comparisons", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
+                        if (visibleExploratoryComparisons.isEmpty()) {
+                            Text(
+                                "No comparison widgets are visible. Change widget visibility in Settings.",
+                                color = SecondaryText,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        } else {
+                            LazyColumn(
+                                Modifier.weight(1f).padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(
+                                    visibleExploratoryComparisons,
+                                    key = { (widgetCategory, widget) -> widgetVisibilityKey(widgetCategory, widget) },
+                                ) { (widgetCategory, widget) ->
+                                    val widgetId = widgetVisibilityKey(widgetCategory, widget)
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().clickable { expandedWidgetId.value = widgetId },
+                                        colors = CardDefaults.cardColors(containerColor = WidgetGold),
+                                    ) {
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            WidgetCardHeader(widget.title) { expandedWidgetId.value = widgetId }
+                                            if (widget.hasPermission && widget.hasData) {
+                                                widget.comparisonSummary?.let { summary ->
+                                                    Text(
+                                                        summary,
+                                                        color = PrimaryText,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            val coverage = when {
+                                                !widget.hasPermission -> "Permission needed"
+                                                widget.comparisonCoverage != null -> widget.comparisonCoverage
+                                                widget.hasData -> "Coverage details in info"
+                                                else -> "Collecting baseline"
+                                            }
+                                            Text(
+                                                coverage,
+                                                color = SecondaryText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.background(CardGold, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 4.dp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if (selectedTab.intValue == moreLandingTab) {
                     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
                         Text("More", color = PrimaryText, style = MaterialTheme.typography.titleLarge)
@@ -1991,7 +2063,7 @@ fun App(
                             )
                         }
                     }
-                    if (currentWidgets.isNotEmpty() && displayedWidgets.isEmpty()) {
+                    if (currentWidgets.any { !isExploratoryComparisonWidget(it.title) } && !hasDisplayedPrimaryWidgets) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("No widgets are visible. Change widget visibility in Settings.", color = SecondaryText)
                         }
@@ -2052,15 +2124,15 @@ fun App(
                             }
                         }
                     }
-                    visibleWidgets.forEach { widget ->
+                    primaryWidgets.forEach { widget ->
                         item(span = {
                             if (widget.title.startsWith("Wheelchair pushes · ") ||
-                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends")
                             ) GridItemSpan(maxLineSpan) else GridItemSpan(1)
                         }) {
                             val widgetId = "${category?.name}:${widget.title}"
                             val cardModifier = if (widget.title.startsWith("Wheelchair pushes · ") ||
-                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Caffeine timing + sleep · exploratory", "Exercise + next sleep", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends", "Sleep + next-morning vitals · exploratory", "Workout days + next-night sleep · exploratory")
+                                widget.title in setOf("Activity · 7 days", "Activity intensity", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends")
                             ) {
                                 Modifier.fillMaxWidth().height(280.dp)
                             } else Modifier.fillMaxWidth().aspectRatio(1f)

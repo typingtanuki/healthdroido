@@ -87,6 +87,8 @@ object DashboardWidgetCache {
         .putNullable("reviewNote", reviewNote)
         .putNullable("vitalHistory", vitalHistory?.let { days -> JSONArray().apply { days.forEach { put(it.toJson()) } } })
         .putNullable("meter", meter?.toJson())
+        .putNullable("comparisonSummary", comparisonSummary)
+        .putNullable("comparisonCoverage", comparisonCoverage)
 
     private fun decodeWidget(json: JSONObject) = HealthWidget(
         title = json.getString("title"),
@@ -109,6 +111,8 @@ object DashboardWidgetCache {
         historySourceAttributionRelevant = json.optBoolean("historySourceAttributionRelevant"),
         reviewNote = json.nullableString("reviewNote"),
         vitalHistory = if (json.isNull("vitalHistory")) null else json.optJSONArray("vitalHistory").decode(::decodeVitalDay),
+        comparisonSummary = json.nullableString("comparisonSummary"),
+        comparisonCoverage = json.nullableString("comparisonCoverage"),
         meter = if (json.getString("title") in setOf("Oxygen saturation", "Last sleep")) {
             null
         } else {

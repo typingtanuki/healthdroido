@@ -91,5 +91,15 @@ class LoggedHealthSummariesTest {
         assertEquals(360.0, comparison.laterMeanSleepMinutes)
         assertEquals(emptyList(), compareLoggedCaffeineTimingWithSleep(caffeine, sleep.take(9), firstDate, 12, zone))
 
+        val partialSummary = summarizeLoggedCaffeineTimingWithSleep(
+            caffeine.take(4) + caffeine.drop(5).take(4),
+            sleep,
+            firstDate,
+            12,
+            zone,
+        )
+        assertEquals(emptyList(), partialSummary.comparisons)
+        assertEquals(4, partialSummary.sourcePairCoverage.single().earlierNights)
+        assertEquals(4, partialSummary.sourcePairCoverage.single().laterNights)
     }
 }
