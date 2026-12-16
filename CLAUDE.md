@@ -58,15 +58,16 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 <!-- END BEADS INTEGRATION -->
 
 
-## Build & Test
+## Standard Gradle commands
 
-_Add your build and test commands here_
+Use these root tasks for routine builds, tests, lint, and PR validation instead of invoking platform Gradle targets directly:
 
-```bash
-# Example:
-# npm install
-# npm test
-```
+- `./gradlew do_build` — build the Android release app and desktop release distribution for the current host.
+- `./gradlew do_test` — run Android unit tests and tests for every Kotlin Multiplatform target.
+- `./gradlew do_lint` — run strict ktlint checks across Kotlin source sets and Gradle scripts, plus Android Lint for the app.
+- `./gradlew do_pr` — run `do_build`, then `do_test`, then `do_lint` in that order.
+
+Before every commit, run `./gradlew do_pr` and require it to pass. Do not commit when it fails; fix the failure and rerun `do_pr`.
 
 ## Architecture Overview
 

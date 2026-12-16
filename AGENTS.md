@@ -1,16 +1,15 @@
 # Agent instructions
 
-## Build
+## Standard Gradle commands
 
-- Build the Android app with `./gradlew :androidApp:assembleDebug` (requires JDK 21+ and Android SDK platform 37).
-- Build shared metadata with `./gradlew :composeApp:compileKotlinMetadata`.
-- Run the Linux desktop app with `./gradlew :composeApp:run` (requires JDK 21+ and a graphical Linux session).
-- Run shared JVM tests with `./gradlew :composeApp:desktopTest`.
+Use these root tasks for routine builds, tests, lint, and PR validation instead of invoking platform Gradle targets directly:
 
-## Lint
+- `./gradlew do_build` — build the Android release app and desktop release distribution for the current host.
+- `./gradlew do_test` — run Android unit tests and tests for every Kotlin Multiplatform target.
+- `./gradlew do_lint` — run strict ktlint checks across Kotlin source sets and Gradle scripts, plus Android Lint for the app.
+- `./gradlew do_pr` — run `do_build`, then `do_test`, then `do_lint` in that order.
 
-- Formatting settings are in `.editorconfig`.
-- The ktlint plugin is declared but its Gradle tasks are not currently configured; do not claim `ktlintCheck` or `ktlintFormat` passed unless those tasks are available.
+Before every commit, run `./gradlew do_pr` and require it to pass. Do not commit when it fails; fix the failure and rerun `do_pr`.
 
 ## Documentation
 
