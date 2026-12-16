@@ -4098,6 +4098,12 @@ class MainActivity : ComponentActivity() {
         val height = if (heightPermission in granted) latest(HeightRecord::class) { it.time } else null
         val weightKg = weight?.weight?.inKilograms
         val heightMeters = height?.height?.inMeters
+        val weightSource = weight?.metadata?.dataOrigin?.packageName?.let(::sourceLabelOrNull)
+        val heightSource = height?.metadata?.dataOrigin?.packageName?.let(::sourceLabelOrNull)
+        val bmiSources = listOfNotNull(
+            weightSource?.let { "Weight · $it" },
+            heightSource?.let { "Height · $it" },
+        ).joinToString(" · ").ifEmpty { null }
         val bmi = if (weightKg != null && heightMeters != null) calculateBmi(weightKg, heightMeters) else null
         val healthyRange = heightMeters?.let(::calculateHealthyWeightRange)
         val hasBmiPermissions = weightPermission in granted && heightPermission in granted
@@ -4108,12 +4114,14 @@ class MainActivity : ComponentActivity() {
                 bmi?.let { "${adultBmiReferenceLabel(it)} · adult population reference only; not a diagnosis" }
                     ?: if (hasBmiPermissions) "Requires weight and height records" else null,
                 hasBmiPermissions,
+                source = bmiSources,
             ),
             HealthWidget(
                 "Adult BMI reference weight range",
                 healthyRange?.let { "%.1f–%.1f kg".format(it.minimumKg, it.maximumKg) },
                 if (height != null) "BMI 18.5–24.9 population reference · not an individualized target" else if (heightPermission in granted) "Requires a height record" else null,
                 heightPermission in granted,
+                source = heightSource?.let { "Height · $it" },
             ),
             weightChangeWidget(granted),
         )

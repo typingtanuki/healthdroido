@@ -543,6 +543,8 @@ fun App(
             val clearDailyContextError = remember { mutableStateOf<String?>(null) }
             val expandedWidgetId = rememberSaveable { mutableStateOf<String?>(null) }
             val showUnrecordedVitals = rememberSaveable { mutableStateOf(false) }
+            val showAvailableVitals = rememberSaveable { mutableStateOf(false) }
+            val bodySnapshotInfoVisible = rememberSaveable { mutableStateOf(false) }
             val stepTargetInput = rememberSaveable { mutableStateOf(stepTarget?.toString().orEmpty()) }
             val sleepGoalInput = rememberSaveable { mutableStateOf(sleepOpportunityGoalHours?.toString().orEmpty()) }
             val sleepGoalError = rememberSaveable { mutableStateOf<String?>(null) }
@@ -659,11 +661,49 @@ fun App(
             val displayedWidgets = categoryWidgets.filterNot { widget ->
                 category?.let { widgetVisibilityKey(it, widget) in hiddenWidgetIds } == true
             }
-            val unrecordedVitals = displayedWidgets.filter { it.hasPermission && !it.hasData && !it.isLoading }
-            val visibleWidgets = if (category == HealthCategory.Vitals && !showUnrecordedVitals.value) {
-                displayedWidgets.filterNot { it.hasPermission && !it.hasData && !it.isLoading }
-            } else displayedWidgets
+            val isWidgetLoading: (HealthWidget) -> Boolean = { widget ->
+                widget.isLoading || (metricsLoading && category != HealthCategory.Weather && !widget.hasDisplayableContent())
+            }
+            val unrecordedVitals = displayedWidgets.filter {
+                !isEpisodicVitalTitle(it.title) && it.hasPermission && !it.hasData && !isWidgetLoading(it)
+            }
+            val availableVitals = displayedWidgets.filter {
+                isEpisodicVitalTitle(it.title) &&
+                    shouldCollapseEpisodicVital(it.hasPermission, it.hasData, isWidgetLoading(it))
+            }
+            val visibleWidgets = displayedWidgets.filterNot { widget ->
+                if (category != HealthCategory.Vitals) {
+                    false
+                } else if (isEpisodicVitalTitle(widget.title)) {
+                    shouldCollapseEpisodicVital(widget.hasPermission, widget.hasData, isWidgetLoading(widget)) &&
+                        !showAvailableVitals.value
+                } else {
+                    widget.hasPermission && !widget.hasData &&
+                        !isWidgetLoading(widget) && !showUnrecordedVitals.value
+                }
+            }
             val primaryWidgets = visibleWidgets.filterNot { isExploratoryComparisonWidget(it.title) }
+            val bodySnapshotWidgets = if (category == HealthCategory.Body) displayedWidgets.filter {
+                isBodySnapshotMetricTitle(it.title)
+            } else emptyList()
+            val bodyGridWidgets = primaryWidgets.filterNot { isBodySnapshotMetricTitle(it.title) }
+            val primaryWidgetGroups: List<Pair<String?, List<HealthWidget>>> = when (category) {
+                HealthCategory.Vitals -> listOf(
+                    "Overnight & Autonomic" to primaryWidgets.filter {
+                        vitalBandForTitle(it.title) == VitalBand.OVERNIGHT_AUTONOMIC
+                    }.sortedBy { vitalWidgetOrder(it.title) },
+                    "Cardiorespiratory" to primaryWidgets.filter {
+                        vitalBandForTitle(it.title) == VitalBand.CARDIORESPIRATORY
+                    }.sortedBy { vitalWidgetOrder(it.title) },
+                    "Episodic & Targeted Measurements" to primaryWidgets.filter {
+                        vitalBandForTitle(it.title) == VitalBand.EPISODIC_TARGETED
+                    }.sortedBy { vitalWidgetOrder(it.title) },
+                )
+                HealthCategory.Body -> listOf(
+                    "Active trends" to bodyGridWidgets.sortedBy { bodyTrendWidgetOrder(it.title) },
+                )
+                else -> listOf(null to primaryWidgets)
+            }
             val hasDisplayedPrimaryWidgets = displayedWidgets.any { !isExploratoryComparisonWidget(it.title) }
             val visibleExploratoryComparisons = exploratoryComparisonWidgets.filterNot { (widgetCategory, widget) ->
                 widgetVisibilityKey(widgetCategory, widget) in hiddenWidgetIds
@@ -2124,7 +2164,42 @@ fun App(
                             }
                         }
                     }
-                    primaryWidgets.forEach { widget ->
+                    primaryWidgetGroups.forEach { (groupTitle, groupWidgets) ->
+                        if (groupTitle != null && (
+                            groupWidgets.isNotEmpty() ||
+                                (category == HealthCategory.Vitals &&
+                                    groupTitle == "Episodic & Targeted Measurements" &&
+                                    availableVitals.isNotEmpty())
+                            )
+                        ) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    groupTitle,
+                                    color = PrimaryText,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                )
+                            }
+                        }
+                        if (category == HealthCategory.Vitals &&
+                            groupTitle == "Episodic & Targeted Measurements" &&
+                            availableVitals.isNotEmpty()
+                        ) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                FilterChip(
+                                    selected = showAvailableVitals.value,
+                                    onClick = { showAvailableVitals.value = !showAvailableVitals.value },
+                                    label = {
+                                        Text(
+                                            if (showAvailableVitals.value) "Hide available vitals · ${availableVitals.size}"
+                                            else "Available Vitals (+) · ${availableVitals.size}",
+                                        )
+                                    },
+                                    colors = selectedChipColors,
+                                )
+                            }
+                        }
+                        groupWidgets.forEach { widget ->
                         item(span = {
                             if (widget.title.startsWith("Wheelchair pushes · ") ||
                                 widget.title in setOf("Activity · 7 days", "Activity intensity", "Personal trends", "Workout HR, pace, power + cadence", "Overnight vital trends")
@@ -2161,8 +2236,7 @@ fun App(
                                                 )
                                             }
                                         } else {
-                                            val isLoading = widget.isLoading ||
-                                                (metricsLoading && category != HealthCategory.Weather && !widget.hasDisplayableContent())
+                                            val isLoading = isWidgetLoading(widget)
                                             val hasVisualization = widget.weightTrend != null || widget.history.isNotEmpty() || widget.barItems.isNotEmpty()
                                             if (hasVisualization) {
                                                 if (isLoading) {
@@ -2237,6 +2311,47 @@ fun App(
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        }
+                    }
+                    if (category == HealthCategory.Body && bodySnapshotWidgets.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = WidgetGold),
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    WidgetCardHeader("Body snapshot") {
+                                        bodySnapshotInfoVisible.value = true
+                                    }
+                                    Text(
+                                        "Reference measures · source attribution stays with each row.",
+                                        color = SecondaryText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    bodySnapshotWidgets.sortedBy { bodySnapshotMetricOrder(it.title) }.forEach { row ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            WidgetCardHeader(row.title) {
+                                                expandedWidgetId.value = widgetVisibilityKey(HealthCategory.Body, row)
+                                            }
+                                            Text(
+                                                row.value ?: when {
+                                                    isWidgetLoading(row) -> "Loading…"
+                                                    !row.hasPermission -> "Permission needed"
+                                                    else -> "No data"
+                                                },
+                                                color = if (row.value == null) SecondaryText else Gold,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            row.source?.let { Text("Source: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
+                                            row.updatedAt?.let { Text("Updated: $it", color = SecondaryText, style = MaterialTheme.typography.labelSmall) }
                                         }
                                     }
                                 }
@@ -2447,6 +2562,22 @@ fun App(
                         }
                     },
                     confirmButton = { WhiteTextButton(onClick = { expandedWidgetId.value = null }) { Text("Close") } },
+                )
+            }
+            if (bodySnapshotInfoVisible.value) {
+                AlertDialog(
+                    onDismissRequest = { bodySnapshotInfoVisible.value = false },
+                    containerColor = HealthPalette.navy,
+                    title = { Text("Body snapshot", color = PrimaryText) },
+                    text = {
+                        Text(
+                            "Static and infrequent measures stay in separate rows. Each row keeps its own source and update time. Adult BMI uses the latest eligible weight and height records; the reference weight range uses height only. Both are population references, not a diagnosis or personal target. Use a row's info control for record details and conversions.",
+                            color = SecondaryText,
+                        )
+                    },
+                    confirmButton = {
+                        WhiteTextButton(onClick = { bodySnapshotInfoVisible.value = false }) { Text("Close") }
+                    },
                 )
             }
             val activityDetail = autoActivities.firstOrNull { it.id == activityDetailId.value }
@@ -2850,7 +2981,7 @@ private fun HealthCategory.loadingWidgetTitles(): List<String> = when (this) {
     )
     HealthCategory.Body -> listOf(
         "Weight", "Height", "Body fat", "Lean body mass", "Bone mass", "Body water mass",
-        "Basal metabolic rate", "Adult BMI", "Healthy weight range", "Weight change · 90d", "Body fat · 90d", "Lean mass · 90d",
+                            "Basal metabolic rate", "Adult BMI", "Adult BMI reference weight range", "Weight change · 90d", "Body fat · 90d", "Lean mass · 90d",
     )
     HealthCategory.Wellness -> listOf(
         "Sleep + app use · 24h", "Screen time today", "Notifications today", "Top apps today", "Screen time this week",

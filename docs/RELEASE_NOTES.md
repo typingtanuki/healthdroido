@@ -237,3 +237,4 @@ Changes are listed chronologically, oldest first. No release tags are present in
 - Added Activity Metrics and Workouts & activities views with distinct local/manual and Health Connect sections, direct workout-recording/manual-log actions, and updated activity notification routing.
 - Added a Morning shortcut to today's Journal check-in, a Tonight active-recording indicator, and a For review page when Health insights is enabled.
 - Grouped exploratory cross-metric comparisons on a dedicated More page, with compact group summaries and coverage plus method/source details on demand.
+- Grouped Vitals into Overnight & Autonomic, Cardiorespiratory, and Episodic & Targeted Measurements; unrecorded episodic cards now live under Available Vitals. Body separates active trends from a source-attributed, grouped snapshot.
