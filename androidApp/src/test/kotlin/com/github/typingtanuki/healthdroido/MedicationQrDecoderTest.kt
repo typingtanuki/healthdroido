@@ -41,15 +41,16 @@ class MedicationQrDecoderTest {
     private fun source(payloads: List<String>): PlanarYUVLuminanceSource {
         val size = 300
         val gap = 24
-        val matrices = payloads.map { payload ->
-            QRCodeWriter().encode(
-                payload,
-                BarcodeFormat.QR_CODE,
-                size,
-                size,
-                mapOf(EncodeHintType.CHARACTER_SET to "Shift_JIS"),
-            )
-        }
+        val matrices =
+            payloads.map { payload ->
+                QRCodeWriter().encode(
+                    payload,
+                    BarcodeFormat.QR_CODE,
+                    size,
+                    size,
+                    mapOf(EncodeHintType.CHARACTER_SET to "Shift_JIS"),
+                )
+            }
         val width = size * matrices.size + gap * (matrices.size - 1)
         val luminance = ByteArray(width * size) { 0xFF.toByte() }
         matrices.forEachIndexed { codeIndex, matrix ->

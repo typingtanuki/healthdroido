@@ -10,14 +10,15 @@ class DailyAverageHistoryTest {
     @Test
     fun rangesRecordedDaysAndKeepsMissingAndZeroDaysDistinct() {
         val firstDay = LocalDate.of(2026, 10, 1)
-        val bars = dailyRangeBars(
-            firstDay,
-            3,
-            mapOf(
-                firstDay to listOf(20f, 40f),
-                firstDay.plusDays(2) to listOf(0f),
-            ),
-        )
+        val bars =
+            dailyRangeBars(
+                firstDay,
+                3,
+                mapOf(
+                    firstDay to listOf(20f, 40f),
+                    firstDay.plusDays(2) to listOf(0f),
+                ),
+            )
 
         assertEquals(20f, bars[0].min)
         assertEquals(30f, bars[0].average)

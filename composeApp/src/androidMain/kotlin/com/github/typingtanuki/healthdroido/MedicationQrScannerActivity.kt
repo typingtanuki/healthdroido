@@ -62,10 +62,11 @@ class MedicationQrScannerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         allowContinuation = intent.getBooleanExtra(EXTRA_ALLOW_CONTINUATION, false)
-        previewView = PreviewView(this).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        }
+        previewView =
+            PreviewView(this).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
         setContent {
             val navy = HealthPalette.navy
             val amber = HealthPalette.amber
@@ -73,14 +74,17 @@ class MedicationQrScannerActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize()) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
                     Column(
-                        Modifier.align(Alignment.BottomCenter)
+                        Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .background(navy.copy(alpha = 0.88f))
                             .padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Scan medication QR codes", style = MaterialTheme.typography.titleLarge)
-                        Text("Start with the JAHIS header symbol. Hold split symbols in view or scan them in printed order; no zoom is applied.")
+                        Text(
+                            "Start with the JAHIS header symbol. Hold split symbols in view or scan them in printed order; no zoom is applied.",
+                        )
                         Text(
                             when {
                                 scannedPayloads.isNotEmpty() -> "${scannedPayloads.size} distinct QR part(s) captured."
@@ -90,15 +94,32 @@ class MedicationQrScannerActivity : ComponentActivity() {
                             color = amber,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { setResult(RESULT_CANCELED); finish() }, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = {
+                                setResult(RESULT_CANCELED)
+                                finish()
+                            }, modifier = Modifier.weight(1f)) {
                                 Text("Cancel")
                             }
                             Button(
                                 onClick = ::returnScannedPayloads,
                                 enabled = scannedPayloads.isNotEmpty(),
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = HealthPalette.orange, contentColor = navy),
-                            ) { Text(if (scannedPayloads.size == 1) "Use 1 code" else "Use ${scannedPayloads.size} codes") }
+                                colors =
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = HealthPalette.orange,
+                                        contentColor = navy,
+                                    ),
+                            ) {
+                                Text(
+                                    if (scannedPayloads.size ==
+                                        1
+                                    ) {
+                                        "Use 1 code"
+                                    } else {
+                                        "Use ${scannedPayloads.size} codes"
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -115,26 +136,34 @@ class MedicationQrScannerActivity : ComponentActivity() {
         cameraMessage = "Starting camera…"
         val providerFuture = ProcessCameraProvider.getInstance(this)
         providerFuture.addListener({
-            val provider = runCatching { providerFuture.get() }.getOrElse {
-                cameraMessage = "Camera could not be started: ${it.localizedMessage ?: "unavailable"}"
-                return@addListener
-            }
+            val provider =
+                runCatching { providerFuture.get() }.getOrElse {
+                    cameraMessage = "Camera could not be started: ${it.localizedMessage ?: "unavailable"}"
+                    return@addListener
+                }
             cameraProvider = provider
             val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
-            val preview = Preview.Builder().setTargetRotation(rotation).build().also {
-                it.setSurfaceProvider(previewView.surfaceProvider)
-            }
-            val resolutionSelector = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                .setResolutionStrategy(
-                    ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
-                )
-                .build()
-            val analysis = ImageAnalysis.Builder()
-                .setTargetRotation(rotation)
-                .setResolutionSelector(resolutionSelector)
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
+            val preview =
+                Preview.Builder().setTargetRotation(rotation).build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+            val resolutionSelector =
+                ResolutionSelector
+                    .Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(1920, 1080),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        ),
+                    ).build()
+            val analysis =
+                ImageAnalysis
+                    .Builder()
+                    .setTargetRotation(rotation)
+                    .setResolutionSelector(resolutionSelector)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
             analysis.setAnalyzer(cameraExecutor, ::analyzeFrame)
             try {
                 provider.unbindAll()
@@ -159,10 +188,11 @@ class MedicationQrScannerActivity : ComponentActivity() {
             val hasJahisHeader = decoded.any { it.startsWith("JAHISTC") }
             val hasStartedDataset = synchronized(capturedLock) { capturedPayloads.isNotEmpty() }
             val found = if (hasJahisHeader || hasStartedDataset || allowContinuation) decoded else emptyList()
-            val allPayloads = synchronized(capturedLock) {
-                capturedPayloads.addAll(found)
-                capturedPayloads.toList()
-            }
+            val allPayloads =
+                synchronized(capturedLock) {
+                    capturedPayloads.addAll(found)
+                    capturedPayloads.toList()
+                }
             runOnUiThread {
                 if (!isFinishing) {
                     scannedPayloads = allPayloads

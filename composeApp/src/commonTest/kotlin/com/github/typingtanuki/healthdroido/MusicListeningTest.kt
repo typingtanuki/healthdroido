@@ -29,11 +29,12 @@ class MusicListeningTest {
     @Test
     fun splitsListeningDurationAtLocalMidnight() {
         val creator = MusicCreator("artist", "Artist")
-        val slice = MusicListeningSlice(
-            Instant.parse("2026-01-01T23:59:58Z").toEpochMilli(),
-            Instant.parse("2026-01-02T00:00:03Z").toEpochMilli(),
-            creator,
-        )
+        val slice =
+            MusicListeningSlice(
+                Instant.parse("2026-01-01T23:59:58Z").toEpochMilli(),
+                Instant.parse("2026-01-02T00:00:03Z").toEpochMilli(),
+                creator,
+            )
 
         assertEquals(
             listOf(
@@ -42,7 +43,10 @@ class MusicListeningTest {
             ),
             splitMusicListeningSlice(slice, ZoneOffset.UTC),
         )
-        assertEquals(emptyList(), splitMusicListeningSlice(slice.copy(endEpochMillis = slice.startEpochMillis), ZoneOffset.UTC))
+        assertEquals(
+            emptyList(),
+            splitMusicListeningSlice(slice.copy(endEpochMillis = slice.startEpochMillis), ZoneOffset.UTC),
+        )
     }
 
     @Test

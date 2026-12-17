@@ -10,18 +10,26 @@ internal enum class MetricEmptyStateKind {
     NoRecords,
 }
 
-internal fun isHealthConnectCategory(category: HealthCategory): Boolean = when (category) {
-    HealthCategory.Activity, HealthCategory.Sleep, HealthCategory.Vitals, HealthCategory.Body -> true
-    HealthCategory.Wellness, HealthCategory.Weather -> false
-}
+internal fun isHealthConnectCategory(category: HealthCategory): Boolean =
+    when (category) {
+        HealthCategory.Activity, HealthCategory.Sleep, HealthCategory.Vitals, HealthCategory.Body -> true
+        HealthCategory.Wellness, HealthCategory.Weather -> false
+    }
 
-internal fun isHealthConnectMetric(category: HealthCategory, widgetTitle: String): Boolean =
+internal fun isHealthConnectMetric(
+    category: HealthCategory,
+    widgetTitle: String,
+): Boolean =
     isHealthConnectCategory(category) ||
-        (category == HealthCategory.Wellness &&
-            (widgetTitle.startsWith("Hydration logged") ||
-                widgetTitle.startsWith("Nutrition logged") ||
-                widgetTitle.startsWith("Mindfulness sessions") ||
-                widgetTitle.startsWith("Caffeine timing + sleep")))
+        (
+            category == HealthCategory.Wellness &&
+                (
+                    widgetTitle.startsWith("Hydration logged") ||
+                        widgetTitle.startsWith("Nutrition logged") ||
+                        widgetTitle.startsWith("Mindfulness sessions") ||
+                        widgetTitle.startsWith("Caffeine timing + sleep")
+                )
+        )
 
 internal fun metricEmptyStateKind(
     category: HealthCategory,
@@ -52,18 +60,23 @@ internal fun metricEmptyStateMessage(
     kind: MetricEmptyStateKind,
     category: HealthCategory,
     unavailableMessage: String? = null,
-): String = when (kind) {
-    MetricEmptyStateKind.ProviderUnavailable -> "Health Connect unavailable"
-    MetricEmptyStateKind.ProviderUpdateRequired -> "Update Health Connect"
-    MetricEmptyStateKind.AndroidOnly -> "Health Connect is available only on Android"
-    MetricEmptyStateKind.PermissionNeeded -> "Permission needed"
-    MetricEmptyStateKind.OlderHistoryRestricted -> "No records returned for this window. Access to records older than 30 days is off."
-    MetricEmptyStateKind.DataUnavailable -> unavailableMessage?.takeIf { it.isNotBlank() } ?: "This record is unavailable from Health Connect."
-    MetricEmptyStateKind.NoRecords -> when {
-        category == HealthCategory.Vitals -> "No recorded readings for this window"
-        category == HealthCategory.Activity -> "No recorded activity for this window"
-        category == HealthCategory.Sleep -> "No recorded sleep for this window"
-        category == HealthCategory.Body -> "No recorded body measurements for this window"
-        else -> "No recorded data for this window"
+): String =
+    when (kind) {
+        MetricEmptyStateKind.ProviderUnavailable -> "Health Connect unavailable"
+        MetricEmptyStateKind.ProviderUpdateRequired -> "Update Health Connect"
+        MetricEmptyStateKind.AndroidOnly -> "Health Connect is available only on Android"
+        MetricEmptyStateKind.PermissionNeeded -> "Permission needed"
+        MetricEmptyStateKind.OlderHistoryRestricted ->
+            "No records returned for this window. Access to records older than 30 days is off."
+        MetricEmptyStateKind.DataUnavailable ->
+            unavailableMessage?.takeIf { it.isNotBlank() }
+                ?: "This record is unavailable from Health Connect."
+        MetricEmptyStateKind.NoRecords ->
+            when {
+                category == HealthCategory.Vitals -> "No recorded readings for this window"
+                category == HealthCategory.Activity -> "No recorded activity for this window"
+                category == HealthCategory.Sleep -> "No recorded sleep for this window"
+                category == HealthCategory.Body -> "No recorded body measurements for this window"
+                else -> "No recorded data for this window"
+            }
     }
-}

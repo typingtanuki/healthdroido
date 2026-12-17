@@ -10,11 +10,12 @@ class ActivityIntensityHistoryTest {
     @Test
     fun keepsMissingDaysDistinctFromRecordedZeroes() {
         val firstDay = LocalDate.of(2026, 10, 14)
-        val bars = activityIntensityHistory(
-            firstDay,
-            3,
-            mapOf(firstDay to 0L, firstDay.plusDays(2) to 25L),
-        )
+        val bars =
+            activityIntensityHistory(
+                firstDay,
+                3,
+                mapOf(firstDay to 0L, firstDay.plusDays(2) to 25L),
+            )
 
         assertEquals(3, bars.size)
         assertTrue(bars[0].hasValue)

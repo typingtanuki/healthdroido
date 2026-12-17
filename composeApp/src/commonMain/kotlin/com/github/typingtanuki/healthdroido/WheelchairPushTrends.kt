@@ -25,15 +25,16 @@ internal fun wheelchairPushSourceTrends(
 ): List<WheelchairPushSourceTrend> {
     if (localDates.isEmpty() || readings.isEmpty()) return emptyList()
     val includedDates = localDates.toSet()
-    val countsBySourceAndDate = readings
-        .asSequence()
-        .filter { it.localDate in includedDates }
-        .groupBy { it.sourceId }
-        .mapValues { (_, sourceReadings) ->
-            sourceReadings.groupBy { it.localDate }.mapValues { (_, dayReadings) ->
-                dayReadings.sumOf { it.count }
+    val countsBySourceAndDate =
+        readings
+            .asSequence()
+            .filter { it.localDate in includedDates }
+            .groupBy { it.sourceId }
+            .mapValues { (_, sourceReadings) ->
+                sourceReadings.groupBy { it.localDate }.mapValues { (_, dayReadings) ->
+                    dayReadings.sumOf { it.count }
+                }
             }
-        }
     return countsBySourceAndDate.keys.sorted().map { sourceId ->
         val countsByDate = countsBySourceAndDate.getValue(sourceId)
         WheelchairPushSourceTrend(

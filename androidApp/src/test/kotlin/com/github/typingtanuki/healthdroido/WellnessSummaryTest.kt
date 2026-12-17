@@ -31,14 +31,15 @@ class WellnessSummaryTest {
     fun comparesNearbyReadingsFromOtherSourcesWithoutMergingRecords() {
         val center = java.time.Instant.parse("2026-10-18T10:00:00Z")
         val primary = HealthSourceReading("source.a", "A", center, "70 bpm")
-        val candidates = listOf(
-            HealthSourceReading("source.a", "A", center.plusSeconds(10), "71 bpm"),
-            HealthSourceReading("source.b", "B", center.minusSeconds(300), "70 bpm"),
-            HealthSourceReading("source.b", "B", center.minusSeconds(240), "71 bpm"),
-            HealthSourceReading("source.c", "C", center.plusSeconds(300), "70 bpm"),
-            HealthSourceReading("source.d", "D", center.plusSeconds(301), "72 bpm"),
-            HealthSourceReading("source.e", "E", center.plusSeconds(30), "70 bpm"),
-        )
+        val candidates =
+            listOf(
+                HealthSourceReading("source.a", "A", center.plusSeconds(10), "71 bpm"),
+                HealthSourceReading("source.b", "B", center.minusSeconds(300), "70 bpm"),
+                HealthSourceReading("source.b", "B", center.minusSeconds(240), "71 bpm"),
+                HealthSourceReading("source.c", "C", center.plusSeconds(300), "70 bpm"),
+                HealthSourceReading("source.d", "D", center.plusSeconds(301), "72 bpm"),
+                HealthSourceReading("source.e", "E", center.plusSeconds(30), "70 bpm"),
+            )
 
         val comparison = nearbyHealthSourceReadings(primary, candidates)
 
@@ -100,5 +101,4 @@ class WellnessSummaryTest {
             ),
         )
     }
-
 }

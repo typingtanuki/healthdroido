@@ -29,17 +29,22 @@ class AutoActivityValidationTest {
     }
 
     @Test
-    fun readsAllPagesAndStopsAtTheLastToken() = runBlocking {
-        val receivedTokens = mutableListOf<String?>()
-        val records = readAllHealthRecords { token ->
-            receivedTokens += token
-            if (token == null) HealthRecordsPage(listOf(1, 2), "next")
-            else HealthRecordsPage(listOf(3), null)
-        }
+    fun readsAllPagesAndStopsAtTheLastToken() =
+        runBlocking {
+            val receivedTokens = mutableListOf<String?>()
+            val records =
+                readAllHealthRecords { token ->
+                    receivedTokens += token
+                    if (token == null) {
+                        HealthRecordsPage(listOf(1, 2), "next")
+                    } else {
+                        HealthRecordsPage(listOf(3), null)
+                    }
+                }
 
-        assertEquals(listOf(1, 2, 3), records)
-        assertEquals(listOf(null, "next"), receivedTokens)
-    }
+            assertEquals(listOf(1, 2, 3), records)
+            assertEquals(listOf(null, "next"), receivedTokens)
+        }
 
     @Test
     fun workoutSamplingIsFasterThanPassiveTracking() {
@@ -68,29 +73,32 @@ class AutoActivityValidationTest {
     }
 
     @Test
-    fun readsRecordsAcrossEmptyIntermediatePages() = runBlocking {
-        val tokens = mutableListOf<String?>()
-        val records = readAllHealthRecords { token ->
-            tokens += token
-            when (token) {
-                null -> HealthRecordsPage(listOf(1), "empty")
-                "empty" -> HealthRecordsPage(emptyList(), "last")
-                else -> HealthRecordsPage(listOf(2), null)
-            }
-        }
+    fun readsRecordsAcrossEmptyIntermediatePages() =
+        runBlocking {
+            val tokens = mutableListOf<String?>()
+            val records =
+                readAllHealthRecords { token ->
+                    tokens += token
+                    when (token) {
+                        null -> HealthRecordsPage(listOf(1), "empty")
+                        "empty" -> HealthRecordsPage(emptyList(), "last")
+                        else -> HealthRecordsPage(listOf(2), null)
+                    }
+                }
 
-        assertEquals(listOf(1, 2), records)
-        assertEquals(listOf(null, "empty", "last"), tokens)
-    }
+            assertEquals(listOf(1, 2), records)
+            assertEquals(listOf(null, "empty", "last"), tokens)
+        }
 
     @Test
     fun detectsWalkRunAndCycleFromTypicalIntervalSpeed() {
-        fun detectType(degreesPerFiveMinutes: Double) = detectFinishedActivities(
-            (0..2).map { index ->
-                TrackPoint(index * degreesPerFiveMinutes, 0.0, index * 5 * 60_000L)
-            },
-            nowMillis = 40 * 60_000L,
-        ).single().type
+        fun detectType(degreesPerFiveMinutes: Double) =
+            detectFinishedActivities(
+                (0..2).map { index ->
+                    TrackPoint(index * degreesPerFiveMinutes, 0.0, index * 5 * 60_000L)
+                },
+                nowMillis = 40 * 60_000L,
+            ).single().type
 
         assertEquals("Walk", detectType(0.006))
         assertEquals("Run", detectType(0.007))
@@ -118,9 +126,10 @@ class AutoActivityValidationTest {
 
     @Test
     fun handledSamplesAreSkippedWithoutBridgingAcrossThem() {
-        val points = (0..5).map { index ->
-            TrackPoint(index * 0.005, 0.0, index * 5 * 60_000L, handled = index in 2..3)
-        }
+        val points =
+            (0..5).map { index ->
+                TrackPoint(index * 0.005, 0.0, index * 5 * 60_000L, handled = index in 2..3)
+            }
 
         assertTrue(detectFinishedActivities(points, 55 * 60_000L).isEmpty())
     }
@@ -128,10 +137,11 @@ class AutoActivityValidationTest {
     @Test
     fun ignoresShortMovementAndPointsOlderThanOneDay() {
         val shortMovement = (0..2).map { index -> TrackPoint(index * 0.0001, 0.0, index * 5 * 60_000L) }
-        val shortDuration = listOf(
-            TrackPoint(0.0, 0.0, 0L),
-            TrackPoint(0.005, 0.0, 5 * 60_000L),
-        )
+        val shortDuration =
+            listOf(
+                TrackPoint(0.0, 0.0, 0L),
+                TrackPoint(0.005, 0.0, 5 * 60_000L),
+            )
         val validMovement = (0..2).map { index -> TrackPoint(index * 0.005, 0.0, index * 5 * 60_000L) }
 
         assertTrue(detectFinishedActivities(shortMovement, 40 * 60_000L).isEmpty())

@@ -9,9 +9,10 @@ class WorkoutSleepAssociationTest {
     @Test
     fun comparesSleepOnRecordedWorkoutAndNoSessionDates() {
         val start = LocalDate.parse("2026-10-01")
-        val observations = (0 until 14).map { index ->
-            WorkoutSleepObservation(start.plusDays(index.toLong()), if (index < 7) 420L else 480L, index < 7)
-        }
+        val observations =
+            (0 until 14).map { index ->
+                WorkoutSleepObservation(start.plusDays(index.toLong()), if (index < 7) 420L else 480L, index < 7)
+            }
 
         val result = compareWorkoutDaysAndSleep(observations, recordedSleepNights = 20)!!
 
@@ -25,12 +26,15 @@ class WorkoutSleepAssociationTest {
     @Test
     fun requiresCoverageAndBothGroupsAndRejectsDuplicateOrInvalidDates() {
         val start = LocalDate.parse("2026-10-01")
-        val observations = (0 until 14).map { index ->
-            WorkoutSleepObservation(start.plusDays(index.toLong()), 420L, index < 7)
-        }
+        val observations =
+            (0 until 14).map { index ->
+                WorkoutSleepObservation(start.plusDays(index.toLong()), 420L, index < 7)
+            }
         assertNull(compareWorkoutDaysAndSleep(observations, recordedSleepNights = 30))
         assertNull(compareWorkoutDaysAndSleep(observations.take(13), recordedSleepNights = 13))
         assertNull(compareWorkoutDaysAndSleep(observations + observations.first(), recordedSleepNights = 15))
-        assertNull(compareWorkoutDaysAndSleep(observations + WorkoutSleepObservation(start.plusDays(14), 0L, false), 15))
+        assertNull(
+            compareWorkoutDaysAndSleep(observations + WorkoutSleepObservation(start.plusDays(14), 0L, false), 15),
+        )
     }
 }

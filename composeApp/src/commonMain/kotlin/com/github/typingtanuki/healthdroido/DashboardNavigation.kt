@@ -9,13 +9,14 @@ internal fun dashboardDestinationForTab(
     sleepTab: Int,
     vitalsTab: Int,
     activityAliasTab: Int? = null,
-): DashboardDestination = when {
-    tabIndex in overviewTabs -> DashboardDestination.Overview
-    tabIndex == activityTab || tabIndex == activityAliasTab -> DashboardDestination.Activity
-    tabIndex == sleepTab -> DashboardDestination.Sleep
-    tabIndex == vitalsTab -> DashboardDestination.Vitals
-    else -> DashboardDestination.More
-}
+): DashboardDestination =
+    when {
+        tabIndex in overviewTabs -> DashboardDestination.Overview
+        tabIndex == activityTab || tabIndex == activityAliasTab -> DashboardDestination.Activity
+        tabIndex == sleepTab -> DashboardDestination.Sleep
+        tabIndex == vitalsTab -> DashboardDestination.Vitals
+        else -> DashboardDestination.More
+    }
 
 internal fun moreNavigationShouldBeSelected(
     destination: DashboardDestination,

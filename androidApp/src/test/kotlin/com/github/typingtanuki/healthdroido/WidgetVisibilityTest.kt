@@ -6,14 +6,16 @@ import kotlin.test.assertEquals
 class WidgetVisibilityTest {
     @Test
     fun hideEmptyLeavesZeroPermissionAndLoadingWidgetsVisible() {
-        val widgets = mapOf(
-            HealthCategory.Activity to listOf(
-                HealthWidget("Empty", null, null, hasPermission = true),
-                HealthWidget("Permission needed", null, null, hasPermission = false),
-                HealthWidget("Zero", "0 steps", null, hasPermission = true),
-                HealthWidget("Loading", null, null, hasPermission = true, isLoading = true),
-            ),
-        )
+        val widgets =
+            mapOf(
+                HealthCategory.Activity to
+                    listOf(
+                        HealthWidget("Empty", null, null, hasPermission = true),
+                        HealthWidget("Permission needed", null, null, hasPermission = false),
+                        HealthWidget("Zero", "0 steps", null, hasPermission = true),
+                        HealthWidget("Loading", null, null, hasPermission = true, isLoading = true),
+                    ),
+            )
 
         assertEquals(
             setOf("Activity:Empty"),
@@ -25,7 +27,12 @@ class WidgetVisibilityTest {
         )
         assertEquals(
             emptySet(),
-            widgetKeysWithoutData(widgets, wellnessAvailable = false, metricsLoading = false, metricsLoadError = "failed"),
+            widgetKeysWithoutData(
+                widgets,
+                wellnessAvailable = false,
+                metricsLoading = false,
+                metricsLoadError = "failed",
+            ),
         )
     }
 }

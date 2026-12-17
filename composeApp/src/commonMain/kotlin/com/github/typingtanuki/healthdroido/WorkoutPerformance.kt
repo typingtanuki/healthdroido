@@ -28,7 +28,8 @@ data class WorkoutMetricComparison(
 )
 
 fun compareWorkoutMetrics(observations: List<WorkoutMetricObservation>): List<WorkoutMetricComparison> =
-    observations.filter { it.value.isFinite() && (it.sampleCount == null || it.sampleCount > 0) }
+    observations
+        .filter { it.value.isFinite() && (it.sampleCount == null || it.sampleCount > 0) }
         .groupBy { Triple(it.activity, it.source, it.metric) }
         .mapNotNull { (key, entries) ->
             val sessions = entries.distinctBy { it.sessionStartMillis }.sortedBy { it.sessionStartMillis }

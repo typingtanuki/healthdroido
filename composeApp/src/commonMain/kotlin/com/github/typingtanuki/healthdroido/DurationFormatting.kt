@@ -14,8 +14,7 @@ fun formatDurationSeconds(totalSeconds: Long): String {
     return "${hours}h ${minutes}m"
 }
 
-fun formatDurationMinutes(totalMinutes: Long): String =
-    formatDurationSeconds(totalMinutes.coerceAtLeast(0L) * 60)
+fun formatDurationMinutes(totalMinutes: Long): String = formatDurationSeconds(totalMinutes.coerceAtLeast(0L) * 60)
 
 fun formatDurationHours(hours: Double): String {
     if (!hours.isFinite() || hours <= 0.0) return formatDurationSeconds(0)

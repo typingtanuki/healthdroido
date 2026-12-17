@@ -31,8 +31,7 @@ private data class HealthInsightObservationKey(
     val source: HealthMeasurementSource,
 )
 
-private fun HealthInsightObservation.key() =
-    HealthInsightObservationKey(calendarDate, measuredAt, value, source)
+private fun HealthInsightObservation.key() = HealthInsightObservationKey(calendarDate, measuredAt, value, source)
 
 enum class HealthInsightAvailability {
     Unavailable,
@@ -77,18 +76,21 @@ fun healthInsightCoverage(
     val valid = finiteObservations.distinctBy { it.key() }
     val lastMeasuredAt = valid.maxOfOrNull { it.measuredAt }
     val lastRecordModifiedAt = finiteObservations.mapNotNull { it.recordModifiedAt }.maxOrNull()
-    val measuredDates = valid.asSequence()
-        .map { it.calendarDate ?: it.measuredAt.atZone(zone).toLocalDate() }
-        .distinct()
-        .count()
-    val availability = when {
-        !available -> HealthInsightAvailability.Unavailable
-        !hasPermission -> HealthInsightAvailability.PermissionDenied
-        valid.isEmpty() -> HealthInsightAvailability.NoRecords
-        lastMeasuredAt == null || lastMeasuredAt.isBefore(now.minus(maxAge)) -> HealthInsightAvailability.Stale
-        measuredDates < minimumMeasuredDates -> HealthInsightAvailability.InsufficientCoverage
-        else -> HealthInsightAvailability.Available
-    }
+    val measuredDates =
+        valid
+            .asSequence()
+            .map { it.calendarDate ?: it.measuredAt.atZone(zone).toLocalDate() }
+            .distinct()
+            .count()
+    val availability =
+        when {
+            !available -> HealthInsightAvailability.Unavailable
+            !hasPermission -> HealthInsightAvailability.PermissionDenied
+            valid.isEmpty() -> HealthInsightAvailability.NoRecords
+            lastMeasuredAt == null || lastMeasuredAt.isBefore(now.minus(maxAge)) -> HealthInsightAvailability.Stale
+            measuredDates < minimumMeasuredDates -> HealthInsightAvailability.InsufficientCoverage
+            else -> HealthInsightAvailability.Available
+        }
     return HealthInsightCoverage(availability, valid.size, measuredDates, lastMeasuredAt, lastRecordModifiedAt)
 }
 
@@ -106,10 +108,12 @@ fun compareHealthInsightBaseline(
 ): HealthInsightBaseline {
     require(baselineDays > 0)
     require(minimumMeasuredDays in 1..baselineDays)
-    val valid = observations.asSequence()
-        .filter { it.value.isFinite() }
-        .distinctBy { it.key() }
-        .toList()
+    val valid =
+        observations
+            .asSequence()
+            .filter { it.value.isFinite() }
+            .distinctBy { it.key() }
+            .toList()
     val lastMeasuredAt = valid.maxOfOrNull { it.measuredAt }
     val currentDay = valid.filter { (it.calendarDate ?: it.measuredAt.atZone(zone).toLocalDate()) == currentDate }
     val currentSources = currentDay.map { it.source }.distinct()
@@ -123,15 +127,20 @@ fun compareHealthInsightBaseline(
             lastMeasuredAt,
         )
     }
-    val source = currentSources.singleOrNull()
-        ?: return HealthInsightBaseline(
-            if (valid.isEmpty()) HealthInsightAvailability.NoRecords else HealthInsightAvailability.InsufficientCoverage,
-            null,
-            null,
-            0,
-            0,
-            lastMeasuredAt,
-        )
+    val source =
+        currentSources.singleOrNull()
+            ?: return HealthInsightBaseline(
+                if (valid.isEmpty()) {
+                    HealthInsightAvailability.NoRecords
+                } else {
+                    HealthInsightAvailability.InsufficientCoverage
+                },
+                null,
+                null,
+                0,
+                0,
+                lastMeasuredAt,
+            )
     if (source.packageName.isNullOrBlank()) {
         return HealthInsightBaseline(
             HealthInsightAvailability.InsufficientCoverage,
@@ -142,27 +151,38 @@ fun compareHealthInsightBaseline(
             lastMeasuredAt,
         )
     }
-    val dailyMeans = valid.asSequence()
-        .filter { it.source == source }
-        .mapNotNull { observation ->
-            val date = observation.calendarDate ?: observation.measuredAt.atZone(zone).toLocalDate()
-            if (date < currentDate.minusDays(baselineDays.toLong()) || date >= currentDate) return@mapNotNull null
-            date to observation.value
-        }
-        .groupBy({ it.first }, { it.second })
-        .mapValues { (_, values) -> values.average() }
-    val currentMean = currentDay.asSequence()
-        .filter { it.source == source }
-        .map { it.value }
-        .average()
-        .takeIf { currentDay.isNotEmpty() }
+    val dailyMeans =
+        valid
+            .asSequence()
+            .filter { it.source == source }
+            .mapNotNull { observation ->
+                val date = observation.calendarDate ?: observation.measuredAt.atZone(zone).toLocalDate()
+                if (date < currentDate.minusDays(baselineDays.toLong()) || date >= currentDate) return@mapNotNull null
+                date to observation.value
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { (_, values) -> values.average() }
+    val currentMean =
+        currentDay
+            .asSequence()
+            .filter { it.source == source }
+            .map { it.value }
+            .average()
+            .takeIf { currentDay.isNotEmpty() }
     val measuredBaseline = dailyMeans.values.sorted()
-    val median = measuredBaseline.takeIf { it.size >= minimumMeasuredDays }?.let { sorted ->
-        val middle = sorted.size / 2
-        if (sorted.size % 2 == 0) sorted[middle - 1] / 2.0 + sorted[middle] / 2.0 else sorted[middle]
-    }
+    val median =
+        measuredBaseline.takeIf { it.size >= minimumMeasuredDays }?.let { sorted ->
+            val middle = sorted.size / 2
+            if (sorted.size % 2 == 0) sorted[middle - 1] / 2.0 + sorted[middle] / 2.0 else sorted[middle]
+        }
     return HealthInsightBaseline(
-        availability = if (median == null) HealthInsightAvailability.InsufficientCoverage else HealthInsightAvailability.Available,
+        availability =
+            if (median ==
+                null
+            ) {
+                HealthInsightAvailability.InsufficientCoverage
+            } else {
+                HealthInsightAvailability.Available
+            },
         current = currentMean,
         baselineMedian = median,
         baselineDays = measuredBaseline.size,

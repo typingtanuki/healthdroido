@@ -11,11 +11,39 @@ class BodyMetricTrendTest {
     fun mixedSourcesAreNotMergedIntoOneDailyRange() {
         val zone = ZoneId.of("UTC")
         val date = LocalDate.parse("2026-10-01")
-        val observations = listOf(
-            BodyMetricObservation("Body fat", date.atTime(8, 0).atZone(zone).toInstant().toEpochMilli(), 22.0, "scale-a"),
-            BodyMetricObservation("Body fat", date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(), 24.0, "scale-a"),
-            BodyMetricObservation("Body fat", date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 30.0, "scale-b"),
-        )
+        val observations =
+            listOf(
+                BodyMetricObservation(
+                    "Body fat",
+                    date
+                        .atTime(8, 0)
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli(),
+                    22.0,
+                    "scale-a",
+                ),
+                BodyMetricObservation(
+                    "Body fat",
+                    date
+                        .atTime(9, 0)
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli(),
+                    24.0,
+                    "scale-a",
+                ),
+                BodyMetricObservation(
+                    "Body fat",
+                    date
+                        .atTime(10, 0)
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli(),
+                    30.0,
+                    "scale-b",
+                ),
+            )
 
         val bars = bodyMetricHistoryBars(observations, date, 2, zone)
 
@@ -28,10 +56,29 @@ class BodyMetricTrendTest {
     fun sameSourceReadingsRemainAVisibleDatedRangeAndGapsStayBlank() {
         val zone = ZoneId.of("UTC")
         val date = LocalDate.parse("2026-10-01")
-        val observations = listOf(
-            BodyMetricObservation("Lean mass", date.atTime(8, 0).atZone(zone).toInstant().toEpochMilli(), 50.0, "scale-a"),
-            BodyMetricObservation("Lean mass", date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(), 51.0, "scale-a"),
-        )
+        val observations =
+            listOf(
+                BodyMetricObservation(
+                    "Lean mass",
+                    date
+                        .atTime(8, 0)
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli(),
+                    50.0,
+                    "scale-a",
+                ),
+                BodyMetricObservation(
+                    "Lean mass",
+                    date
+                        .atTime(10, 0)
+                        .atZone(zone)
+                        .toInstant()
+                        .toEpochMilli(),
+                    51.0,
+                    "scale-a",
+                ),
+            )
 
         val bars = bodyMetricHistoryBars(observations, date, 2, zone)
 

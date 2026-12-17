@@ -9,7 +9,10 @@ class PlannedWorkoutCompletionTest {
         val planned = plan("plan-1", completedSessionId = "session-1")
         val completed = session("session-1", plannedSessionId = "plan-1")
 
-        assertEquals(PlannedWorkoutCompletion.Linked(completed), resolvePlannedWorkoutCompletion(planned, listOf(completed)))
+        assertEquals(
+            PlannedWorkoutCompletion.Linked(completed),
+            resolvePlannedWorkoutCompletion(planned, listOf(completed)),
+        )
     }
 
     @Test
@@ -41,7 +44,10 @@ class PlannedWorkoutCompletionTest {
         )
     }
 
-    private fun plan(id: String, completedSessionId: String? = null) = HealthConnectPlannedWorkoutSummary(
+    private fun plan(
+        id: String,
+        completedSessionId: String? = null,
+    ) = HealthConnectPlannedWorkoutSummary(
         id = id,
         type = "Running",
         title = null,
@@ -54,7 +60,10 @@ class PlannedWorkoutCompletionTest {
         completedExerciseSessionId = completedSessionId,
     )
 
-    private fun session(id: String, plannedSessionId: String?) = HealthConnectWorkoutSummary(
+    private fun session(
+        id: String,
+        plannedSessionId: String?,
+    ) = HealthConnectWorkoutSummary(
         id = id,
         type = "Running",
         title = null,

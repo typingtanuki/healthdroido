@@ -13,7 +13,11 @@ fun weatherWidgets(
     nowMillis: Long,
 ): List<HealthWidget> {
     val titles = listOf("Current conditions", "Temperature · 24h", "Pressure · 24h")
-    if (!enabled) return titles.map { HealthWidget(it, null, "Enable hourly weather context in Detected while tracking", true) }
+    if (!enabled) {
+        return titles.map {
+            HealthWidget(it, null, "Enable hourly weather context in Detected while tracking", true)
+        }
+    }
 
     val start = nowMillis - Duration.ofHours(24).toMillis()
     val samples = allSamples.filter { it.timeMillis in start..nowMillis }.sortedBy { it.timeMillis }
@@ -21,25 +25,37 @@ fun weatherWidgets(
     val timeFormat = DateTimeFormatter.ofPattern("MMM d, HH:mm").withZone(ZoneId.systemDefault())
     val temperature = samples.lastOrNull { it.temperatureC != null }
     val pressure = samples.lastOrNull { it.pressureHpa != null }
-    val hourly = (0 until 24).map { hour ->
-        samples.lastOrNull { (it.timeMillis - start) / WEATHER_HOUR_MILLIS == hour.toLong() }
-    }
-    val temperatureHistory = hourly.map { sample ->
-        sample?.temperatureC?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
-    }
-    val pressureHistory = hourly.map { sample ->
-        sample?.pressureHpa?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
-    }
-    val temperatureSource = if (temperature?.weatherAvailable == true) "Open-Meteo modeled" else "Weather provider unavailable"
-    val pressureSource = when {
-        pressure == null -> "Pressure unavailable"
-        pressure.pressureIsDeviceMeasured -> "Device barometer"
-        else -> "Open-Meteo modeled estimate"
-    }
+    val hourly =
+        (0 until 24).map { hour ->
+            samples.lastOrNull { (it.timeMillis - start) / WEATHER_HOUR_MILLIS == hour.toLong() }
+        }
+    val temperatureHistory =
+        hourly.map { sample ->
+            sample?.temperatureC?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
+        }
+    val pressureHistory =
+        hourly.map { sample ->
+            sample?.pressureHpa?.toFloat()?.let { HistoryBar(it, it) } ?: HistoryBar(0f, 0f, hasValue = false)
+        }
+    val temperatureSource =
+        if (temperature?.weatherAvailable ==
+            true
+        ) {
+            "Open-Meteo modeled"
+        } else {
+            "Weather provider unavailable"
+        }
+    val pressureSource =
+        when {
+            pressure == null -> "Pressure unavailable"
+            pressure.pressureIsDeviceMeasured -> "Device barometer"
+            else -> "Open-Meteo modeled estimate"
+        }
     val current = samples.lastOrNull { it.weatherAvailable || it.temperatureC != null }
-    val latestAttemptFailed = latestAttempt?.let {
-        it.timeMillis != current?.timeMillis && !it.weatherAvailable && it.temperatureC == null
-    } == true
+    val latestAttemptFailed =
+        latestAttempt?.let {
+            it.timeMillis != current?.timeMillis && !it.weatherAvailable && it.temperatureC == null
+        } == true
     return listOf(
         HealthWidget(
             "Current conditions",

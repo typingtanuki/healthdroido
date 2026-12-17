@@ -9,6 +9,7 @@ class WorkoutMetricAssignmentTest {
     @Test
     fun excludesRecordsSharedByOverlappingSessionsAndOverlappingMetricIntervals() {
         val start = Instant.EPOCH
+
         fun at(seconds: Long) = start.plusSeconds(seconds)
         val session = WorkoutSessionWindow(at(0), at(100), "source")
         val sessions = listOf(session, WorkoutSessionWindow(at(20), at(40), "source"))

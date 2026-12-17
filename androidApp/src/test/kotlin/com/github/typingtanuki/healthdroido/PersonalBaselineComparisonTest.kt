@@ -17,7 +17,13 @@ class PersonalBaselineComparisonTest {
         )
         assertEquals(
             BaselineUnavailableReason.CurrentMissing,
-            compareWithPersonalBaseline(true, null, (0 until 30).associate { firstDay.plusDays(it.toLong()) to 60.0 }).unavailableReason,
+            compareWithPersonalBaseline(
+                true,
+                null,
+                (0 until 30).associate {
+                    firstDay.plusDays(it.toLong()) to 60.0
+                },
+            ).unavailableReason,
         )
         assertEquals(
             BaselineUnavailableReason.InsufficientBaseline,
@@ -36,16 +42,20 @@ class PersonalBaselineComparisonTest {
 
         assertEquals(PersonalBaselineComparison(35.0, 15.5, 30), result.comparison)
         assertNull(result.unavailableReason)
-        assertEquals(BaselineUnavailableReason.CurrentMissing, compareWithPersonalBaseline(true, Double.POSITIVE_INFINITY, baseline).unavailableReason)
+        assertEquals(
+            BaselineUnavailableReason.CurrentMissing,
+            compareWithPersonalBaseline(true, Double.POSITIVE_INFINITY, baseline).unavailableReason,
+        )
     }
 
     @Test
     fun sleepWindowsAverageRecordedNightsAndKeepMissingNightsOutOfTheMean() {
-        val comparison = compareSleepWindows(
-            true,
-            listOf(6.0, null, 8.0, 0.0, Double.NaN, null, null),
-            listOf(5.0, 7.0, 9.0, null, null, null, null),
-        )
+        val comparison =
+            compareSleepWindows(
+                true,
+                listOf(6.0, null, 8.0, 0.0, Double.NaN, null, null),
+                listOf(5.0, 7.0, 9.0, null, null, null, null),
+            )
 
         assertEquals(SleepWindowMean(7.0, 2), comparison.recent)
         assertEquals(SleepWindowMean(7.0, 3), comparison.previous)

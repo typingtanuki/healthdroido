@@ -28,19 +28,21 @@ class DailyOverviewTest {
     fun morningOverviewReusesLastSleepReadingsAndWeatherAndRespectsHiddenWidgets() {
         val sleep = HealthWidget("Last sleep", "7h 30m", "23:00–06:30", true)
         val heartRate = HealthWidget("Heart rate", "62 bpm", "8:00", true)
-        val hrv = HealthWidget(
-            "Last night's HRV",
-            "45 ms",
-            "Last night's sleep interval",
-            true,
-            meter = overnightHrvMeter(45.0, 40.0),
-        )
+        val hrv =
+            HealthWidget(
+                "Last night's HRV",
+                "45 ms",
+                "Last night's sleep interval",
+                true,
+                meter = overnightHrvMeter(45.0, 40.0),
+            )
         val weather = HealthWidget("Current conditions", "clear", "Sampled 08:00", true)
-        val widgets = mapOf(
-            HealthCategory.Sleep to listOf(sleep),
-            HealthCategory.Vitals to listOf(heartRate, hrv),
-            HealthCategory.Weather to listOf(weather),
-        )
+        val widgets =
+            mapOf(
+                HealthCategory.Sleep to listOf(sleep),
+                HealthCategory.Vitals to listOf(heartRate, hrv),
+                HealthCategory.Weather to listOf(weather),
+            )
 
         val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Morning)
 
@@ -50,7 +52,13 @@ class DailyOverviewTest {
         assertEquals(emptyList(), sections.flatMap { it.widgets }.filter { it.second == heartRate })
         assertEquals(
             listOf(hrv),
-            dailyOverviewSections(widgets, DailyOverviewPeriod.Morning, setOf(widgetVisibilityKey(HealthCategory.Sleep, sleep)))[0].widgets.map { it.second },
+            dailyOverviewSections(
+                widgets,
+                DailyOverviewPeriod.Morning,
+                setOf(widgetVisibilityKey(HealthCategory.Sleep, sleep)),
+            )[0].widgets.map {
+                it.second
+            },
         )
     }
 
@@ -59,11 +67,12 @@ class DailyOverviewTest {
         val steps = HealthWidget("Steps today", "4,200", "today", true)
         val screenTime = HealthWidget("Screen time today", "2h", "today", true)
         val vitals = HealthWidget("Heart rate", "62 bpm", "8:00", true)
-        val widgets = mapOf(
-            HealthCategory.Activity to listOf(steps),
-            HealthCategory.Wellness to listOf(screenTime),
-            HealthCategory.Vitals to listOf(vitals),
-        )
+        val widgets =
+            mapOf(
+                HealthCategory.Activity to listOf(steps),
+                HealthCategory.Wellness to listOf(screenTime),
+                HealthCategory.Vitals to listOf(vitals),
+            )
 
         val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Tonight)
 
@@ -75,13 +84,14 @@ class DailyOverviewTest {
 
     @Test
     fun tonightOverviewIncludesTrailingDaySleepAndAppRing() {
-        val ring = HealthWidget(
-            "Sleep + app use · 24h",
-            "8h 0m / 4h 0m",
-            "Trailing 24 hours",
-            true,
-            meter = durationDayMeter(8 * 60 * 60 * 1000L, 4 * 60 * 60 * 1000L),
-        )
+        val ring =
+            HealthWidget(
+                "Sleep + app use · 24h",
+                "8h 0m / 4h 0m",
+                "Trailing 24 hours",
+                true,
+                meter = durationDayMeter(8 * 60 * 60 * 1000L, 4 * 60 * 60 * 1000L),
+            )
         val widgets = mapOf(HealthCategory.Wellness to listOf(ring))
 
         val sections = dailyOverviewSections(widgets, DailyOverviewPeriod.Tonight)
@@ -109,34 +119,44 @@ class DailyOverviewTest {
         morning[5] = JournalSparklinePoint(5.0, 5.0, 5.0)
         morning[6] = JournalSparklinePoint(6.0, 6.0, 6.0)
         val line = JournalLine("Heart rate summary", HealthCategory.Vitals, "Heart rate", morning)
-        val days = listOf(
-            JournalDay(nightDate, listOf(line.copy(sparkline = evening))),
-            JournalDay(nightDate.plusDays(1), listOf(line)),
-        )
+        val days =
+            listOf(
+                JournalDay(nightDate, listOf(line.copy(sparkline = evening))),
+                JournalDay(nightDate.plusDays(1), listOf(line)),
+            )
 
         val overnight = journalOvernightLines(days, nightDate, ZoneId.of("UTC")).single()
 
         assertEquals("Heart rate", overnight.text)
         assertEquals(12, overnight.sparkline.size)
         assertEquals(listOf(2.0, 3.0, 4.0, 5.0), overnight.sparkline.filterNotNull().map { it.average })
-        assertEquals(6, journalOvernightLines(listOf(days.first()), nightDate, ZoneId.of("UTC")).single().sparkline.size)
+        assertEquals(
+            6,
+            journalOvernightLines(listOf(days.first()), nightDate, ZoneId.of("UTC")).single().sparkline.size,
+        )
     }
 
     @Test
     fun morningOverviewSelectsOvernightHoursByLocalTimeAcrossDstChanges() {
         val zone = ZoneId.of("America/New_York")
+
         fun day(date: LocalDate): JournalDay {
-            val values = journalTimeSlices(date, zone).map { (start, _) ->
-                val hour = start.atZone(zone).hour.toDouble()
-                JournalSparklinePoint(hour, hour, hour)
-            }
+            val values =
+                journalTimeSlices(date, zone).map { (start, _) ->
+                    val hour = start.atZone(zone).hour.toDouble()
+                    JournalSparklinePoint(hour, hour, hour)
+                }
             val line = JournalLine("Heart rate", HealthCategory.Vitals, "Heart rate", values)
             return JournalDay(date, listOf(line))
         }
-        fun overnight(date: String) = LocalDate.parse(date).let { nightDate ->
-            journalOvernightLines(listOf(day(nightDate), day(nightDate.plusDays(1))), nightDate, zone)
-                .single().sparkline.map { it?.average }
-        }
+
+        fun overnight(date: String) =
+            LocalDate.parse(date).let { nightDate ->
+                journalOvernightLines(listOf(day(nightDate), day(nightDate.plusDays(1))), nightDate, zone)
+                    .single()
+                    .sparkline
+                    .map { it?.average }
+            }
 
         assertEquals(
             listOf(18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 0.0, 1.0, 3.0, 4.0, 5.0),
@@ -151,25 +171,35 @@ class DailyOverviewTest {
     @Test
     fun tonightOverviewUsesJournalStyleHourlyVitalLines() {
         val today = LocalDate.parse("2026-05-02")
-        val line = JournalLine(
-            "Heart rate summary",
-            HealthCategory.Vitals,
-            "Heart rate",
-            listOf(JournalSparklinePoint(60.0, 62.0, 64.0), null, JournalSparklinePoint(58.0, 60.0, 62.0)),
-        )
+        val line =
+            JournalLine(
+                "Heart rate summary",
+                HealthCategory.Vitals,
+                "Heart rate",
+                listOf(JournalSparklinePoint(60.0, 62.0, 64.0), null, JournalSparklinePoint(58.0, 60.0, 62.0)),
+            )
 
         val result = journalVitalLines(listOf(JournalDay(today, listOf(line))), today)
 
         assertEquals(1, result.size)
         assertEquals("Heart rate", result.single().text)
         assertEquals(line.sparkline, result.single().sparkline)
-        assertEquals(emptyList(), journalVitalLines(listOf(JournalDay(today, listOf(line.copy(sparkline = listOf(line.sparkline.first()))))), today))
+        assertEquals(
+            emptyList(),
+            journalVitalLines(
+                listOf(JournalDay(today, listOf(line.copy(sparkline = listOf(line.sparkline.first()))))),
+                today,
+            ),
+        )
     }
 
     @Test
     fun overviewDatesUseTheDeviceLocalCalendarDay() {
         val zone = java.time.ZoneId.of("America/Los_Angeles")
-        val time = java.time.Instant.parse("2026-05-02T06:30:00Z").toEpochMilli()
+        val time =
+            java.time.Instant
+                .parse("2026-05-02T06:30:00Z")
+                .toEpochMilli()
 
         assertEquals(true, timestampFallsOnLocalDate(time, LocalDate.parse("2026-05-01"), zone))
         assertEquals(false, timestampFallsOnLocalDate(time, LocalDate.parse("2026-05-02"), zone))

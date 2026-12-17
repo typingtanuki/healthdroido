@@ -5,8 +5,18 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
-data class JournalMetricSummary(val minimum: Double, val average: Double, val maximum: Double)
-data class JournalSparklinePoint(val minimum: Double, val average: Double, val maximum: Double)
+data class JournalMetricSummary(
+    val minimum: Double,
+    val average: Double,
+    val maximum: Double,
+)
+
+data class JournalSparklinePoint(
+    val minimum: Double,
+    val average: Double,
+    val maximum: Double,
+)
+
 data class JournalVitalSummary(
     val title: String,
     val unit: String,
@@ -15,13 +25,23 @@ data class JournalVitalSummary(
     val sampleCount: Int,
 )
 
-fun formatJournalMetricRange(name: String, summary: JournalMetricSummary, unit: String, precision: Int = 0): String {
-    val values = listOf(summary.minimum, summary.average, summary.maximum)
-        .joinToString("/") { "%.${precision}f".format(it) }
+fun formatJournalMetricRange(
+    name: String,
+    summary: JournalMetricSummary,
+    unit: String,
+    precision: Int = 0,
+): String {
+    val values =
+        listOf(summary.minimum, summary.average, summary.maximum)
+            .joinToString("/") { "%.${precision}f".format(it) }
     return "$name: $values${if (unit == "%") unit else " $unit"}"
 }
 
-fun isFutureJournalDate(date: LocalDate, today: LocalDate): Boolean = date.isAfter(today)
+fun isFutureJournalDate(
+    date: LocalDate,
+    today: LocalDate,
+): Boolean = date.isAfter(today)
+
 data class JournalLine(
     val text: String,
     val category: HealthCategory? = null,
@@ -29,6 +49,7 @@ data class JournalLine(
     val sparkline: List<JournalSparklinePoint?> = emptyList(),
     val medicationDose: MedicationDoseOccurrence? = null,
 )
+
 data class JournalDay(
     val date: LocalDate,
     val lines: List<JournalLine>,
@@ -38,19 +59,25 @@ data class JournalDay(
     val vitalMetrics: List<JournalVitalSummary> = emptyList(),
 )
 
-fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTitles: Set<String>): JournalDay {
-    fun metricTitle(metric: String) = when (metric) {
-        "Power (W)" -> "Workout power"
-        "Cadence (rpm)" -> "Cycling cadence"
-        "Speed (m/s)" -> "Workout speed"
-        "Running cadence (steps/min)" -> "Running cadence"
-        "Average heart rate (bpm)" -> "Workout heart rate"
-        "Elapsed pace (min/km)" -> "Workout elapsed pace"
-        else -> null
-    }
+fun mergeCachedJournalDay(
+    prior: JournalDay?,
+    incoming: JournalDay,
+    refreshedTitles: Set<String>,
+): JournalDay {
+    fun metricTitle(metric: String) =
+        when (metric) {
+            "Power (W)" -> "Workout power"
+            "Cadence (rpm)" -> "Cycling cadence"
+            "Speed (m/s)" -> "Workout speed"
+            "Running cadence (steps/min)" -> "Running cadence"
+            "Average heart rate (bpm)" -> "Workout heart rate"
+            "Elapsed pace (min/km)" -> "Workout elapsed pace"
+            else -> null
+        }
     return JournalDay(
         incoming.date,
-        prior?.lines.orEmpty().filterNot { it.widgetTitle in refreshedTitles } + incoming.lines.filter { it.widgetTitle in refreshedTitles },
+        prior?.lines.orEmpty().filterNot { it.widgetTitle in refreshedTitles } +
+            incoming.lines.filter { it.widgetTitle in refreshedTitles },
         if ("Last sleep" in refreshedTitles) incoming.sleepMinutes else prior?.sleepMinutes,
         prior?.workoutMetrics.orEmpty().filterNot { metricTitle(it.metric) in refreshedTitles } +
             incoming.workoutMetrics.filter { metricTitle(it.metric) in refreshedTitles },
@@ -60,6 +87,7 @@ fun mergeCachedJournalDay(prior: JournalDay?, incoming: JournalDay, refreshedTit
             incoming.vitalMetrics.filter { it.title in refreshedTitles },
     )
 }
+
 data class MedicationDoseOccurrence(
     val medicationId: String,
     val date: LocalDate,
@@ -69,13 +97,21 @@ data class MedicationDoseOccurrence(
     val scheduled: Boolean,
 )
 
-fun journalDetailWidget(widgets: List<Pair<HealthCategory, HealthWidget>>, line: JournalLine): Pair<HealthCategory, HealthWidget>? =
+fun journalDetailWidget(
+    widgets: List<Pair<HealthCategory, HealthWidget>>,
+    line: JournalLine,
+): Pair<HealthCategory, HealthWidget>? =
     line.widgetTitle?.let { title -> widgets.firstOrNull { it.first == line.category && it.second.title == title } }
 
-fun journalBucketDate(date: LocalDate, time: LocalTime): LocalDate =
-    if (time < LocalTime.of(6, 0)) date.minusDays(1) else date
+fun journalBucketDate(
+    date: LocalDate,
+    time: LocalTime,
+): LocalDate = if (time < LocalTime.of(6, 0)) date.minusDays(1) else date
 
-fun journalTimeSlices(date: LocalDate, zone: ZoneId): List<Pair<Instant, Instant>> {
+fun journalTimeSlices(
+    date: LocalDate,
+    zone: ZoneId,
+): List<Pair<Instant, Instant>> {
     val start = date.atStartOfDay(zone).toInstant()
     val end = date.plusDays(1).atStartOfDay(zone).toInstant()
     return buildList {
@@ -101,43 +137,66 @@ fun journalCumulativeSparkline(values: List<Double?>): List<JournalSparklinePoin
 }
 
 fun journalWeekStart(date: LocalDate): LocalDate =
-    date.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+    date.with(
+        java.time.temporal.TemporalAdjusters
+            .previousOrSame(java.time.DayOfWeek.MONDAY),
+    )
 
-fun journalWeekDates(weekStart: LocalDate): List<LocalDate> =
-    (0..6).map { weekStart.plusDays((6 - it).toLong()) }
+fun journalWeekDates(weekStart: LocalDate): List<LocalDate> = (0..6).map { weekStart.plusDays((6 - it).toLong()) }
 
-private val overnightVitalTitles = setOf("Heart rate", "Heart-rate variability", "Oxygen saturation", "Respiratory rate")
+private val overnightVitalTitles =
+    setOf("Heart rate", "Heart-rate variability", "Oxygen saturation", "Respiratory rate")
 
-fun journalVitalLines(days: List<JournalDay>, date: LocalDate): List<JournalLine> =
-    days.firstOrNull { it.date == date }?.lines.orEmpty().filter { line ->
-        line.category == HealthCategory.Vitals && line.widgetTitle in overnightVitalTitles && line.sparkline.count { it != null } >= 2
-    }.map { it.copy(text = it.widgetTitle.orEmpty()) }
+fun journalVitalLines(
+    days: List<JournalDay>,
+    date: LocalDate,
+): List<JournalLine> =
+    days
+        .firstOrNull { it.date == date }
+        ?.lines
+        .orEmpty()
+        .filter { line ->
+            line.category == HealthCategory.Vitals &&
+                line.widgetTitle in overnightVitalTitles &&
+                line.sparkline.count { it != null } >= 2
+        }.map { it.copy(text = it.widgetTitle.orEmpty()) }
 
-fun journalOvernightLines(days: List<JournalDay>, nightDate: LocalDate, zone: ZoneId): List<JournalLine> {
+fun journalOvernightLines(
+    days: List<JournalDay>,
+    nightDate: LocalDate,
+    zone: ZoneId,
+): List<JournalLine> {
     val night = days.firstOrNull { it.date == nightDate }?.lines.orEmpty()
     val morning = days.firstOrNull { it.date == nightDate.plusDays(1) }?.lines.orEmpty()
     val nightLines = night.associateBy { it.category to it.widgetTitle }
     val morningLines = morning.associateBy { it.category to it.widgetTitle }
-    fun overnightSlices(date: LocalDate, line: JournalLine?, evening: Boolean): List<JournalSparklinePoint?> {
+
+    fun overnightSlices(
+        date: LocalDate,
+        line: JournalLine?,
+        evening: Boolean,
+    ): List<JournalSparklinePoint?> {
         if (line == null) return emptyList()
         val sparkline = line.sparkline
-        return journalTimeSlices(date, zone).withIndex()
+        return journalTimeSlices(date, zone)
+            .withIndex()
             .filter { (_, slice) ->
                 val localTime = slice.first.atZone(zone).toLocalTime()
                 if (evening) localTime >= LocalTime.of(18, 0) else localTime < LocalTime.of(6, 0)
-            }
-            .map { (index, _) -> sparkline.getOrNull(index) }
+            }.map { (index, _) -> sparkline.getOrNull(index) }
     }
     return (nightLines.keys + morningLines.keys).mapNotNull { key ->
         if (key.first != HealthCategory.Vitals || key.second !in overnightVitalTitles) return@mapNotNull null
         val prior = nightLines[key]
         val current = morningLines[key]
         val line = current ?: prior ?: return@mapNotNull null
-        line.copy(
-            text = line.widgetTitle.orEmpty(),
-            sparkline = overnightSlices(nightDate, prior, evening = true) +
-                overnightSlices(nightDate.plusDays(1), current, evening = false),
-        ).takeIf { it.sparkline.count { point -> point != null } >= 2 }
+        line
+            .copy(
+                text = line.widgetTitle.orEmpty(),
+                sparkline =
+                    overnightSlices(nightDate, prior, evening = true) +
+                        overnightSlices(nightDate.plusDays(1), current, evening = false),
+            ).takeIf { it.sparkline.count { point -> point != null } >= 2 }
     }
 }
 
@@ -151,13 +210,17 @@ fun journalMedicationOccurrences(
     return if (withinPlan && (date <= today || medicationReminderEligible(entry, date))) plan.times else emptyList()
 }
 
-fun journalMedicationDoseOccurrences(entry: MedicationEntry, date: LocalDate): List<MedicationDoseOccurrence> {
+fun journalMedicationDoseOccurrences(
+    entry: MedicationEntry,
+    date: LocalDate,
+): List<MedicationDoseOccurrence> {
     val scheduled = journalMedicationOccurrences(entry, date).toSet()
     val logged = entry.doseEvents.filter { it.date == date.toString() }.map { it.time }
     return (scheduled + logged).distinct().sorted().map { time ->
-        val inPlan = entry.reminderPlan?.let { plan ->
-            time in plan.times && date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
-        } == true
+        val inPlan =
+            entry.reminderPlan?.let { plan ->
+                time in plan.times && date >= LocalDate.parse(plan.startDate) && date <= LocalDate.parse(plan.endDate)
+            } == true
         val savedStatus = entry.doseEvents.lastOrNull { it.date == date.toString() && it.time == time }
         MedicationDoseOccurrence(
             medicationId = entry.id,

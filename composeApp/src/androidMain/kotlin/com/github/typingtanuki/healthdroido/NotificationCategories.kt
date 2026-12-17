@@ -28,7 +28,13 @@ internal object NotificationCategories {
         )
     }
 
-    fun createChannel(manager: NotificationManager, id: String, name: String, importance: Int, group: String) {
+    fun createChannel(
+        manager: NotificationManager,
+        id: String,
+        name: String,
+        importance: Int,
+        group: String,
+    ) {
         manager.createNotificationChannel(
             NotificationChannel(id, name, importance).apply { setGroup(group) },
         )

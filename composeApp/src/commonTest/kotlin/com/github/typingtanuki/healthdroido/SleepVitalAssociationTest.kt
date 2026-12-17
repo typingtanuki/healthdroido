@@ -18,14 +18,15 @@ class SleepVitalAssociationTest {
     @Test
     fun comparesOnlyWellCoveredUniquePairedNightsAndRetainsSources() {
         val start = LocalDate.parse("2026-10-01")
-        val observations = (0 until 14).map { index ->
-            SleepVitalObservation(
-                start.plusDays(index.toLong()),
-                sleepMinutes = if (index < 7) 360L else 480L,
-                vitalValue = if (index < 7) 35.0 else 45.0,
-                source = if (index % 2 == 0) "watch" else "phone",
-            )
-        }
+        val observations =
+            (0 until 14).map { index ->
+                SleepVitalObservation(
+                    start.plusDays(index.toLong()),
+                    sleepMinutes = if (index < 7) 360L else 480L,
+                    vitalValue = if (index < 7) 35.0 else 45.0,
+                    source = if (index % 2 == 0) "watch" else "phone",
+                )
+            }
 
         val result = compareSleepAndMorningVital(observations, recordedSleepNights = 20)!!
 
@@ -40,11 +41,17 @@ class SleepVitalAssociationTest {
     @Test
     fun excludesSparseCoverageInvalidValuesAndDuplicateDates() {
         val date = LocalDate.parse("2026-10-01")
-        val observations = (0 until 12).map { index ->
-            SleepVitalObservation(date.plusDays(index.toLong()), 420L, 60.0 + index, "watch")
-        }
+        val observations =
+            (0 until 12).map { index ->
+                SleepVitalObservation(date.plusDays(index.toLong()), 420L, 60.0 + index, "watch")
+            }
         assertNull(compareSleepAndMorningVital(observations, recordedSleepNights = 12))
         assertNull(compareSleepAndMorningVital(observations + observations.first(), recordedSleepNights = 13))
-        assertNull(compareSleepAndMorningVital(observations + SleepVitalObservation(date.plusDays(12), 420L, Double.NaN, null), 13))
+        assertNull(
+            compareSleepAndMorningVital(
+                observations + SleepVitalObservation(date.plusDays(12), 420L, Double.NaN, null),
+                13,
+            ),
+        )
     }
 }

@@ -1,6 +1,9 @@
 package com.github.typingtanuki.healthdroido
 
-data class HealthRecordsPage<T>(val records: List<T>, val nextPageToken: String?)
+data class HealthRecordsPage<T>(
+    val records: List<T>,
+    val nextPageToken: String?,
+)
 
 suspend fun <T> readAllHealthRecords(fetchPage: suspend (String?) -> HealthRecordsPage<T>): List<T> {
     val records = mutableListOf<T>()

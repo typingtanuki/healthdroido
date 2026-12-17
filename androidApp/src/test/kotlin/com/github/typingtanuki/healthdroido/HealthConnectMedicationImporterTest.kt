@@ -6,25 +6,31 @@ import kotlin.test.assertEquals
 class HealthConnectMedicationImporterTest {
     @Test
     fun showsRequestsAndStatementsWithTheirSourceStatusAndMedicationReference() {
-        val resources = listOf(
-            HealthConnectMedicationResourceData("clinic-source", "med-1", "Medication", medicationName = "Example medicine"),
-            HealthConnectMedicationResourceData(
-                "clinic-source",
-                "request-1",
-                "MedicationRequest",
-                medicationReference = "Medication/med-1",
-                status = "active",
-                date = "2026-03-12",
-            ),
-            HealthConnectMedicationResourceData(
-                "clinic-source",
-                "statement-1",
-                "MedicationStatement",
-                medicationName = "Another medicine",
-                status = "completed",
-                date = "2025-04-02",
-            ),
-        )
+        val resources =
+            listOf(
+                HealthConnectMedicationResourceData(
+                    "clinic-source",
+                    "med-1",
+                    "Medication",
+                    medicationName = "Example medicine",
+                ),
+                HealthConnectMedicationResourceData(
+                    "clinic-source",
+                    "request-1",
+                    "MedicationRequest",
+                    medicationReference = "Medication/med-1",
+                    status = "active",
+                    date = "2026-03-12",
+                ),
+                HealthConnectMedicationResourceData(
+                    "clinic-source",
+                    "statement-1",
+                    "MedicationStatement",
+                    medicationName = "Another medicine",
+                    status = "completed",
+                    date = "2025-04-02",
+                ),
+            )
 
         val records = mapHealthConnectMedicationResources(resources, mapOf("clinic-source" to "Clinic records"))
 
@@ -42,9 +48,12 @@ class HealthConnectMedicationImporterTest {
 
     @Test
     fun skipsMedicationDefinitionsWhenThereAreNoMedicationEvents() {
-        val records = mapHealthConnectMedicationResources(
-            listOf(HealthConnectMedicationResourceData("source", "med-1", "Medication", medicationName = "Definition")),
-        )
+        val records =
+            mapHealthConnectMedicationResources(
+                listOf(
+                    HealthConnectMedicationResourceData("source", "med-1", "Medication", medicationName = "Definition"),
+                ),
+            )
         assertEquals(emptyList(), records)
     }
 }

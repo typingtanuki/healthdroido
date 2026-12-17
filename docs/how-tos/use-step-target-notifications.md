@@ -1,6 +1,6 @@
 # Get a step-target notification
 
-1. In Android, open **More → Settings → Targets** and set a daily step target.
+1. In Android, open **More → Settings → Targets and alerts** and set a daily step target.
 2. Turn on **Notify me when today's target is reached**.
 3. Grant Android notification permission and the requested Health Connect **Steps** and **Background read** access.
 

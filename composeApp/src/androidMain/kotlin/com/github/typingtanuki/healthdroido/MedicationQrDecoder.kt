@@ -11,13 +11,17 @@ import com.google.zxing.ResultPoint
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
 
-fun decodeMedicationQrCodes(source: LuminanceSource, rotationDegrees: Int = 0): List<String> {
+fun decodeMedicationQrCodes(
+    source: LuminanceSource,
+    rotationDegrees: Int = 0,
+): List<String> {
     val rotation = rotationDegrees.mod(360)
-    val hints = mapOf(
-        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-        DecodeHintType.CHARACTER_SET to "Shift_JIS",
-        DecodeHintType.TRY_HARDER to true,
-    )
+    val hints =
+        mapOf(
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+            DecodeHintType.CHARACTER_SET to "Shift_JIS",
+            DecodeHintType.TRY_HARDER to true,
+        )
     val reader = MultiFormatReader()
     return try {
         GenericMultipleBarcodeReader(reader)
@@ -27,8 +31,7 @@ fun decodeMedicationQrCodes(source: LuminanceSource, rotationDegrees: Int = 0): 
                     { result -> result.readingPosition(source, rotation).first },
                     { result -> result.readingPosition(source, rotation).second },
                 ),
-            )
-            .map { it.text }
+            ).map { it.text }
             .distinct()
     } catch (_: NotFoundException) {
         emptyList()
@@ -37,7 +40,10 @@ fun decodeMedicationQrCodes(source: LuminanceSource, rotationDegrees: Int = 0): 
     }
 }
 
-private fun Result.readingPosition(source: LuminanceSource, rotation: Int): Pair<Float, Float> {
+private fun Result.readingPosition(
+    source: LuminanceSource,
+    rotation: Int,
+): Pair<Float, Float> {
     val points = resultPoints.orEmpty().map { point -> point.upright(source, rotation) }
     val xs = points.map(ResultPoint::getX)
     val ys = points.map(ResultPoint::getY)
@@ -46,9 +52,13 @@ private fun Result.readingPosition(source: LuminanceSource, rotation: Int): Pair
     return centerY to centerX
 }
 
-private fun ResultPoint.upright(source: LuminanceSource, rotation: Int): ResultPoint = when (rotation) {
-    90 -> ResultPoint(source.height - y, x)
-    180 -> ResultPoint(source.width - x, source.height - y)
-    270 -> ResultPoint(y, source.width - x)
-    else -> this
-}
+private fun ResultPoint.upright(
+    source: LuminanceSource,
+    rotation: Int,
+): ResultPoint =
+    when (rotation) {
+        90 -> ResultPoint(source.height - y, x)
+        180 -> ResultPoint(source.width - x, source.height - y)
+        270 -> ResultPoint(y, source.width - x)
+        else -> this
+    }

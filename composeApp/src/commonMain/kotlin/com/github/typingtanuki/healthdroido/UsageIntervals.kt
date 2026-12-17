@@ -9,7 +9,10 @@ data class ForegroundAppUsageEvent(
     val keyguardShown: Boolean? = null,
 )
 
-data class ForegroundAppUsageWindow(val foregroundMillis: Long, val eventCount: Int)
+data class ForegroundAppUsageWindow(
+    val foregroundMillis: Long,
+    val eventCount: Int,
+)
 
 fun foregroundAppUsageMillis(
     events: List<ForegroundAppUsageEvent>,
@@ -38,15 +41,18 @@ fun foregroundAppUsageMillis(
         if (activities.isEmpty()) activeActivities.remove(event.packageName)
     }
 
-    val sortedEvents = events.asSequence()
-        .filter { it.packageName != excludedPackage && it.timeMillis < endMillis }
-        .sortedBy { it.timeMillis }
-        .toList()
+    val sortedEvents =
+        events
+            .asSequence()
+            .filter { it.packageName != excludedPackage && it.timeMillis < endMillis }
+            .sortedBy { it.timeMillis }
+            .toList()
     sortedEvents.takeWhile { it.timeMillis < startMillis }.forEach(::apply)
 
     var activeSince = startMillis.takeIf { isUsageActive() }
     var totalMillis = 0L
-    sortedEvents.asSequence()
+    sortedEvents
+        .asSequence()
         .filter { it.timeMillis >= startMillis }
         .forEach { event ->
             val wasActive = isUsageActive()
@@ -72,10 +78,13 @@ fun foregroundAppUsageWindow(
     endMillis: Long,
 ): ForegroundAppUsageWindow? {
     if (startMillis >= endMillis) return null
-    val transitionCount = events.count {
-        it.packageName != excludedPackage && it.foreground != null &&
-            it.timeMillis >= startMillis && it.timeMillis < endMillis
-    }
+    val transitionCount =
+        events.count {
+            it.packageName != excludedPackage &&
+                it.foreground != null &&
+                it.timeMillis >= startMillis &&
+                it.timeMillis < endMillis
+        }
     if (transitionCount == 0) return null
     return ForegroundAppUsageWindow(
         foregroundAppUsageMillis(events, excludedPackage, startMillis, endMillis),

@@ -11,6 +11,127 @@ Android reads Health Connect records only after the user grants the relevant cat
 | Vitals | Heart rate, heart-rate variability (RMSSD), resting heart rate, blood pressure, glucose, oxygen saturation, respiratory rate, temperature, VO₂ max; separate square oxygen-saturation arc, Morning last-night HRV arc, and full-width Overnight vital trends card |
 | Body | Weight, height, body fat, lean mass, bone mass, body water, basal metabolic rate |
 
+## Metrics by page: history, source, and permissions
+
+The tables below describe the visible metric windows and access needed to populate them. “History” means the query or comparison window, not a guarantee that records exist for every date. Unless stated otherwise, Health Connect values come from the records returned by the provider; source-app/device attribution is shown where available. Each Health Connect permission is optional and granted separately. The provider's default history limit is generally 30 days before first permission; **Allow older history access** may enable longer queries. Missing data is not evidence of a zero value.
+
+### Overview
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Latest sleep session and recorded stages | Most recent returned session | Health Connect sleep session | `READ_SLEEP` |
+| Overnight heart rate, HRV, oxygen saturation, respiratory rate | Morning view: hourly readings in the local 18:00–06:00 period | Health Connect records | `READ_HEART_RATE`, `READ_HEART_RATE_VARIABILITY`, `READ_OXYGEN_SATURATION`, `READ_RESPIRATORY_RATE` |
+| Last night's HRV | Latest completed overnight sleep; average tick uses the 14 preceding recorded sleep nights. Search is 30 local dates by default, up to 365 with older-history access. | Health Connect RMSSD samples matched to sleep intervals | `READ_SLEEP` and `READ_HEART_RATE_VARIABILITY` |
+| Current weather | Latest successful local sample | Open-Meteo modeled conditions, with device barometer pressure when available | Optional weather collection, location access, and internet access |
+
+### Activity
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Steps today and target progress | Current local date | Health Connect daily step aggregate; target is stored locally | `READ_STEPS`; notification permission only for optional target notifications |
+| 7-day step average | Last 7 completed local dates, compared with the preceding 7 days | Health Connect daily step aggregates | `READ_STEPS` |
+| Distance, active calories, total calories, floors, elevation | Latest record; daily chart uses selected 7/14/30-day range | Health Connect records/aggregates | Respectively `READ_DISTANCE`, `READ_ACTIVE_CALORIES_BURNED`, `READ_TOTAL_CALORIES_BURNED`, `READ_FLOORS_CLIMBED`, `READ_ELEVATION_GAINED` |
+| Recent workouts | Up to 3 Health Connect sessions in the selected date range; workout details are read on demand | Health Connect exercise sessions; matching same-source distance/energy records may be included | `READ_EXERCISE`; distance and active-calorie permissions for optional session details |
+| Workouts this week | Current local Monday–Sunday week | Health Connect exercise sessions | `READ_EXERCISE` |
+| Activity · 7 days | Last 7 completed local dates | Health Connect steps and, when supported/enabled, activity-intensity records | `READ_STEPS`; optional `READ_ACTIVITY_INTENSITY` |
+| Activity intensity and WHO aerobic progress | Current and preceding complete 7-day windows; coverage is assessed over 14 complete local dates | Health Connect moderate/vigorous duration aggregates; WHO-equivalent minutes count vigorous duration twice | Optional `READ_ACTIVITY_INTENSITY` and provider feature support |
+| Wheelchair pushes | Last 7 completed local dates; counts remain separated by source | Health Connect wheelchair-push records | `READ_WHEELCHAIR_PUSHES` |
+| Workout HR, pace, power, speed, cadence | Latest session compared with up to 3 prior same-type/source sessions; cached comparison observations cover up to 90 days | Health Connect exercise sessions and in-session samples | `READ_EXERCISE`; `READ_HEART_RATE` for HR; `READ_DISTANCE` for pace; optional `READ_POWER`, `READ_SPEED`, `READ_STEPS_CADENCE` for running cadence; cycling cadence uses Exercise access |
+
+### Sleep
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Sleep session and stage breakdown | Selectable 7-, 14-, or 30-night history; sessions are assigned to local start date | Health Connect sleep sessions and recorded stages | `READ_SLEEP` |
+| Average sleep and optional personal goal comparison | 7- and 30-night windows; each comparison requires at least 5 recorded nights | Recorded Health Connect sleep duration and user-set local goal | `READ_SLEEP`; no extra permission for the goal |
+| Sleep timing consistency | Last 7 and 30 complete local nights; at least 3 recorded nights per window | Health Connect session boundaries | `READ_SLEEP` |
+| Recorded awake-stage duration | Per session, only when recorded stage intervals cover at least 80% of its bounds | Health Connect sleep stages | `READ_SLEEP` |
+| Daily context + sleep comparison | Dates represented in the local Health history cache; collection begins at first sync, without older-sleep backfill | Health Connect sleep and user-entered daily context | `READ_SLEEP`; context needs no extra permission |
+| Sleep + next-morning vitals | Paired overnight sleep and following morning's first HRV or resting-HR record; requires at least 14 paired nights | Health Connect sleep and vital records | `READ_SLEEP` plus `READ_HEART_RATE_VARIABILITY` or `READ_RESTING_HEART_RATE` |
+| Exercise + next sleep | Sleep sessions paired with Health Connect exercise sessions from the preceding local date | Health Connect | `READ_SLEEP` and `READ_EXERCISE` |
+| Pre-sleep app use (optional) | Two hours before up to 7 qualifying recorded sleep-session starts | Android foreground Usage Events; app names are not shown or saved | Android **Usage access** and the optional setting enabled |
+
+### Vitals
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Heart rate | Latest returned reading; chart has hourly averages for the trailing 24 hours | Health Connect heart-rate records | `READ_HEART_RATE` |
+| Heart-rate variability (RMSSD) | Daily min/average/max over selected 7/14/30 dates, ending yesterday | Health Connect RMSSD records | `READ_HEART_RATE_VARIABILITY` |
+| Resting heart rate | Latest returned record; personal baseline compares today with the preceding 30 local dates | Health Connect resting-heart-rate records | `READ_RESTING_HEART_RATE` |
+| Blood pressure and pulse pressure | Latest record; detail list covers selected 7/14/30 local dates | Health Connect blood pressure; pulse pressure is derived as systolic minus diastolic | `READ_BLOOD_PRESSURE` |
+| Blood glucose | Latest record; detail list covers selected 7/14/30 local dates | Health Connect blood-glucose records | `READ_BLOOD_GLUCOSE` |
+| Oxygen saturation | Daily min–max over selected 7/14/30-day range; individual readings are available in details | Health Connect oxygen-saturation records | `READ_OXYGEN_SATURATION` |
+| Respiratory rate | Latest record; hourly min–max chart for the trailing 24 hours | Health Connect respiratory-rate records | `READ_RESPIRATORY_RATE` |
+| Body temperature | Latest record and individual readings in details; no combined daily range | Health Connect body-temperature records | `READ_BODY_TEMPERATURE` |
+| VO₂ max | Latest record; chart covers 30 dates by default or 90 with older-history access, and includes only the latest record's method | Health Connect VO₂ max records; not estimated | `READ_VO2_MAX` |
+| Last night's HRV and Overnight vital trends | Latest completed sleep plus up to 30 preceding night means; overnight trend comparisons need at least 7 comparable prior nights | Health Connect HR, RMSSD and respiratory samples matched to sleep and kept source/provenance-specific | `READ_SLEEP` plus the relevant HR/HRV/respiratory permission |
+| HRV/resting-HR personal baselines | Current-day value versus matching-source/device/method/site values in the preceding 30 local dates; at least 7 measured baseline days | Health Connect records, compared only when provenance is compatible | `READ_HEART_RATE_VARIABILITY` and/or `READ_RESTING_HEART_RATE` |
+| Personal trends / For review | Reuses the individual sleep, workout and vital windows above; overnight review needs at least 14 comparable prior nights | Existing Health Connect summaries; opt-in findings are descriptive | Underlying metric permissions; **Health insights** must be enabled for For review |
+
+### Body
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Weight | Latest record; 7-day same-source median and 90-day change/trend when enough readings exist | Health Connect weight records | `READ_WEIGHT` |
+| Height | Latest readable record; older measurements may require older-history access | Health Connect height records | `READ_HEIGHT` |
+| Body fat and lean body mass | Latest record plus cached 90-date daily ranges; trend collection begins at first cache sync | Health Connect records and local history summaries | `READ_BODY_FAT`, `READ_LEAN_BODY_MASS` respectively |
+| Bone mass, body water mass, basal metabolic rate | Latest returned record | Health Connect | `READ_BONE_MASS`, `READ_BODY_WATER_MASS`, `READ_BASAL_METABOLIC_RATE` respectively |
+| BMI and BMI reference weight range | Calculated from latest readable height/weight; older height may require older-history access | Health Connect height and weight | BMI: `READ_HEIGHT` + `READ_WEIGHT`; reference range: `READ_HEIGHT` |
+
+### Wellness
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Screen time today and top apps today | Current local date | Android Usage Events/UsageStats | Android **Usage access** (`PACKAGE_USAGE_STATS`) |
+| Screen time this week | 7 local calendar dates including today | Android aggregated UsageStats; overlapping app durations can add together | Android **Usage access** |
+| Notifications today and noisiest apps | Today and last 7 days; counts begin after access is enabled | Android notification lifecycle events; notification text is not stored | Android **Notification access** |
+| Media listening and top creators | Today, while optional tracking is enabled | Android active media sessions and available creator metadata | Android **Notification access** and **Track active media sessions** enabled |
+| Sleep + app use | Trailing 24 hours | Health Connect sleep plus Android foreground Usage Events | `READ_SLEEP` and Android **Usage access** |
+| Nutrition and hydration logged | Last 7 complete local dates; source-separated | Health Connect logged nutrition/hydration records | `READ_NUTRITION` and `READ_HYDRATION` respectively |
+| Caffeine timing + sleep | Up to 30 complete local sleep-start dates; compares caffeine timing groups and requires at least 5 nights in each group | Health Connect nutrition/caffeine records and sleep | `READ_NUTRITION` and `READ_SLEEP` |
+| Screen time + sleep comparison | Last 30 complete local dates; requires at least 14 paired dates and 5 dates per group | Android UsageStats and Health Connect sleep | Android **Usage access** and `READ_SLEEP` |
+| Mindfulness sessions | Last 7 local dates | Health Connect mindfulness sessions | Optional `READ_MINDFULNESS`, only when supported by Health Connect |
+
+### Weather
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Current conditions, temperature and pressure | Latest sample and hourly history for the trailing 24 hours | Open-Meteo modeled weather; pressure may use a device barometer or a labeled modeled estimate | Optional weather collection, location access and internet; a device barometer is used when available |
+| Weather + sleep comparison | Last 30 complete local sleep-start dates; requires at least 14 paired nights and 5 nights per temperature group | Locally collected hourly weather and Health Connect sleep | Weather collection/location access and `READ_SLEEP` |
+
+### Journal
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Daily steps, floors and optional intensity; HR, HRV, respiratory rate and oxygen saturation; sleep, exercise and weather | One selected Monday–Sunday local week at a time. Daily health summaries are cached for at most 365 dates and begin at first sync; refresh is opportunistic. | Health Connect daily aggregates/records, local tracking/weather data | Each underlying record permission: `READ_STEPS`, `READ_FLOORS_CLIMBED`, optional `READ_ACTIVITY_INTENSITY`, relevant vital permissions, `READ_SLEEP`, and/or `READ_EXERCISE`; weather/activity tracking may require location access |
+| Daily context, energy rating and notes | User-selected local dates | User-entered local data | No extra permission |
+| Medication dose status | Per scheduled occurrence | User-entered status in the local medication notebook | No extra permission |
+
+### Activity · Workouts & activities
+
+| Metric | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Locally detected or manual activity: start/end, duration, distance and approximate ascent | Detected sessions are stored locally until deleted; accepted location samples are buffered for 24 hours; optional weather samples are retained up to 90 days | Device location/movement tracking and user-entered activity; not written to Health Connect | Location access; Android activity-recognition access for automatic transitions where available; weather collection additionally needs internet |
+| Imported workout sessions | Returned Health Connect sessions; recent-workout display is limited to up to 3 in the selected range | Health Connect, with each session's source shown | `READ_EXERCISE` |
+
+### Targets and alerts
+
+| Metric/alert | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| High-heart-rate warning | Recent 15-minute window | Health Connect heart-rate samples compared with the user-set threshold | `READ_HEART_RATE`; `POST_NOTIFICATIONS` for Android notifications |
+| Step target and target-reached notification | Today's step count; optional background check nominally every 30 minutes, at most once per local date | Health Connect steps; target stored locally | `READ_STEPS`; background read access and `POST_NOTIFICATIONS` for notifications |
+| Sleep goal | Compared with recorded sleep averages over 7 and 30 nights | User-set goal and Health Connect sleep | `READ_SLEEP`; no extra permission for the goal |
+
+### Medication history
+
+| Metric/data | History/window | Source | Permission/access |
+| --- | --- | --- | --- |
+| Imported dispensing records and user-managed current/past status | Stored locally; retained until user deletes app data or records | Scanned JAHIS medication notebook QR data | Camera permission for scanning |
+| Health Connect medication summaries | Records returned by Health Connect when opened/refreshed | Health Connect medical records | `READ_MEDICAL_DATA_MEDICATIONS` and provider support |
+| Reminders and dose statuses | User-defined schedule and per-occurrence journal entry | Local medication notebook and user input | Notification permission for reminders; no Health Connect permission |
+
+Android's `READ_*` names above refer to the corresponding Health Connect read permissions declared in `androidApp/src/main/AndroidManifest.xml`. Android Usage access and Notification access are separate special app accesses, not Health Connect permissions. Optional history access extends Health Connect queries where supported; it does not guarantee that a source has records for older dates.
+
 Android widget cards keep one-line titles and information controls at the top. Values are centered for plain metrics and ring meters, placed at the bottom-center of arc meters, and shown under the title for charts and lists; contextual comments and provenance appear in the information popup. See [Widget design decisions](../explanations/widget-design-decisions.md) for conventions to use when adding widgets.
 Sleep, workout, screen-time, and other durations use hours and minutes, or minutes and seconds for durations under an hour; zero remainders are shown explicitly.
 
@@ -92,7 +213,7 @@ For future insights, `HealthInsightAvailability` separates provider unavailabili
 
 ## Daily steps target
 
-Open **More → Settings → Targets** to set or clear an optional daily step target from 1 to 100,000. It is stored locally on the device. The **Steps today** widget shows today's progress against it; when both a target and today's count are available, an arc fills to the target (gold below goal, green at or above goal) while the displayed count remains actual even after the arc is full. Without a target the widget remains a plain count. The **7-day steps average** compares the daily average with the same target. The optional **Notify me when today's target is reached** setting uses Health Connect background reads and periodic Android work, nominally every 30 minutes, and can notify at most once per local date. Android may delay or skip checks; the option requires Health Connect Steps and Background read access plus app notifications, and is unavailable when the provider does not support background reads. It does not guarantee a timely alert or cache Health Connect records. See [Get a step-target notification](../how-tos/use-step-target-notifications.md). A step target is a personal goal, not medical advice.
+Open **More → Settings → Targets and alerts** to set or clear an optional daily step target from 1 to 100,000. It is stored locally on the device. The **Steps today** widget shows today's progress against it; when both a target and today's count are available, an arc fills to the target (gold below goal, green at or above goal) while the displayed count remains actual even after the arc is full. Without a target the widget remains a plain count. The **7-day steps average** compares the daily average with the same target. The optional **Notify me when today's target is reached** setting uses Health Connect background reads and periodic Android work, nominally every 30 minutes, and can notify at most once per local date. Android may delay or skip checks; the option requires Health Connect Steps and Background read access plus app notifications, and is unavailable when the provider does not support background reads. It does not guarantee a timely alert or cache Health Connect records. See [Get a step-target notification](../how-tos/use-step-target-notifications.md). A step target is a personal goal, not medical advice.
 
 ## Optional automatic activity tracking
 

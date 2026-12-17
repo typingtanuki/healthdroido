@@ -1,9 +1,19 @@
 package com.github.typingtanuki.healthdroido
 
-data class TargetBarSegments(val gold: Float, val green: Float)
-data class HistoryRange(val minimum: Float, val maximum: Float)
+data class TargetBarSegments(
+    val gold: Float,
+    val green: Float,
+)
 
-fun historyRange(values: List<HistoryBar>, scaleToDataRange: Boolean = false): HistoryRange {
+data class HistoryRange(
+    val minimum: Float,
+    val maximum: Float,
+)
+
+fun historyRange(
+    values: List<HistoryBar>,
+    scaleToDataRange: Boolean = false,
+): HistoryRange {
     val measured = values.filter { it.hasValue }
     if (!scaleToDataRange) {
         return HistoryRange(0f, measured.maxOfOrNull { it.max }?.coerceAtLeast(1f) ?: 1f)
@@ -13,7 +23,10 @@ fun historyRange(values: List<HistoryBar>, scaleToDataRange: Boolean = false): H
     return HistoryRange(minimum, maximum)
 }
 
-fun splitHistoryBarAtTarget(bar: HistoryBar, target: Float?): TargetBarSegments {
+fun splitHistoryBarAtTarget(
+    bar: HistoryBar,
+    target: Float?,
+): TargetBarSegments {
     if (!bar.hasValue) return TargetBarSegments(0f, 0f)
     val minimum = bar.min.coerceAtLeast(0f)
     val maximum = bar.max.coerceAtLeast(minimum)

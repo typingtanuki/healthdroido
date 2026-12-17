@@ -7,16 +7,17 @@ class WheelchairPushTrendsTest {
     @Test
     fun keepsSourcesSeparateAndMissingDatesUnknown() {
         val dates = listOf("2026-11-10", "2026-11-11", "2026-11-12")
-        val trends = wheelchairPushSourceTrends(
-            dates,
-            listOf(
-                WheelchairPushReading("2026-11-10", 12, "source.a"),
-                WheelchairPushReading("2026-11-10", 8, "source.a"),
-                WheelchairPushReading("2026-11-12", 5, "source.a"),
-                WheelchairPushReading("2026-11-11", 30, "source.b"),
-                WheelchairPushReading("2026-11-09", 100, "source.a"),
-            ),
-        )
+        val trends =
+            wheelchairPushSourceTrends(
+                dates,
+                listOf(
+                    WheelchairPushReading("2026-11-10", 12, "source.a"),
+                    WheelchairPushReading("2026-11-10", 8, "source.a"),
+                    WheelchairPushReading("2026-11-12", 5, "source.a"),
+                    WheelchairPushReading("2026-11-11", 30, "source.b"),
+                    WheelchairPushReading("2026-11-09", 100, "source.a"),
+                ),
+            )
 
         assertEquals(listOf("source.a", "source.b"), trends.map { it.sourceId })
         assertEquals(listOf(20L, null, 5L), trends[0].days.map { it.count })
@@ -29,10 +30,11 @@ class WheelchairPushTrendsTest {
 
     @Test
     fun returnsNoSourceTrendWhenNoRecordsFallInWindow() {
-        val trends = wheelchairPushSourceTrends(
-            localDates = listOf("2026-11-10"),
-            readings = listOf(WheelchairPushReading("2026-11-09", 1, "source.a")),
-        )
+        val trends =
+            wheelchairPushSourceTrends(
+                localDates = listOf("2026-11-10"),
+                readings = listOf(WheelchairPushReading("2026-11-09", 1, "source.a")),
+            )
 
         assertEquals(emptyList(), trends)
     }

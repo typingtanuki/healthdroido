@@ -50,9 +50,14 @@ data class HealthConnectPlannedWorkoutSummary(
 
 sealed interface PlannedWorkoutCompletion {
     data object Unknown : PlannedWorkoutCompletion
+
     data object ConflictingLinks : PlannedWorkoutCompletion
+
     data object LinkedSessionUnavailable : PlannedWorkoutCompletion
-    data class Linked(val session: HealthConnectWorkoutSummary) : PlannedWorkoutCompletion
+
+    data class Linked(
+        val session: HealthConnectWorkoutSummary,
+    ) : PlannedWorkoutCompletion
 }
 
 fun resolvePlannedWorkoutCompletion(

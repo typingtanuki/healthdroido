@@ -11,18 +11,30 @@ private const val TOTAL_PREFIX = "total|"
 private const val CREATOR_PREFIX = "creator|"
 private const val NAME_PREFIX = "creator_name|"
 
-data class MusicCreatorDuration(val creator: MusicCreator, val durationMillis: Long)
-data class MusicListeningTotals(val totalMillis: Long, val creators: List<MusicCreatorDuration>) {
+data class MusicCreatorDuration(
+    val creator: MusicCreator,
+    val durationMillis: Long,
+)
+
+data class MusicListeningTotals(
+    val totalMillis: Long,
+    val creators: List<MusicCreatorDuration>,
+) {
     val attributedMillis: Long get() = creators.sumOf { it.durationMillis }
 }
 
 object MusicListeningStore {
     fun isEnabled(context: Context): Boolean = preferences(context).getBoolean(ENABLED_KEY, false)
 
-    fun setEnabled(context: Context, enabled: Boolean) =
-        WellnessNotificationListener.setMusicTrackingEnabled(context, enabled)
+    fun setEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) = WellnessNotificationListener.setMusicTrackingEnabled(context, enabled)
 
-    internal fun persistEnabled(context: Context, enabled: Boolean) {
+    internal fun persistEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) {
         preferences(context).edit().putBoolean(ENABLED_KEY, enabled).apply()
     }
 
@@ -31,21 +43,23 @@ object MusicListeningStore {
         val prefs = preferences(context)
         prune(prefs, today)
         val date = today.toString()
-        val creators = prefs.all.keys.asSequence()
-            .filter { it.startsWith("$CREATOR_PREFIX$date|") }
-            .mapNotNull { key ->
-                val id = decode(key.substringAfterLast('|')) ?: return@mapNotNull null
-                val duration = prefs.getLong(key, 0L)
-                val name = prefs.getString("$NAME_PREFIX$date|${encode(id)}", null) ?: return@mapNotNull null
-                MusicCreatorDuration(MusicCreator(id, name), duration)
-            }
-            .filter { it.durationMillis > 0 }
-            .associateBy { it.creator.id }
-            .toMutableMap()
+        val creators =
+            prefs.all.keys
+                .asSequence()
+                .filter { it.startsWith("$CREATOR_PREFIX$date|") }
+                .mapNotNull { key ->
+                    val id = decode(key.substringAfterLast('|')) ?: return@mapNotNull null
+                    val duration = prefs.getLong(key, 0L)
+                    val name = prefs.getString("$NAME_PREFIX$date|${encode(id)}", null) ?: return@mapNotNull null
+                    MusicCreatorDuration(MusicCreator(id, name), duration)
+                }.filter { it.durationMillis > 0 }
+                .associateBy { it.creator.id }
+                .toMutableMap()
         var total = prefs.getLong(TOTAL_PREFIX + date, 0L)
         val now = System.currentTimeMillis()
         WellnessNotificationListener.currentMusicSlice()?.let { live ->
-            val start = maxOf(live.startEpochMillis, today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            val start =
+                maxOf(live.startEpochMillis, today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
             val duration = minOf(live.endEpochMillis, now) - start
             if (duration > 0) {
                 total += duration
@@ -58,7 +72,10 @@ object MusicListeningStore {
         return MusicListeningTotals(total, creators.values.sortedByDescending { it.durationMillis })
     }
 
-    fun record(context: Context, slice: MusicListeningSlice) {
+    fun record(
+        context: Context,
+        slice: MusicListeningSlice,
+    ) {
         if (!isEnabled(context) || slice.endEpochMillis <= slice.startEpochMillis) return
         val prefs = preferences(context)
         val zone = ZoneId.systemDefault()
@@ -82,30 +99,58 @@ object MusicListeningStore {
 
     fun clear(context: Context) {
         val prefs = preferences(context)
-        prefs.edit().also { editor ->
-            prefs.all.keys.filterNot { it == ENABLED_KEY }.forEach(editor::remove)
-        }.apply()
+        prefs
+            .edit()
+            .also { editor ->
+                prefs.all.keys
+                    .filterNot { it == ENABLED_KEY }
+                    .forEach(editor::remove)
+            }.apply()
     }
 
     private fun preferences(context: Context) = context.getSharedPreferences(MUSIC_PREFS, Context.MODE_PRIVATE)
 
-    private fun prune(prefs: android.content.SharedPreferences, today: LocalDate) {
+    private fun prune(
+        prefs: android.content.SharedPreferences,
+        today: LocalDate,
+    ) {
         val staleKeys = staleKeys(prefs, today)
         if (staleKeys.isNotEmpty()) prefs.edit().also { editor -> staleKeys.forEach(editor::remove) }.apply()
     }
 
-    private fun staleKeys(prefs: android.content.SharedPreferences, today: LocalDate): List<String> {
+    private fun staleKeys(
+        prefs: android.content.SharedPreferences,
+        today: LocalDate,
+    ): List<String> {
         val firstKeptDate = today.minusDays(29)
         return prefs.all.keys.filter { key ->
-            val date = when {
-                key.startsWith(TOTAL_PREFIX) -> key.removePrefix(TOTAL_PREFIX)
-                key.startsWith(CREATOR_PREFIX) || key.startsWith(NAME_PREFIX) -> key.substringAfter('|').substringBefore('|')
-                else -> null
-            }
+            val date =
+                when {
+                    key.startsWith(TOTAL_PREFIX) -> key.removePrefix(TOTAL_PREFIX)
+                    key.startsWith(
+                        CREATOR_PREFIX,
+                    ) ||
+                        key.startsWith(NAME_PREFIX) -> key.substringAfter('|').substringBefore('|')
+                    else -> null
+                }
             date?.let { runCatching { LocalDate.parse(it).isBefore(firstKeptDate) }.getOrDefault(true) } ?: false
         }
     }
 
-    private fun encode(value: String) = Base64.encodeToString(value.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-    private fun decode(value: String) = runCatching { String(Base64.decode(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8) }.getOrNull()
+    private fun encode(value: String) =
+        Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+        )
+
+    private fun decode(value: String) =
+        runCatching {
+            String(
+                Base64.decode(
+                    value,
+                    Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+                ),
+                Charsets.UTF_8,
+            )
+        }.getOrNull()
 }

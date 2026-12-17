@@ -12,12 +12,13 @@ class VitalHistoryTest {
         val today = LocalDate.parse("2026-10-19")
         val first = VitalMeasurement(Instant.parse("2026-10-17T08:00:00Z"), "0.0 mmol/L", "Source A")
         val later = VitalMeasurement(Instant.parse("2026-10-17T12:00:00Z"), "5.2 mmol/L", "Source B")
-        val days = vitalMeasurementHistory(
-            listOf(later, first),
-            today,
-            3,
-            ZoneId.of("UTC"),
-        )
+        val days =
+            vitalMeasurementHistory(
+                listOf(later, first),
+                today,
+                3,
+                ZoneId.of("UTC"),
+            )
 
         assertEquals(listOf(today.minusDays(2), today.minusDays(1), today), days.map { it.date })
         assertEquals(listOf(first, later), days.first().measurements)

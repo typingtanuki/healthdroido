@@ -15,8 +15,15 @@ fun bodyMetricHistoryBars(
     sourceLabel: (String) -> String = { it },
 ): List<HistoryBar> {
     require(days >= 0)
-    val byDate = observations.filter { it.value.isFinite() }
-        .groupBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() }
+    val byDate =
+        observations
+            .filter { it.value.isFinite() }
+            .groupBy {
+                java.time.Instant
+                    .ofEpochMilli(it.timeMillis)
+                    .atZone(zone)
+                    .toLocalDate()
+            }
     return (0 until days).map { offset ->
         val date = firstDate.plusDays(offset.toLong())
         val readings = byDate[date].orEmpty()
@@ -25,14 +32,17 @@ fun bodyMetricHistoryBars(
             HistoryBar(0f, 0f, hasValue = false, label = date.toString())
         } else {
             val values = readings.mapNotNull { it.value.toFloat().takeIf(Float::isFinite) }
-            if (values.isEmpty()) HistoryBar(0f, 0f, hasValue = false, label = date.toString())
-            else HistoryBar(
-                values.min(),
-                values.max(),
-                average = values.average().toFloat(),
-                label = date.toString(),
-                sourceSummary = source?.let(sourceLabel),
-            )
+            if (values.isEmpty()) {
+                HistoryBar(0f, 0f, hasValue = false, label = date.toString())
+            } else {
+                HistoryBar(
+                    values.min(),
+                    values.max(),
+                    average = values.average().toFloat(),
+                    label = date.toString(),
+                    sourceSummary = source?.let(sourceLabel),
+                )
+            }
         }
     }
 }
